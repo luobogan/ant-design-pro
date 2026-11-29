@@ -123,7 +123,9 @@ interface CellDataItem {
   formulaCfgs?: FormulaConfig[];
   m?: string;
   t?: number;
-  s?: number;
+  s?: any;
+  /** 样式来源：user 为用户显式配置，旧布局无此字段 */
+  styleSource?: Partial<Record<'bg' | 'color' | 'border' | 'font' | 'align' | 'size', 'user' | 'design'>>;
   fieldMeta?: FieldMeta;
   tag?: string;
 }
@@ -189,7 +191,7 @@ const detectMobile = (): boolean => {
 // 手机端「列表化」：把 Excel 网格重排为单列纵向流所需的条目
 // ──────────────────────────────────────────────
 type MobileItem =
-  | { kind: 'field'; row: number; col: number; cell: CellDataItem; label: string; required: boolean; labelStyle?: any }
+  | { kind: 'field'; row: number; col: number; cell: CellDataItem; label: string; required: boolean; labelStyle?: any; labelCell?: CellDataItem }
   | { kind: 'title'; text: string; row: number; col: number; cellStyle?: any }
   | { kind: 'detail'; idx: number; row: number; col: number }
   | { kind: 'element'; row: number; col: number; cell: CellDataItem };
@@ -282,9 +284,11 @@ const extractMobileItems = (sheet: SheetLayoutData): MobileItem[] => {
     const lc = findLabelCell(cellData, r, c, meta, { allowDiagonal, consumed: consumedLabels });
     if (!lc) return;
     consumedLabels.add(`${lc.row}_${lc.col}`);
+    const labelCell = cellData[String(lc.row)]?.[String(lc.col)];
     fieldLabels.set(`${r}_${c}`, {
       label: lc.label,
-      labelStyle: cellData[String(lc.row)]?.[String(lc.col)]?.s,
+      labelStyle: labelCell?.s,
+      labelCell,
     });
   };
   eachField((r, c, meta) => claim(r, c, meta, false));
@@ -322,6 +326,7 @@ const extractMobileItems = (sheet: SheetLayoutData): MobileItem[] => {
               cell,
               label: labelInfo?.label || '',
               labelStyle: labelInfo?.labelStyle,
+              labelCell: labelInfo?.labelCell,
               required: attr === 3 || !!meta.required,
             });
             return;
@@ -347,6 +352,7 @@ const extractMobileItems = (sheet: SheetLayoutData): MobileItem[] => {
               cell,
               label: labelInfo?.label || '',
               labelStyle: labelInfo?.labelStyle,
+              labelCell: labelInfo?.labelCell,
               required: meta.fieldAttr === 3 || !!meta.required,
             });
             return;
@@ -487,7 +493,7 @@ const cellStyleToCss = (s: any): React.CSSProperties => {
 // ── 预览边框：默认只渲染显式边框，可选极淡辅助网格线 ──
 // showGridlines 默认 false；显式 none 永远不画线。
 const resolveBorderStyle = (s: any): [string, string] | null => {
-  if (s === undefined || s === null || s === 0 || s === 'none' || s === '') return null;
+  if (s === undefined || s === null || s === 0 || s === '0' || s === 'none' || s === '') return null;
   const MAP: Record<string, [string, string]> = {
     '1': ['1px', 'solid'], '2': ['1px', 'solid'], '3': ['1px', 'dotted'], '4': ['1px', 'dashed'],
     '5': ['2px', 'solid'], '6': ['3px', 'double'], '7': ['3px', 'solid'], '8': ['1px', 'dashed'],
@@ -540,6 +546,16 @@ const isDesignFieldBackground = (bg: any): boolean => {
 const isDesignFieldTextColor = (color: any): boolean => {
   if (!color) return false;
   return DESIGN_FIELD_TEXT_COLORS.has(String(color).trim().toLowerCase().replace(/\s+/g, ''));
+};
+
+/** 按来源过滤设计态配色：字段/标签格沿用旧规则；用户显式配置（含相同色值）保留 */
+const previewCellCss = (cell: any, isFieldLike: boolean): React.CSSProperties => {
+  const css: any = cellStyleToCss(cell?.s);
+  if (!isFieldLike) return css;
+  const source = cell?.styleSource;
+  if (source?.bg !== 'user' && isDesignFieldBackground(css.background)) delete css.background;
+  if (source?.color !== 'user' && isDesignFieldTextColor(css.color)) delete css.color;
+  return css;
 };
 
 /**
@@ -634,23 +650,26 @@ const FieldCell: React.FC<{
   // 沿用 Excel 单元格样式：AntD 的 Input / Select 等控件**不会继承** <td> 的 font，
   // 必须把字体/字号/字重显式下发到控件本体，否则预览里全是 AntD 默认字体，
   // 与 Excel 配置的字体不一致。
-  const excelCss: any = cellStyleToCss(cellStyle);
+  const excelCss: any = previewCellCss(cell, true);
   const excelFont: React.CSSProperties = {
     ...(excelCss.fontFamily ? { fontFamily: excelCss.fontFamily } : {}),
     ...(excelCss.fontSize ? { fontSize: excelCss.fontSize } : {}),
     ...(excelCss.fontWeight ? { fontWeight: excelCss.fontWeight } : {}),
+    ...(excelCss.fontStyle ? { fontStyle: excelCss.fontStyle } : {}),
+    ...(excelCss.textDecoration ? { textDecoration: excelCss.textDecoration } : {}),
+    ...(excelCss.textAlign ? { textAlign: excelCss.textAlign } : {}),
   };
 
   // 控件只沿用 Excel 单元格样式；设计态字段属性底色/灰字不进入最终表单。
-  const designBackground = isDesignFieldBackground(excelCss.background);
-  const controlBackground = designBackground ? undefined : excelCss.background;
-  const controlColor = designBackground && isDesignFieldTextColor(excelCss.color) ? undefined : excelCss.color;
+  // 用户显式选择同色时（styleSource）视为用户样式，不被过滤。
+  const controlBackground = excelCss.background;
+  const controlColor = excelCss.color;
   const fieldStyle: React.CSSProperties = {
     width: '100%',
     background: controlBackground || 'transparent',
     borderColor: disabled ? EXCEL_PREVIEW_TOKENS.color.readOnlyBorder : FIELD_COLOR.border,
-    ...(disabled ? { color: '#999' } : {}),
-    ...(controlColor && !disabled ? { color: controlColor } : {}),
+    ...(disabled && !controlColor ? { color: '#999' } : {}),
+    ...(controlColor ? { color: controlColor } : {}),
     ...excelFont,
   };
 
@@ -1421,10 +1440,10 @@ const SheetPreviewForm: React.FC<{
                   else if (!isField && isBig) align = 'center';
 
                   // 字段属性只影响文字颜色，不再为只读/必填整格铺底色。
-                  const excelCellCss = cellStyleToCss(cell?.s);
+                  const excelCellCss = previewCellCss(cell, isField || isLabel);
                   let tdColor = excelCellCss.color || '#333';
-                  if (cellAttr === 1) tdColor = '#999';
-                  else if (cellAttr === 0) tdColor = '#c0c0c0';
+                  if (cellAttr === 1 && excelCellCss.color === undefined) tdColor = '#999';
+                  else if (cellAttr === 0 && excelCellCss.color === undefined) tdColor = '#c0c0c0';
 
                   return (
                     <td
@@ -1440,11 +1459,6 @@ const SheetPreviewForm: React.FC<{
                         ...excelCellCss,
                         // 与画布一致：未显式开启自动换行时保持单行，避免标签列被拆成多行。
                         ...(cell?.s?.tb ? {} : { whiteSpace: 'nowrap' as const }),
-                        // 字段/标签格上的设计态底色不进入最终表单；普通背景配置仍保留。
-                        background:
-                          (isField || isLabel) && isDesignFieldBackground(excelCellCss.background)
-                            ? undefined
-                            : excelCellCss.background,
                         color: tdColor,
                         overflow: 'hidden',
                       }}
@@ -1737,7 +1751,7 @@ const MobileSheetForm: React.FC<{
         // 字段行：有真实标签格时左标签 + 右控件；没有标签格时控件满宽，不拿字段元数据补标签
         const key = `${keyPrefix ?? ''}${cellKey(sheet.id, item.row, item.col)}`;
         // 标签沿用 Excel 标签格样式（字体/字号/颜色/加粗），与 PC 端 <td> 一致
-        const labelCss = cellStyleToCss(item.labelStyle);
+        const labelCss = previewCellCss(item.labelCell, true);
         // 表头（字段名）也要能被代码块访问：用可见文字生成同规则 id
         const lbIds = item.label
           ? buildFieldDomIds(
@@ -1766,9 +1780,13 @@ const MobileSheetForm: React.FC<{
                 style={{
                   flex: `0 0 ${MOBILE_FIELD_TOKENS.labelFlex}`,
                   color: (labelCss.color as string) || FIELD_COLOR.label,
+                  background: labelCss.background as any,
                   fontSize: (labelCss.fontSize as any) || MOBILE_FIELD_TOKENS.labelFontSize,
                   fontWeight: labelCss.fontWeight as any,
                   fontFamily: labelCss.fontFamily as any,
+                  fontStyle: labelCss.fontStyle as any,
+                  textDecoration: labelCss.textDecoration as any,
+                  textAlign: labelCss.textAlign as any,
                   lineHeight: '24px',
                   paddingRight: 8,
                   wordBreak: 'break-word',
@@ -2062,6 +2080,10 @@ interface ExcelPreviewProps {
   initialValues?: Record<string, any>;
   /** 可选极淡辅助网格线，默认关闭；仅影响未显式设置边框的单元格 */
   showGridlines?: boolean;
+  /** 设计器左侧面板强制预览模式；独立/弹窗预览不传时仍按设备自动识别 */
+  forcedViewMode?: 'pc' | 'mobile';
+  /** false 时只渲染只读表单：不安装字段访问器、不执行布局脚本（设计器内嵌预览） */
+  interactive?: boolean;
 }
 
 /**
@@ -2099,6 +2121,8 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   formId,
   taskId,
   showGridlines = false,
+  forcedViewMode,
+  interactive = true,
 }, ref) => {
   // 自定义函数（workflow_formula）：顶层加载一次，经 Context 下发给深层组件求值使用。
   // formId 缺失时只加载全局作用域的函数（不把其它表单的私有函数带进来）。
@@ -2106,7 +2130,10 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
 
   // 安装全局字段访问器 window.ExcelPreview（供布局级代码块中的 JS 直接按 id / 字段名操作字段）。
   // 挂载时安装、卸载时清理；布局级脚本在提交后才执行（见下方注入 effect），因此使用前必然已就绪。
-  useEffect(() => installFieldDomApi(), []);
+  useEffect(() => {
+    if (!interactive) return undefined;
+    return installFieldDomApi();
+  }, [interactive]);
 
   // 命令式提交：handleSubmit 定义在下方，用 ref 间接引用（保证 hooks 顺序稳定、不受提前 return 影响）
   const handleSubmitRef = useRef<() => void>(() => {});
@@ -2178,7 +2205,9 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const isMobile = viewMode === 'mobile' || (viewMode === 'auto' && detectedMobile);
+  const isMobile = forcedViewMode
+    ? forcedViewMode === 'mobile'
+    : viewMode === 'mobile' || (viewMode === 'auto' && detectedMobile);
 
   // ── 明细表多行：各明细表当前行数（>=1），每行值命名空间 dt{idx}__r{n}__ ──
   const [detailRowCounts, setDetailRowCounts] = useState<Record<number, number>>({});
@@ -2233,11 +2262,12 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // 用 setTimeout 保证在 React 提交（宿主容器挂载到 DOM）之后再执行，否则取不到容器。
   const layoutScript = useMemo(() => getLayoutScript(layoutData), [layoutData]);
   useEffect(() => {
-    if (!layoutScript) return;
-    if (!standalone && !open) return;
+    if (!interactive) return undefined;
+    if (!layoutScript) return undefined;
+    if (!standalone && !open) return undefined;
     const timer = setTimeout(() => runLayoutScript(layoutScript), 0);
     return () => clearTimeout(timer);
-  }, [layoutScript, open, standalone]);
+  }, [interactive, layoutScript, open, standalone]);
 
   // ── 明细表行操作（对齐 ecology detailOperate：addRow / copyRow / delRow）──
   // 新增行：末尾追加空行

@@ -313,6 +313,21 @@ export const registerDesignerRibbon = (opts: RegisterRibbonOptions): boolean => 
   addItem(TAB.FORMAT, 'fmt', 'fmt.bgWhite', '清除背景', () => callGrid('applyRangeFormat', 'bg', '#ffffff'), '清除背景', 9, 'bg');
   addItem(TAB.FORMAT, 'fmt', 'fmt.merge', '合并', () => callGrid('mergeSelection'), '合并单元格', 10, 'merge');
   addItem(TAB.FORMAT, 'fmt', 'fmt.unmerge', '取消合并', () => callGrid('unmergeSelection'), '取消合并', 11, 'unmerge');
+  // 区域样式：原生 ribbon 不直接渲染 React 组件，走全局桥接打开配置弹窗
+  addItem(
+    TAB.FORMAT,
+    'fmt',
+    'fmt.areaStyle',
+    '区域样式',
+    () => {
+      const bridge = (window as any).__designerOpenAreaStyleModal;
+      if (typeof bridge === 'function') bridge();
+      else console.warn('[Ribbon] 区域样式弹窗桥接尚未就绪');
+    },
+    '为单元格或选区统一设置字体、边框、对齐与尺寸',
+    12,
+    'bg',
+  );
 
   // ── 插入 ──（对齐 ecology「扩展控件 ecs[cellid] = {etype, jsonparam}」模型：元素格落位）
   const insertEl = (type: ElementType, label: string, order: number, iconKey: string) =>

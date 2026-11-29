@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { getElementFields, defaultTabGroupConfig, type ElementFieldDef } from '../elementSchema';
 import ElementConfigModal from './ElementConfigModal';
+import AreaStyleModal, { type AreaStyleApplyPayload } from './AreaStyleModal';
 import {
   SaveOutlined,
   EyeOutlined,
@@ -249,6 +250,9 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
   // 插入元素：当前正在配置的项 + 其参数值（无参数项直接插入，不弹窗）
   const [insertDef, setInsertDef] = useState<InsertDef | null>(null);
   const [insertVals, setInsertVals] = useState<Record<string, any>>({});
+  // 区域样式弹窗：原生 ribbon 与兜底工具条共用同一入口
+  const [areaStyleOpen, setAreaStyleOpen] = useState(false);
+  const [areaStyleDetail, setAreaStyleDetail] = useState(false);
 
   const toggle = (key: string, action: string) => {
     const next = !toggles[key];
@@ -322,6 +326,33 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
       delete (window as any).__designerOpenInsertModal;
     };
   }, []);
+
+  const openAreaStyle = () => {
+    // 明细表/页签子画布会覆盖 window.univerExcelGrid，用实例标记给出正确的范围文案
+    setAreaStyleDetail(!!(window as any).univerExcelGrid?.isDetailCanvas);
+    setAreaStyleOpen(true);
+  };
+  // 原生「格式 → 区域样式」桥接
+  useEffect(() => {
+    (window as any).__designerOpenAreaStyleModal = () => openAreaStyle();
+    return () => {
+      delete (window as any).__designerOpenAreaStyleModal;
+    };
+  }, []);
+
+  const handleAreaStyleApply = ({ config, scope }: AreaStyleApplyPayload) => {
+    const grid: any = (window as any).univerExcelGrid;
+    if (!grid || typeof grid.applyAreaStyle !== 'function') {
+      message.warning('Excel 组件尚未初始化');
+      return;
+    }
+    if (grid.applyAreaStyle(config, scope) === false) {
+      message.warning('请先在表格中选中单元格');
+      return;
+    }
+    setAreaStyleOpen(false);
+    message.success('区域样式已应用');
+  };
 
   const tabItems = [
     // ── 模板：整体保存 / 预览 / 导入导出 ──
@@ -415,6 +446,11 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
           <Tooltip title="清除选区背景（重置为白色）">
             <Button icon={<ClearOutlined />} onClick={() => callGrid('applyRangeFormat', 'bg', '#ffffff')}>
               清除背景
+            </Button>
+          </Tooltip>
+          <Tooltip title="统一设置字体、边框、对齐与尺寸">
+            <Button icon={<BgColorsOutlined />} onClick={openAreaStyle}>
+              区域样式
             </Button>
           </Tooltip>
           <Divider orientation="vertical" />
@@ -612,6 +648,13 @@ document.querySelector('[data-excelp-role="field"][data-excelp-scope="main"][dat
             </div>
           ) : undefined
         }
+      />
+
+      <AreaStyleModal
+        open={areaStyleOpen}
+        isDetailCanvas={areaStyleDetail}
+        onCancel={() => setAreaStyleOpen(false)}
+        onApply={handleAreaStyleApply}
       />
     </div>
   );

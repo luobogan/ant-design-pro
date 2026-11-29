@@ -113,17 +113,37 @@ import {
   parseElementInlineContent,
 } from '../elementSchema';
 
+/** 把保存的边框线型归一为 Univer BorderStyleTypes 数字枚举 */
+const toUniverBorderStyle = (value: any): number => {
+  if (typeof value === 'number') return value >= 0 && value <= 13 ? value : 1;
+  const map: Record<string, number> = {
+    none: 0, thin: 1, hair: 2, dotted: 3, dashed: 4, dashdot: 5, dashdotdot: 6,
+    double: 7, medium: 8, mediumdashed: 9, mediumdashdot: 10, mediumdashdotdot: 11,
+    slantdashdot: 12, thick: 13,
+  };
+  const key = String(value ?? '').replace(/[-_\s]/g, '').toLowerCase();
+  return map[key] ?? 1;
+};
+
 /**
  * 将保存的单元格样式（IStyleData）应用到 range。
  * 逐个属性还原，单属性失败不影响整表加载。覆盖：字体(ff/fs/cl)、粗体/斜体/下划线/删除线(bl/it/ul/st)、
- * 背景(bg)、水平/垂直对齐(ht/vt)、自动换行(tb)。
- * 注：边框(bd)结构较复杂，此处不还原（网格线由 Univer 自带，避免误设破坏布局）。
+ * 背景(bg)、水平/垂直对齐(ht/vt)、自动换行(tb)、四边框(bd)。
  */
 const applyCellStyle = (range: any, style: any) => {
   if (!range || !style || typeof style !== 'object') return;
   const safe = (fn: () => void) => {
     try { fn(); } catch { /* 单个样式属性失败不影响整体加载 */ }
   };
+  if (style.bd && typeof range.setBorder === 'function') {
+    ([['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']] as [string, string][]).forEach(([key, type]) => {
+      const side = style.bd?.[key];
+      if (!side) return;
+      const borderStyle = toUniverBorderStyle(side.s ?? side.style ?? 1);
+      const color = side.cl?.rgb || side.color || '#000000';
+      safe(() => range.setBorder(type, borderStyle, color));
+    });
+  }
   if (style.bl !== undefined && style.bl !== null) safe(() => range.setFontWeight(style.bl ? 'bold' : 'normal'));
   if (style.it !== undefined && style.it !== null) safe(() => range.setFontStyle(style.it ? 'italic' : 'normal'));
   if (style.ul && style.ul.s) safe(() => range.setFontLine('underline'));
@@ -390,11 +410,44 @@ interface FieldMeta {
  * 单元格数据结构 - 参照迁移文档 §9 JSON 序列化格式
  * 支持 SpreadJS 兼容格式 + Univer 原生格式
  */
+/** 样式来源：区分用户显式配置与设计期属性色，避免预览把用户配色误过滤 */
+type StyleSource = Partial<Record<'bg' | 'color' | 'border' | 'font' | 'align' | 'size', 'user' | 'design'>>;
+
+/** 区域样式作用范围：单元格按 1×1 处理；明细表画布中的 sheet 即当前明细表 */
+export type AreaStyleScope = 'cell' | 'range' | 'sheet' | 'detail';
+
+/** 区域样式配置：未提供的项不改动，提供 null 表示清除/恢复默认 */
+export interface AreaStyleConfig {
+  backgroundColor?: string | null;
+  fontFamily?: string | null;
+  fontSize?: number | null;
+  fontColor?: string | null;
+  bold?: boolean | null;
+  italic?: boolean | null;
+  underline?: boolean | null;
+  strike?: boolean | null;
+  horizontalAlign?: 'left' | 'center' | 'right' | null;
+  verticalAlign?: 'top' | 'middle' | 'bottom' | null;
+  wrap?: boolean | null;
+  border?: {
+    preset?: 'all' | 'outside' | 'none' | 'custom';
+    style?: string | number;
+    color?: string;
+    top?: boolean;
+    right?: boolean;
+    bottom?: boolean;
+    left?: boolean;
+  };
+  rowHeight?: number | null;
+  columnWidth?: number | null;
+}
+
 interface CellDataItem {
   v: string | number | boolean | null;  // 单元格显示值
   m?: string;                            // 原始值（SpreadJS 兼容）
   t?: number;                            // 单元格类型标记
   s?: any;                               // 单元格样式（IStyleData，含字体/背景/对齐/边框等）
+  styleSource?: StyleSource;             // 样式来源标记（可选，旧布局无此字段）
   fieldMeta?: FieldMeta;                 // 字段元数据
   tag?: string;                          // 自定义标签
 }
@@ -688,6 +741,9 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   // 公式格配置（对齐 E9 workflow_formula_htmllayout）：按 row_col 存**公式列表**（一条 Cell 可配多条公式），
   // 随 saveLayoutData 写入 cellData[r][c].formulaCfgs（全量数组）+ cellData[r][c].formulaCfg（首条，兼容旧读取方）
   const formulaCfgMapRef = useRef<Record<string, FormulaConfig[]>>({});
+  // 用户显式配置过样式的格子（含空白格）：保存时不能因无值而跳过
+  const userStyledCellsRef = useRef<Set<string>>(new Set());
+  const styleSourceRef = useRef<Record<string, StyleSource>>({});
   const [workbook, setWorkbook] = useState<any>(null);
   const [initialized, setInitialized] = useState<boolean>(false);
   // 自定义函数注册的注销句柄（重新注册前先注销旧的，避免同名函数重复注册）
@@ -1864,19 +1920,27 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             else sheet.getRange(row, col).setValue((cell as any).v);
           }
 
-          // 还原 Excel 单元格样式（字体/对齐/颜色/背景等）
-          // ⚠️ 字段占位符格的「背景色」由 fieldAttr 唯一决定（只读灰 / 可编辑白 / 必填浅红）。
-          // 这里若连带还原 s.bg，会把 setCellField 刚上的属性底色覆盖掉，
-          // 表现就是"只读/可编辑/必填切了没效果"。因此字段格跳过背景还原。
+          // 还原 Excel 单元格样式（字体/对齐/颜色/背景/边框等）
+          // ⚠️ 字段占位符格的「背景色」默认由 fieldAttr 唯一决定；但如果用户显式配置过背景
+          // （styleSource.bg === 'user'），必须保留用户配色，否则设置区域样式后重载会失效。
+          const styleSource = (cell as any).styleSource as StyleSource | undefined;
+          if (styleSource) {
+            styleSourceRef.current[cellKey] = styleSource;
+            userStyledCellsRef.current.add(cellKey);
+          }
           if (range && (cell as any).s) {
             const restoredStyle = { ...(cell as any).s };
-            if (isFieldCell) delete restoredStyle.bg;
+            if (isFieldCell && styleSource?.bg !== 'user') delete restoredStyle.bg;
             applyCellStyle(range, restoredStyle);
           }
 
           // 属性底色最后应用（唯一决策点），确保 fieldAttr 视觉一定生效
           if (range && isFieldCell) {
             applyFieldAttrStyle(range, loadedMeta as FieldMeta);
+            const userBg = styleSource?.bg === 'user' ? (cell as any).s?.bg?.rgb : undefined;
+            if (userBg) {
+              try { range.setBackgroundColor(userBg); } catch { /* 用户背景还原失败不影响其他属性 */ }
+            }
           }
         });
       });
@@ -2069,15 +2133,18 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             const f = matrix?.getValue?.(row, col)?.f;
             if (f) cellFormula = String(f).startsWith('=') ? String(f) : `=${f}`;
           } catch { /* 单格读取失败不影响保存 */ }
-          const formulaCfgs = formulaCfgMapRef.current[`${row}_${col}`];
+          const cellKey = `${row}_${col}`;
+          const formulaCfgs = formulaCfgMapRef.current[cellKey];
           const formulaCfg = formulaCfgs?.[0];
           const hasFormula = !!cellFormula || !!(formulaCfgs && formulaCfgs.length);
+          const styleSource = styleSourceRef.current[cellKey];
+          const hasUserStyle = userStyledCellsRef.current.has(cellKey) || !!styleSource;
 
-          // 跳过空值单元格（公式格即使结果为空也要保留）
-          if ((value === null || value === undefined || value === '') && !hasFormula) continue;
+          // 跳过空值单元格；公式格和用户显式设置过样式的空白格必须保留
+          if ((value === null || value === undefined || value === '') && !hasFormula && !hasUserStyle) continue;
 
           // 捕获单元格样式（composed，含字体/背景/对齐等，用于保存后还原 Excel 样式）
-          // 仅对非空格解析：空格占绝绝大多数，逐格取样式是保存慢的主因之一
+          // 仅对非空格或用户显式设置过样式的格子解析，避免保存阶段全量取样式
           try {
             cellStyle = sheet.getRange(row, col).getCellStyleData();
           } catch (styleErr) {
@@ -2179,6 +2246,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             // 公式表达式（对齐 E9 formulatxt）：写回布局供预览端 formulaUtils 计算
             ...(cellFormula ? { f: cellFormula } : {}),
             s: cellStyle || undefined,
+            ...(styleSource ? { styleSource: { ...styleSource } } : {}),
             fieldMeta: fieldMeta || undefined,
             // 公式配置（名称 / 目标字段 / 触发动作 / 金额大写）：
             // formulaCfgs = 全量列表（一格多公式），formulaCfg = 首条（兼容旧读取方）
@@ -3433,6 +3501,10 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             if (data) {
               console.log('[CellChange] 自动保存布局数据');
               onLayoutChange(data);
+              // 一次防抖窗口内的所有编辑视为一次「右侧操作完成」，只通知左侧预览刷新一次
+              window.dispatchEvent(new CustomEvent('excel-designer-operation-complete', {
+                detail: { source: 'canvasAutoSave' },
+              }));
             }
           }, 500);
         };
@@ -4761,6 +4833,180 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         }
       };
 
+      /**
+       * 区域样式入口：单个单元格按 1×1 区域处理；范围取当前活动选区；
+       * sheet/detail 作用于整个当前画布（明细表子画布的 detail 即该明细表）。
+       * 样式写入 Univer cell.s / rowData / columnData，并标记 styleSource，保存后预览同源还原。
+       */
+      const applyAreaStyle = (config: AreaStyleConfig, scope: AreaStyleScope = 'range'): boolean => {
+        if (!config || typeof config !== 'object') return false;
+        const sheet: any = sheetRef.current;
+        if (!sheet) return false;
+
+        let bounds: { startRow: number; startColumn: number; endRow: number; endColumn: number } | null = null;
+        try {
+          const selection: any = sheet.getSelection?.();
+          const active: any = selection?.getActiveRange?.();
+          const current: any = selection?.getCurrentCell?.();
+          const startRow = Number(active?.getRow?.() ?? current?.actualRow ?? current?.row);
+          const startColumn = Number(active?.getColumn?.() ?? current?.actualColumn ?? current?.col);
+          if (!Number.isFinite(startRow) || !Number.isFinite(startColumn) || startRow < 0 || startColumn < 0) {
+            return false;
+          }
+          const activeHeight = Number(active?.getHeight?.() ?? 1);
+          const activeWidth = Number(active?.getWidth?.() ?? 1);
+          // Univer 单格选区 getActiveRange() 可能给出 width=0 的非法尺寸，按 1×1 兜底
+          const hasActiveSize = activeHeight >= 1 && activeWidth >= 1;
+          let endRow = scope === 'cell' || !hasActiveSize ? startRow : startRow + activeHeight - 1;
+          let endColumn = scope === 'cell' || !hasActiveSize ? startColumn : startColumn + activeWidth - 1;
+
+          if (scope === 'sheet' || scope === 'detail') {
+            const maxRows = Number(sheet.getMaxRows?.() ?? 0);
+            const maxColumns = Number(sheet.getMaxColumns?.() ?? 0);
+            if (maxRows > 0 && maxColumns > 0) {
+              bounds = { startRow: 0, startColumn: 0, endRow: maxRows - 1, endColumn: maxColumns - 1 };
+            } else {
+              bounds = { startRow: 0, startColumn: 0, endRow, endColumn };
+            }
+          } else {
+            bounds = { startRow, startColumn, endRow, endColumn };
+          }
+        } catch (e) {
+          console.warn('[AreaStyle] 读取选区失败:', e);
+          return false;
+        }
+        if (!bounds) return false;
+        const { startRow, startColumn, endRow, endColumn } = bounds;
+
+        const safe = (fn: () => void) => {
+          try { fn(); } catch (e) { console.warn('[AreaStyle] 单项样式写入失败:', e); }
+        };
+        let range: any = null;
+        try {
+          range = sheet.getRange(startRow, startColumn, endRow - startRow + 1, endColumn - startColumn + 1);
+        } catch (e) {
+          console.warn('[AreaStyle] 获取区域失败:', e);
+          return false;
+        }
+
+        // 字体 / 颜色 / 对齐：逐项应用，未提供的项保持原样
+        if (config.backgroundColor !== undefined) {
+          safe(() => range.setBackgroundColor(config.backgroundColor || '#ffffff'));
+        }
+        if (config.fontFamily !== undefined) safe(() => range.setFontFamily(config.fontFamily || null));
+        if (config.fontSize !== undefined) safe(() => range.setFontSize(config.fontSize == null ? null : Number(config.fontSize)));
+        if (config.fontColor !== undefined) safe(() => range.setFontColor(config.fontColor || '#000000'));
+        if (config.bold !== undefined) safe(() => range.setFontWeight(config.bold ? 'bold' : 'normal'));
+        if (config.italic !== undefined) safe(() => range.setFontStyle(config.italic ? 'italic' : 'normal'));
+        // Facade 的 setFontLine 一次只能设一种线；用底层私有 setter 让下划线与删除线可并存
+        if (config.underline !== undefined) {
+          const setUnderline = (range as any)._setFontUnderline;
+          if (typeof setUnderline === 'function') {
+            safe(() => setUnderline.call(range, config.underline ? { s: 1 } : { s: 0 }));
+          } else if (config.underline) {
+            safe(() => range.setFontLine?.('underline'));
+          }
+        }
+        if (config.strike !== undefined) {
+          const setStrike = (range as any)._setFontStrikethrough;
+          if (typeof setStrike === 'function') {
+            safe(() => setStrike.call(range, config.strike ? { s: 1 } : { s: 0 }));
+          } else if (config.strike) {
+            safe(() => range.setFontLine?.('line-through'));
+          } else if (config.underline === undefined) {
+            safe(() => range.setFontLine?.('none'));
+          }
+        }
+        if (config.horizontalAlign !== undefined) {
+          const alignMap: Record<string, string> = { left: 'left', center: 'center', right: 'normal' };
+          const ha = config.horizontalAlign;
+          const facadeAlign = ha == null ? 'left' : (alignMap[ha] || 'left');
+          safe(() => range.setHorizontalAlignment(facadeAlign));
+        }
+        if (config.verticalAlign !== undefined) {
+          safe(() => range.setVerticalAlignment(config.verticalAlign || 'top'));
+        }
+        if (config.wrap !== undefined) safe(() => range.setWrap?.(!!config.wrap));
+
+        // 边框：Facade 支持 all/outside/top/right/bottom/left/none
+        if (config.border) {
+          const border = config.border;
+          const style = toUniverBorderStyle(border.style ?? 1);
+          const color = border.color || '#000000';
+          const preset = border.preset || 'custom';
+          if (preset === 'none') {
+            safe(() => range.setBorder('none', 0, color));
+          } else if (preset === 'all' || preset === 'outside') {
+            safe(() => range.setBorder(preset, style, color));
+          } else {
+            ([['top', 'top'], ['right', 'right'], ['bottom', 'bottom'], ['left', 'left']] as [string, string][])
+              .forEach(([key, type]) => {
+                if (border[key as keyof typeof border]) safe(() => range.setBorder(type, style, color));
+              });
+          }
+        }
+
+        // 行高 / 列宽：按范围逐行逐列设置
+        if (typeof config.rowHeight === 'number') {
+          for (let r = startRow; r <= endRow; r++) {
+            const row = r;
+            safe(() => sheet.setRowHeight(row, config.rowHeight as number));
+          }
+        }
+        if (typeof config.columnWidth === 'number') {
+          for (let c = startColumn; c <= endColumn; c++) {
+            const col = c;
+            safe(() => sheet.setColumnWidth(col, config.columnWidth as number));
+          }
+        }
+
+        // 标记样式来源：空白格也需在 saveLayoutData 中保留；合并区被覆盖格不重复标记
+        const source: StyleSource = {};
+        if (config.backgroundColor !== undefined) source.bg = 'user';
+        if (config.fontColor !== undefined) source.color = 'user';
+        if (
+          config.fontFamily !== undefined || config.fontSize !== undefined || config.bold !== undefined ||
+          config.italic !== undefined || config.underline !== undefined || config.strike !== undefined
+        ) source.font = 'user';
+        if (
+          config.horizontalAlign !== undefined || config.verticalAlign !== undefined || config.wrap !== undefined
+        ) source.align = 'user';
+        if (config.border) source.border = 'user';
+        if (config.rowHeight !== undefined || config.columnWidth !== undefined) source.size = 'user';
+        if (Object.keys(source).length > 0) {
+          let mergeRanges: any[] = [];
+          try {
+            mergeRanges = typeof sheet.getMergeData === 'function' ? (sheet.getMergeData() || []) : [];
+          } catch { /* 合并信息读取失败不影响样式 */ }
+          const isCovered = (r: number, c: number) => mergeRanges.some((m: any) => {
+            const mr = typeof m.getRange === 'function' ? m.getRange() : (m._range || m);
+            if (!mr) return false;
+            const sr = Number(mr.startRow);
+            const sc = Number(mr.startColumn);
+            const er = Number(mr.endRow);
+            const ec = Number(mr.endColumn);
+            return r >= sr && r <= er && c >= sc && c <= ec && !(r === sr && c === sc);
+          });
+          for (let r = startRow; r <= endRow; r++) {
+            for (let c = startColumn; c <= endColumn; c++) {
+              if (isCovered(r, c)) continue;
+              const key = `${r}_${c}`;
+              styleSourceRef.current[key] = { ...(styleSourceRef.current[key] || {}), ...source };
+              userStyledCellsRef.current.add(key);
+            }
+          }
+        }
+
+        // 一次批量操作只保存一次、只通知一次左侧预览刷新
+        setTimeout(() => {
+          try { saveLayoutData(); } catch (e) { console.warn('[AreaStyle] 保存布局失败:', e); }
+          window.dispatchEvent(new CustomEvent('excel-designer-operation-complete', {
+            detail: { source: 'areaStyle', scope, bounds },
+          }));
+        }, 0);
+        return true;
+      };
+
       // 合并 / 取消合并单元格
       const mergeSelection = (): boolean => {
         const range = getActiveRangeSafely();
@@ -5038,6 +5284,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         saveLayoutData,
         loadLayoutData,
         applyRangeFormat,
+        applyAreaStyle,
         mergeSelection,
         unmergeSelection,
         rowColOp,
@@ -5055,6 +5302,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         getContextCell: () => rightClickCellRef.current,  // 右键命中的单元格（工具栏无选区时回退用）
         getWorkbook: () => workbook,  // 返回 FWorkbook
         getActiveSheet: () => sheetRef.current,  // 返回 FWorksheet（用缓存避免命令执行中 redi 循环依赖）
+        isDetailCanvas: !!isDetailCanvas, // 当前实例是否为明细表/页签子画布
         getWorkbookId: () => workbookRef.current?.getUnitId?.(),
         setFieldAttr,  // 按坐标设置字段属性
         setFieldAttrByName,      // 按字段名设置字段属性（供属性面板回调）

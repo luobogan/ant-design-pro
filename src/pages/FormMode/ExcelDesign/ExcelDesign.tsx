@@ -33,6 +33,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import FieldPalette from './components/FieldPalette';
 import UniverExcelGrid from './components/UniverExcelGrid';
 import ExcelRibbon, { INSERT_DEFS, type InsertDef } from './components/ExcelRibbon';
+import AreaStylePreviewPanel from './components/AreaStylePreviewPanel';
 import {
   registerDesignerRibbon,
   resetDesignerRibbon,
@@ -631,6 +632,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // 预览弹窗状态
   const [previewVisible, setPreviewVisible] = useState<boolean>(false);
   const [previewData, setPreviewData] = useState<any>(null);
+  // 左侧固定表单效果预览：只在右侧操作完成后取一次快照；PC/手机切换不重复取快照
+  const [previewPanelCollapsed, setPreviewPanelCollapsed] = useState<boolean>(() => {
+    try { return sessionStorage.getItem('excelDesignerAreaPreviewCollapsed') === '1'; } catch { return false; }
+  });
+  const [previewPanelData, setPreviewPanelData] = useState<any>(null);
 
   // 字段属性状态
   const [fieldAttr, setFieldAttr] = useState<'hidden' | 'readonly' | 'editable' | 'required' | null>(null);
@@ -1082,24 +1088,18 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // 预览：取当前布局数据，在**新标签页**打开独立预览页。
   // 对齐 ecology excelPreView 的行为（预览是独立页面而非设计器内弹窗）。
   // 数据通过 localStorage 跨标签页传递（sessionStorage 按标签页隔离，新标签页读不到）。
-  const handlePreview = useCallback(() => {
-    const univerGrid = (window as any).univerExcelGrid;
-    if (!univerGrid) {
-      message.error('Excel组件未初始化');
-      return;
-    }
-
+  // 独立预览页、弹窗预览、左侧固定面板共用同一份布局数据组装逻辑
+  const buildPreviewData = useCallback((): any => {
+    const univerGrid = mainGridApiRef.current || (window as any).univerExcelGrid;
+    if (!univerGrid || typeof univerGrid.saveLayoutData !== 'function') return null;
     const data = univerGrid.saveLayoutData();
-    if (!data) {
-      message.warning('暂无可预览的布局数据，请先拖入字段');
-      return;
-    }
+    if (!data) return null;
 
     // 合并明细表子画布布局：detailTables 维护在父组件 layoutData 中，
     // 主画布 saveLayoutData() 只返回主表布局，需手动并入，预览才能渲染嵌套明细表。
     // 只保留主表仍有标记的明细表，剔除「被替换/删除后残留的孤儿明细表」（如明细表1被明细表2替换）。
     const usedDetailPreview = collectUsedDetailTables(data);
-    const previewData = {
+    return {
       ...data,
       // 布局级代码块随预览数据一并传递，预览页注入执行（对齐 ecology 表单加载时执行脚本）
       layoutConfig: { script: layoutScriptRef.current },
@@ -1111,6 +1111,14 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       // 必须手动并入，否则预览时页签只有页签条、没有各自的独立 Excel 布局。
       tabTables: pruneTabTables(getMergedTabTables(), collectUsedTabIds(data)),
     };
+  }, [detailLayouts, getMergedTabTables]);
+
+  const handlePreview = useCallback(() => {
+    const previewData = buildPreviewData();
+    if (!previewData) {
+      message.warning('暂无可预览的布局数据，请先拖入字段');
+      return;
+    }
 
     // 先缓存数据，再开窗，保证新标签页一定能读到
     try {
@@ -1129,7 +1137,39 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       setPreviewData(previewData);
       setPreviewVisible(true);
     }
-  }, [message, getMergedTabTables]);
+  }, [buildPreviewData, message]);
+
+  const refreshPreviewPanel = useCallback(() => {
+    const data = buildPreviewData();
+    if (data) setPreviewPanelData(data);
+  }, [buildPreviewData]);
+
+  const handlePreviewPanelCollapsed = useCallback((collapsed: boolean) => {
+    setPreviewPanelCollapsed(collapsed);
+    try { sessionStorage.setItem('excelDesignerAreaPreviewCollapsed', collapsed ? '1' : '0'); } catch { /* ignore */ }
+  }, []);
+
+  // 右侧完成一次操作后刷新一次；批量操作由网格侧防抖合并，编辑过程中不连续刷新
+  useEffect(() => {
+    const onOperationComplete = () => {
+      // 子画布操作会先更新父组件 state，延后一拍再取快照，避免拿到旧布局
+      setTimeout(() => refreshPreviewPanel(), 50);
+    };
+    window.addEventListener('excel-designer-operation-complete', onOperationComplete);
+    window.addEventListener('univer-fields-changed', onOperationComplete);
+    window.addEventListener('univer-field-attr-applied', onOperationComplete);
+    return () => {
+      window.removeEventListener('excel-designer-operation-complete', onOperationComplete);
+      window.removeEventListener('univer-fields-changed', onOperationComplete);
+      window.removeEventListener('univer-field-attr-applied', onOperationComplete);
+    };
+  }, [refreshPreviewPanel]);
+
+  // 首次加载出布局时给面板一个初始快照；之后只由右侧操作完成事件/手动刷新更新
+  useEffect(() => {
+    if (previewPanelData || !layoutData || Object.keys(layoutData).length === 0) return;
+    refreshPreviewPanel();
+  }, [layoutData, previewPanelData, refreshPreviewPanel]);
 
   const handleSave = useCallback(async (options?: { silent?: boolean }): Promise<boolean> => {
     console.log('[Save] handleSave 触发', { formId, nodeKey, silent: !!options?.silent });
@@ -2235,6 +2275,15 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
                 allowedFieldIds={props.allowedFieldIds}
               />
             </div>
+
+            {/* 左侧固定表单效果预览：只在右侧一次操作完成后刷新，不随画布滚动 */}
+            <AreaStylePreviewPanel
+              layoutData={previewPanelData}
+              formId={formId}
+              collapsed={previewPanelCollapsed}
+              onCollapsedChange={handlePreviewPanelCollapsed}
+              onRefresh={refreshPreviewPanel}
+            />
 
             {/* 中间 Univer Excel 区域 */}
             <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px' }}>
