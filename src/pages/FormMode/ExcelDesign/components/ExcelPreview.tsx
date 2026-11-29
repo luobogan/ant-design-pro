@@ -1049,6 +1049,8 @@ const SheetPreviewForm: React.FC<{
   readOnly?: boolean;
   /** 表单值 key 前缀：主表传空，明细表子画布传 'dt{idx}__'，避免命名空间冲突 */
   keyPrefix?: string;
+  /** 明细表内嵌表格：列宽按容器自适应，只有压到最小列宽仍放不下时才滚动 */
+  adaptiveWidth?: boolean;
   /** 内联嵌套明细表：idx → 子画布布局；传入后，主表中含 detailTableMarker 标记的行会在其下方
    *  直接渲染对应明细表块（数据关联位置可见，对齐 ecology 明细表紧贴标记渲染的行为）。
    *  仅主表画布传入；明细表子画布自身不再二次内联。 */
@@ -1094,6 +1096,7 @@ const SheetPreviewForm: React.FC<{
   instanceId,
   defId,
   tabTables,
+  adaptiveWidth,
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
   const customFns = useCustomFunctionContext();
@@ -1245,20 +1248,20 @@ const SheetPreviewForm: React.FC<{
   }
 
   // ── 以 <table> 还原 Excel 网格布局（行列 + 合并单元格）──
-  // 主表与明细表使用同一套宽度规则：真实列宽合计 + 最大容器宽 + 居中；
-  // 容器窄于真实列宽时保留最小宽度，由外层 overflowX 提供横向滚动。
+  // 主表按真实列宽合计还原；明细表内嵌表格按容器自适应，列宽压到每列 72px 仍放不下时才滚动。
   const tableWidth = model.colWidths.reduce(
     (a: number, w: any) => a + (Number(w) || EXCEL_PREVIEW_TOKENS.columnWidth.default),
     0,
   );
+  const adaptiveMinWidth = Math.min(tableWidth, model.colCount * 72);
   // 整表背景图（对齐 E9 ss.backgroundImage）：铺在表格容器上；
   // table 背景需透明才能透出，单元格自带 s.bg 的背景色仍按 Excel 语义盖在其上。
   const sheetBg = String(sheet.backgroundImage || '').trim();
   const tableStyle: React.CSSProperties = {
     borderCollapse: 'collapse',
-    width: tableWidth,
-    maxWidth: '100%',
-    minWidth: tableWidth,
+    ...(adaptiveWidth
+      ? { width: '100%', maxWidth: 'none', minWidth: adaptiveMinWidth }
+      : { width: tableWidth, maxWidth: '100%', minWidth: tableWidth }),
     tableLayout: 'fixed',
     background: sheetBg ? 'transparent' : EXCEL_PREVIEW_TOKENS.surface.page,
     margin: '0 auto',
@@ -1287,9 +1290,13 @@ const SheetPreviewForm: React.FC<{
         style={tableStyle}
       >
         <colgroup>
-          {model.colWidths.map((w, i) => (
-            <col key={i} style={{ width: `${w || EXCEL_PREVIEW_TOKENS.columnWidth.default}px` }} />
-          ))}
+          {model.colWidths.map((w, i) => {
+            const cw = Number(w) || EXCEL_PREVIEW_TOKENS.columnWidth.default;
+            const width = adaptiveWidth && tableWidth > 0
+              ? `${(cw / tableWidth) * 100}%`
+              : `${cw}px`;
+            return <col key={i} style={{ width }} />;
+          })}
         </colgroup>
         <tbody>
           {Array.from({ length: model.rowCount }, (_, ri) => model.startRow + ri)
@@ -1927,6 +1934,7 @@ const DetailBlock: React.FC<{
                       readOnly={readOnly}
                       nodePermission={nodePermission}
                       keyPrefix={rowPrefix}
+                      adaptiveWidth
                       showGridlines={showGridlines}
                       instanceId={instanceId}
                       defId={defId}
