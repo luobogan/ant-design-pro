@@ -40,6 +40,7 @@ import { registerDesignerRibbon } from '../ribbonRegistry';
 // 自定义函数（workflow_formula）→ Univer 引擎：让设计态画布也能计算自定义函数
 import { registerCustomFunctionsToUniver } from '../utils/univerCustomFunction';
 import { getFormulaConfigs, type CustomFormula, type FormulaConfig } from '../utils/formulaUtils';
+import { EXCEL_PREVIEW_TOKENS } from '@/components/FormMode/fieldTokens';
 
 // 多实例「当前激活 Univer 实例」栈：主画布 + 标签页/明细表子画布可能同时存活。
 // 保证 window.__univerFAPI / univerExcelGrid / __univerMenuManager 等桥接全局
@@ -3352,14 +3353,9 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
                 rowData: {
                   0: { h: 30 },
                 },
-                columnData: {
-                  0: { w: 120 },
-                  1: { w: 120 },
-                  2: { w: 150 },
-                  3: { w: 200 },
-                  4: { w: 200 },
-                  5: { w: 120 },
-                },
+                columnData: Object.fromEntries(
+                  Object.entries(EXCEL_PREVIEW_TOKENS.columnWidth.byIndex).map(([c, w]) => [c, { w }]),
+                ),
               },
             },
           });

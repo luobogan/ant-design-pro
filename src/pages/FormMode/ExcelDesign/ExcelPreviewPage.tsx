@@ -43,6 +43,7 @@ const ExcelPreviewPageContent: React.FC = () => {
       instanceId: sp.get('instanceId'),
       nodeId: sp.get('nodeId'),
       taskId: sp.get('taskId'),
+      showGridlines: sp.get('grid') === '1',
     };
   }, []);
 
@@ -195,6 +196,7 @@ const ExcelPreviewPageContent: React.FC = () => {
       }}
       onClose={handleClose}
       title="表单预览"
+      showGridlines={params.showGridlines}
     />
   );
 };

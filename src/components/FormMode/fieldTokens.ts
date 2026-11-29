@@ -51,6 +51,50 @@ export const FIELD_COLOR = {
   gridLine: '#e8e8e8',
 } as const;
 
+/**
+ * Excel 预览布局令牌（与字段控件令牌共用同一调色板）
+ *
+ * 预览页不再散落写死边框、圆角、间距和字号；PC / 手机端 / 明细表 / 页签统一取这里的值。
+ */
+export const EXCEL_PREVIEW_TOKENS = {
+  color: FIELD_COLOR,
+  surface: {
+    page: '#fff',
+    subtle: FIELD_COLOR.sectionBg,
+  },
+  border: {
+    card: `1px solid ${FIELD_COLOR.cardBorder}`,
+    divider: `1px solid ${FIELD_COLOR.sectionBorder}`,
+    activeTab: `2px solid ${FIELD_COLOR.value}`,
+    gridLine: `1px solid ${FIELD_COLOR.gridLine}`,
+  },
+  radius: {
+    card: 8,
+    control: 4,
+  },
+  shadow: {
+    card: '0 2px 8px rgba(0,0,0,0.04)',
+  },
+  space: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 24,
+  },
+  font: {
+    tab: 12,
+    label: 12,
+    body: 13,
+    section: 14,
+  },
+  /** 与画布初始列宽一致：旧布局缺少 columnData 时按列序回退，避免标签列被压窄换行 */
+  columnWidth: {
+    default: 120,
+    byIndex: { 0: 120, 1: 120, 2: 150, 3: 200, 4: 200, 5: 120 } as Record<number, number>,
+  },
+} as const;
+
 export interface FieldTokens {
   /** 透传给 antd 控件的 size */
   controlSize: 'small' | 'middle' | 'large';
