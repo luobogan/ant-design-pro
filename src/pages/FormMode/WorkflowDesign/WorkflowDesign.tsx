@@ -82,6 +82,8 @@ import { pickPayload } from '@/utils/utils';
 
 // bpmn-js 是较重的第三方库（带原生依赖），单独懒加载，避免拖累设计页首屏
 const BpmnDesignerLazy = React.lazy(() => import('./BpmnDesigner'));
+import InitTemplateWizard, { type AutoInitConfig } from './InitTemplateWizard';
+import { buildDetailInitLayout, buildMainInitLayout } from '@/pages/FormMode/ExcelDesign/ExcelDesign';
 
 const STATUS_TAG = (s?: number) => {
   switch (s) {
@@ -309,6 +311,11 @@ const WorkflowDesignPage: React.FC = () => {
   // 生成表单布局：节点级 Excel 布局设计器弹窗（布局绑定 nodeKey）
   const [excelDesignOpen, setExcelDesignOpen] = useState(false);
   const [excelDesignNodeKey, setExcelDesignNodeKey] = useState<string | undefined>();
+  // 仅「显示模板 → 初始化」入口开启：向导配置好样式模板与字段属性后再打开布局设计器
+  const [excelAutoInitConfig, setExcelAutoInitConfig] = useState<AutoInitConfig | undefined>();
+  const [excelInitialLayout, setExcelInitialLayout] = useState<any>(null);
+  const [initWizardOpen, setInitWizardOpen] = useState(false);
+  const [initWizardNodeKey, setInitWizardNodeKey] = useState<string | undefined>();
   // 设计器回传的保存函数（由 ExcelDesign 的 onReady 注入），供弹窗底部「保存」按钮调用
   const excelSaveRef = useRef<(() => Promise<boolean>) | null>(null);
   const [excelSaving, setExcelSaving] = useState(false);
@@ -735,10 +742,17 @@ const WorkflowDesignPage: React.FC = () => {
    * （E9 也是这个口径）；BPMN 侧的版本/激活机制只隔离流程定义，不隔离布局。
    * 若希望只影响新发起的流程，应「另存为新版本」后在新版本里改。
    */
-  const openExcelDesign = (nk: string, beforeOpen?: () => void) => {
+  const openExcelDesign = (
+    nk: string,
+    beforeOpen?: () => void,
+    autoInitConfig?: AutoInitConfig,
+    initialLayout?: any,
+  ) => {
     const doOpen = () => {
       beforeOpen?.();
       setExcelDesignNodeKey(nk);
+      setExcelAutoInitConfig(autoInitConfig);
+      setExcelInitialLayout(initialLayout || null);
       setExcelDesignOpen(true);
     };
     if (current?.status !== 1) {
@@ -760,6 +774,60 @@ const WorkflowDesignPage: React.FC = () => {
       cancelText: '取消',
       onOk: doOpen,
     });
+  };
+
+  /** 显示模板 → 初始化：先走模板/字段属性向导，再打开布局设计器 */
+  const openInitWizard = (nk: string) => {
+    // 先关掉底层「设置表单内容」，避免两个 Modal 的遮罩/焦点互相抢
+    setFormContentOpen(false);
+    setInitWizardNodeKey(nk);
+    setInitWizardOpen(true);
+  };
+
+  const handleInitWizardFinish = async (config: AutoInitConfig) => {
+    const nk = initWizardNodeKey;
+    setInitWizardOpen(false);
+    if (!nk || !current?.formId) return;
+
+    const nodeName = nodes.find((n) => n.nodeKey === nk)?.name;
+    const finalConfig: AutoInitConfig = {
+      ...config,
+      title: config.title || (nodeName ? `${nodeName}显示模板` : '显示模板'),
+    };
+
+    // 先把整张布局生成好，再打开设计器，避免空画布闪烁和逐格写入的竞态
+    let initialLayout: any = null;
+    try {
+      const res: any = await fieldDefinitionApi.getByFormId(String(current.formId));
+      const arr: any[] = Array.isArray(res) ? res : res?.records || [];
+      const allowed = arr.filter((f: any) => {
+        const deleted = f.isDeleted !== undefined ? f.isDeleted : f.is_deleted;
+        return deleted !== 1 && f.status !== -1;
+      });
+      const mainFields: any[] = [];
+      const grouped = new Map<number, any[]>();
+      allowed.forEach((f: any) => {
+        const dt = Number(f.detailTable ?? f.detailtable ?? 0);
+        if (dt > 0) {
+          if (!grouped.has(dt)) grouped.set(dt, []);
+          grouped.get(dt)!.push(f);
+        } else {
+          mainFields.push(f);
+        }
+      });
+      const detailTables: Record<number, any> = {};
+      grouped.forEach((list, dt) => {
+        detailTables[dt] = buildDetailInitLayout(list, dt, finalConfig);
+      });
+      initialLayout = {
+        ...buildMainInitLayout(mainFields, Array.from(grouped.keys()), finalConfig),
+        detailTables,
+      };
+    } catch (e) {
+      message.error('初始化布局生成失败，请重试');
+      return;
+    }
+    openExcelDesign(nk, undefined, finalConfig, initialLayout);
   };
 
   const handlePublish = (id?: string | number) => {
@@ -1437,7 +1505,7 @@ const WorkflowDesignPage: React.FC = () => {
           setNodes((prev) => prev.map((n) => (n.nodeKey === nk ? { ...n, ...patch } : n)))
         }
         // 显示模板【设计】→ 复用现有节点级布局设计器
-        onEditLayout={(nk) => openExcelDesign(nk, () => setFormContentOpen(false))}
+        onEditLayout={(nk) => openInitWizard(nk)}
         // 【设置字段属性】→ 切到节点信息并直接落到「字段权限」页签
         onOpenFieldPerm={(nk) => {
           setFormContentOpen(false);
@@ -1454,9 +1522,20 @@ const WorkflowDesignPage: React.FC = () => {
         onSynced={refreshNodes}
       />
 
+      {/* 显示模板 → 初始化：仿 E9 的四步向导（模式 / 样式模板 / 字段属性 / 完成） */}
+      <InitTemplateWizard
+        open={initWizardOpen}
+        formId={current?.formId ? String(current.formId) : undefined}
+        formName={metaLabels.formName}
+        nodeName={nodes.find((n) => n.nodeKey === initWizardNodeKey)?.name}
+        onCancel={() => setInitWizardOpen(false)}
+        onFinish={handleInitWizardFinish}
+      />
+
       {/* 生成表单布局：节点级 Excel 布局设计器（Modal 内嵌完整 Univer 设计器，布局按 nodeKey 隔离） */}
       <Modal
         className="wf-excel-design-modal"
+        zIndex={1200}
         title={`生成表单布局（节点：${excelDesignNodeKey ?? ''}）`}
         open={excelDesignOpen}
         // 关闭焦点锁定：内嵌 Univer 的「公式」等下拉是挂到 document.body 的
@@ -1499,6 +1578,8 @@ const WorkflowDesignPage: React.FC = () => {
               formName={metaLabels.formName}
               nodeKey={excelDesignNodeKey}
               embedded
+              autoInitConfig={excelAutoInitConfig}
+              initialLayoutData={excelInitialLayout}
               onReady={(api: { save: () => Promise<boolean> }) => {
                 excelSaveRef.current = api?.save || null;
               }}

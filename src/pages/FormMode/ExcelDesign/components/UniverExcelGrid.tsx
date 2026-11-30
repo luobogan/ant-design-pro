@@ -196,6 +196,17 @@ const FIELD_TYPE_META = {
 
 type FieldType = keyof typeof FIELD_TYPE_META;
 
+/** 初始化向导：把样式主色调稀释成浅色底纹 */
+const lightenHexForInit = (hex: string | undefined, ratio = 0.75): string => {
+  const raw = String(hex || '#2c5282').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return '#eef4fb';
+  const blend = (v: number) => Math.round(v + (255 - v) * ratio);
+  const r = blend(parseInt(raw.slice(0, 2), 16));
+  const g = blend(parseInt(raw.slice(2, 4), 16));
+  const b = blend(parseInt(raw.slice(4, 6), 16));
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+};
+
 /**
  * 字段元数据接口 - 对应 PropertyPanel 所有配置项
  * 参照迁移文档 §4.3 单元格操作 API 映射 + §6 数据验证
@@ -504,6 +515,13 @@ interface UniverExcelGridProps {
   customFunctions?: CustomFormula[];
   /** 待放置字段（从 FieldPalette 选中） */
   pendingField?: any;
+  /**
+   * 空布局初始化：按字段面板顺序把每个字段的「标签 + 字段」逐行写入画布（A列标签 / B列字段）。
+   * 仅流程设计器「显示模板 → 初始化」入口传入；已有字段的布局不会重复写入。
+   */
+  autoInitFields?: any[];
+  /** 初始化向导配置：columns / fieldAttrs（显示、可编辑、必填、禁止手工编辑、独占一行） */
+  autoInitConfig?: any;
   /** 悬停字段（从 FieldPalette hover）→ 高亮对应单元格 */
   hoveredField?: any;
   /**
@@ -724,6 +742,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   customFunctions,
   pendingField,
   hoveredField,
+  autoInitFields,
+  autoInitConfig,
   layoutType,
   readOnly,
   onDetailMarkerOpen,
@@ -2747,7 +2767,12 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   // 对齐 ecology doInsertDetail：在活动单元格写入带样式的标记，标记携带 detailTable 序号；
   // 点击该标记由父组件 onDetailMarkerOpen 打开对应明细表的独立 Excel 画布。同一明细表只插入一个标记。
   // ──────────────────────────────────────
-  const insertDetailMarker = (detailTableIdx: number, title?: string): boolean => {
+  const insertDetailMarker = (
+    detailTableIdx: number,
+    title?: string,
+    rowOverride?: number,
+    colOverride?: number,
+  ): boolean => {
     try {
       if (!workbook) return false;
       const sheet: any = sheetRef.current;
@@ -2762,16 +2787,21 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       // 重插场景：此前可能因删除/清空被打了墓碑，需清掉，否则 tier-2/3 兜底会把它当「已移除」再次清理，导致重插后失效
       removedFieldKeysRef.current.delete(`detailMarker_${detailTableIdx}_detailTableMarker`);
 
-      // 落点：优先活动单元格，回退到最近一次选中的单元格，再回退 (0,0)
+      // 落点：初始化向导显式传入行列；手工插入时优先活动单元格，再回退 (0,0)
       let r = 0;
       let c = 0;
-      try {
-        const sel = sheet.getSelection?.();
-        const arr = Array.isArray(sel) ? sel : (sel?.selection || [sel]);
-        const cur = arr?.[0];
-        r = cur?.actualRow ?? cur?.row ?? cur?.startRow ?? lastSelectionCellRef.current?.row ?? 0;
-        c = cur?.actualColumn ?? cur?.col ?? cur?.startColumn ?? lastSelectionCellRef.current?.col ?? 0;
-      } catch { /* 取活动单元格失败用回退坐标 */ }
+      if (typeof rowOverride === 'number' && typeof colOverride === 'number') {
+        r = rowOverride;
+        c = colOverride;
+      } else {
+        try {
+          const sel = sheet.getSelection?.();
+          const arr = Array.isArray(sel) ? sel : (sel?.selection || [sel]);
+          const cur = arr?.[0];
+          r = cur?.actualRow ?? cur?.row ?? cur?.startRow ?? lastSelectionCellRef.current?.row ?? 0;
+          c = cur?.actualColumn ?? cur?.col ?? cur?.startColumn ?? lastSelectionCellRef.current?.col ?? 0;
+        } catch { /* 取活动单元格失败用回退坐标 */ }
+      }
 
       // 同一行最多 5 个明细表（与预览「一行多明细表横向并排」一致；也避免单行被过多明细表撑爆）
       const maxC = typeof sheet.getMaxColumns === 'function' ? sheet.getMaxColumns() : 50;
@@ -3013,10 +3043,13 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       // 对齐 ecology：主表画布不直接摆放明细字段，而是插入「明细表标记」并打开该明细表的
       // 独立 Excel 画布；字段的实际摆放发生在子画布（isDetailCanvas=true 时走普通落位）。
       const dtIdxDetail = Number(actualField?.detailTable ?? 0);
+      const autoInitActive = (window as any).__autoInitFieldsActive === true;
       if (dtIdxDetail > 0 && fieldMeta.fieldName && !isDetailCanvas) {
         insertDetailMarker(dtIdxDetail);
-        onDetailMarkerOpenRef.current?.(dtIdxDetail);
-        message.success(`已插入「明细表${dtIdxDetail}」标记，请在明细表画布中编辑字段`);
+        if (!autoInitActive) {
+          onDetailMarkerOpenRef.current?.(dtIdxDetail);
+          message.success(`已插入「明细表${dtIdxDetail}」标记，请在明细表画布中编辑字段`);
+        }
         return;
       }
 
@@ -3026,9 +3059,11 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       // 立即上报已放置字段，使面板置灰无需等待 saveLayoutData 的全表扫描
       notifyFieldsChanged();
 
-      message.success(
-        `字段 "${fieldMeta.fieldLabel}" 已放置到单元格 (${row + 1}, ${String.fromCharCode(65 + col)})`
-      );
+      if (!autoInitActive) {
+        message.success(
+          `字段 "${fieldMeta.fieldLabel}" 已放置到单元格 (${row + 1}, ${String.fromCharCode(65 + col)})`
+        );
+      }
 
       // 自动触发保存
       const data = saveLayoutData();
@@ -3047,6 +3082,214 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     }
     }, 0);
   }, [workbook, setCellField, saveLayoutData, onLayoutChange]);
+
+  // ──────────────────────────────────────
+  // 显示模板「初始化」：把字段面板里的字段标签和字段批量写入空布局
+  // 已有字段的布局保持原样，避免覆盖用户已排好的版式。
+  // ──────────────────────────────────────
+  const autoInitSigRef = useRef('');
+  const autoInitStartedRef = useRef(false);
+  const autoInitTimersRef = useRef<number[]>([]);
+  useEffect(() => {
+    if (!initialized || !workbook || !autoInitFields || autoInitFields.length === 0) return undefined;
+    if (autoInitStartedRef.current) return undefined;
+
+    const allDefs = autoInitFields.filter(Boolean);
+    const fieldAttrs = autoInitConfig?.fieldAttrs || {};
+    const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
+    const dtOf = (f: any) => Number(f.detailTable ?? f.detailtable ?? 0);
+    // 主表字段在前；明细表按序号升序排在最后，每个明细表只落一个标记
+    const ordered = [...allDefs].sort((a, b) => {
+      const da = dtOf(a);
+      const db = dtOf(b);
+      if (da === db) return Number(a.fieldOrder ?? 0) - Number(b.fieldOrder ?? 0);
+      if (da <= 0) return -1;
+      if (db <= 0) return 1;
+      return da - db;
+    });
+    const seenDetail = new Set<number>();
+    const defs = ordered.filter((f) => {
+      if (fieldAttrs[keyOf(f)]?.show === false) return false;
+      const dt = dtOf(f);
+      if (dt > 0 && !isDetailCanvas) {
+        if (seenDetail.has(dt)) return false;
+        seenDetail.add(dt);
+      }
+      return true;
+    });
+    console.log('[AutoInitFields] ready', {
+      initialized,
+      hasWorkbook: !!workbook,
+      all: allDefs.length,
+      visible: defs.length,
+      columns: autoInitConfig?.columns,
+      layoutShape: layoutDataRef.current ? Object.keys(layoutDataRef.current) : [],
+    });
+    if (!defs.length) return undefined;
+    // E9 主表按「每行两组标签+字段」排布，至少 4 个物理列
+    const columns = Math.max(4, Number(autoInitConfig?.columns) || 4);
+    const sig = `${formId || ''}|${columns}|${JSON.stringify(fieldAttrs)}|${defs.map((f) => keyOf(f)).join(',')}`;
+    if (autoInitSigRef.current === sig) return undefined;
+
+    // 已有字段则不再初始化（防止重复写入 / 覆盖已有布局）
+    try {
+      const sd = resolveSheetData(layoutDataRef.current);
+      const cellData = sd?.cellData;
+      if (cellData) {
+        let hasField = false;
+        Object.keys(cellData).some((rk) => {
+          const row = cellData[rk];
+          if (!row || typeof row !== 'object') return false;
+          return Object.keys(row).some((ck) => {
+            const meta = row[ck]?.fieldMeta;
+            if (meta && meta.cellType !== 'detailTableMarker') {
+              hasField = true;
+              return true;
+            }
+            return false;
+          });
+        });
+        if (hasField) {
+          console.log('[AutoInitFields] 已有字段，跳过初始化', layoutDataRef.current);
+          autoInitSigRef.current = sig;
+          return undefined;
+        }
+      }
+    } catch (e) {
+      console.warn('[AutoInitFields] 检查已有布局失败，按空布局处理:', e);
+    }
+
+    autoInitSigRef.current = sig;
+    autoInitStartedRef.current = true;
+    (window as any).__autoInitFieldsActive = true;
+
+    // E9 风格：首行合并显示模板标题，18pt 居中，无边框
+    console.log('[AutoInitFields] title config =', autoInitConfig?.title);
+    if (autoInitConfig?.title) {
+      autoInitTimersRef.current.push(
+        window.setTimeout(() => {
+          try {
+            const sheet: any = sheetRef.current;
+            sheet?.getRange?.(0, 0)?.setValue?.(autoInitConfig.title);
+            const titleRange = sheet?.getRange?.(0, 0, 1, columns);
+            try { titleRange?.breakApart?.(); } catch { /* 无既有合并时忽略 */ }
+            titleRange?.merge?.();
+            titleRange?.setFontSize?.(18);
+            titleRange?.setHorizontalAlignment?.('center');
+            titleRange?.setFontColor?.('#374d58');
+          } catch (e) {
+            console.warn('[AutoInitFields] 写入模板标题失败:', e);
+          }
+        }, 60),
+      );
+    }
+
+    let idx = 0;
+    const timer = window.setInterval(() => {
+      if (idx >= defs.length) {
+        window.clearInterval(timer);
+        (window as any).__autoInitFieldsActive = false;
+        return;
+      }
+      const f = defs[idx];
+      const attr = fieldAttrs[keyOf(f)] || {};
+      const row = Math.floor(idx / 2) + 1;
+      const labelCol = idx % 2 === 0 ? 0 : 2;
+      const fieldCol = labelCol + 1;
+      const editable = attr.editable !== false;
+      const required = !!attr.required;
+      const noManual = !!attr.noManual;
+      const fieldAttr = required ? 3 : noManual ? 2 : editable ? 2 : 1;
+      // 明细表字段在主画布只落「明细表标记」，且排在最后；不再单独放标签/字段格
+      const dt = dtOf(f);
+      if (dt > 0 && !isDetailCanvas) {
+        autoInitTimersRef.current.push(
+          window.setTimeout(() => {
+            insertDetailMarker(dt, undefined, row, 0);
+            const markerData = saveLayoutData();
+            if (markerData) onLayoutChange(markerData);
+          }, 60),
+        );
+        idx += 1;
+        return;
+      }
+      // label（A列）
+      (window as any).__pendingField = null;
+      handleFieldDrop(
+        {
+          ...f,
+          type: 'formLabel',
+          id: f.id || f.fieldName || 'field',
+          fieldName: `${f.fieldName || 'field'}_label`,
+          fieldLabel: f.fieldLabel || f.fieldName || '字段标签',
+        },
+        row,
+        labelCol,
+      );
+      // 样式效果：标签格按所选模板主色调铺浅色底纹
+      if (autoInitConfig?.styleColor) {
+        autoInitTimersRef.current.push(
+          window.setTimeout(() => {
+            try {
+              const sheet: any = sheetRef.current;
+              const labelBg = autoInitConfig.styleLabelBg || lightenHexForInit(autoInitConfig.styleColor);
+              sheet?.getRange?.(row, labelCol, 1, 1)?.setBackground?.(labelBg);
+            } catch (e) {
+              console.warn('[AutoInitFields] 应用样式底纹失败:', e);
+            }
+          }, 150),
+        );
+      }
+      // field（B列），错开一点避免 window.__pendingField 互相覆盖
+      autoInitTimersRef.current.push(
+        window.setTimeout(() => {
+          (window as any).__pendingField = null;
+          handleFieldDrop(
+            {
+              ...f,
+              type: 'formField',
+              detailTable: dt,
+              fieldAttr,
+              required,
+              readonly: !required && !editable && !noManual,
+              onlyShow: noManual && !required,
+            },
+            row,
+            fieldCol,
+          );
+          // 独占一行：字段格向右合并到行尾
+          if (attr.fullRow && columns > fieldCol + 1) {
+            autoInitTimersRef.current.push(
+              window.setTimeout(() => {
+                try {
+                  const sheet: any = sheetRef.current;
+                  sheet?.getRange?.(row, fieldCol, 1, columns - fieldCol)?.merge?.({ defaultMerge: true });
+                  const merged = saveLayoutData();
+                  if (merged) onLayoutChange(merged);
+                } catch (e) {
+                  console.warn('[AutoInitFields] 合并独占行失败:', e);
+                }
+              }, 220),
+            );
+          }
+        }, 120),
+      );
+      idx += 1;
+    }, 280);
+    autoInitTimersRef.current.push(timer);
+  }, [initialized, workbook, autoInitFields, autoInitConfig, formId, handleFieldDrop, insertDetailMarker]);
+
+  // 仅在组件真正卸载时取消尚未执行的初始化定时器，避免 effect 重跑误伤
+  useEffect(
+    () => () => {
+      autoInitTimersRef.current.forEach((t) => {
+        window.clearTimeout(t);
+        window.clearInterval(t);
+      });
+      (window as any).__autoInitFieldsActive = false;
+    },
+    [],
+  );
 
   // ──────────────────────────────────────
   // 获取鼠标位置对应的单元格坐标

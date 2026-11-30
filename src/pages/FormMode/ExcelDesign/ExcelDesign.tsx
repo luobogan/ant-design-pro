@@ -176,6 +176,215 @@ const pruneTabTables = (
  * 集成Univer表格、字段面板、属性配置面板
  * 参照 SpreadJS迁移到Univer方案.md 实现字段元数据完整集成
  */
+/** 初始化向导：后端字段类型 → Univer 字段控件类型（明细表/主表共用） */
+const mapFieldTypeForInit = (f: any): string => {
+  const html = Number(f.fieldHtmlType ?? f.fieldhtmltype ?? 1);
+  const num = Number(f.fieldType ?? f.fieldtype ?? 0);
+  if (html === 3) return 'browser';
+  if (html === 4) return 'select';
+  if (html === 5) return 'attachment';
+  if (html === 6) return 'checkbox';
+  if (html === 7 || html === 8) return 'custom';
+  if (html === 2) return 'textarea';
+  if (num === 5 || num === 6) return 'number';
+  if (num === 3) return 'date';
+  return 'text';
+};
+
+/** 初始化向导：把样式主色调稀释成浅色底纹 */
+const lightenHex = (hex: string | undefined, ratio = 0.75): string => {
+  const raw = String(hex || '#2c5282').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return '#eef4fb';
+  const blend = (v: number) => Math.round(v + (255 - v) * ratio);
+  const r = blend(parseInt(raw.slice(0, 2), 16));
+  const g = blend(parseInt(raw.slice(2, 4), 16));
+  const b = blend(parseInt(raw.slice(4, 6), 16));
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** 初始化向导：为单个明细表生成带标签/字段的 Univer 子画布布局 */
+export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any): any => {
+  const columns = Math.max(4, Number(cfg?.columns) || 4);
+  const attrs = cfg?.fieldAttrs || {};
+  const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
+  const cellData: Record<string, Record<string, any>> = {};
+  // E9 风格：首行合并标题，18pt 居中，无边框
+  const detailTitle = `${cfg?.title || '明细表'} - 明细表${detailIdx}`;
+  cellData['0'] = {
+    '0': {
+      v: detailTitle,
+      s: { fs: 18, ht: 2, vt: 2, cl: { rgb: '#374d58' } },
+    },
+  };
+  let idx = 0;
+  fields.forEach((f) => {
+    const attr = attrs[keyOf(f)] || {};
+    if (attr.show === false) return;
+    const row = Math.floor(idx / 2) + 1;
+    const labelCol = idx % 2 === 0 ? 0 : 2;
+    const fieldCol = labelCol + 1;
+    idx += 1;
+    const required = !!attr.required;
+    const noManual = !!attr.noManual;
+    const editable = attr.editable !== false;
+    const fieldAttr = required ? 3 : noManual ? 2 : editable ? 2 : 1;
+    const label = f.fieldLabel || f.fieldName || '字段';
+    const fieldName = f.fieldName || '';
+    if (!cellData[String(row)]) cellData[String(row)] = {};
+    cellData[String(row)][String(labelCol)] = {
+      v: label,
+      s: { bg: { rgb: cfg?.styleLabelBg || lightenHex(cfg?.styleColor) } },
+      fieldMeta: {
+        fieldId: keyOf(f),
+        fieldName: `${fieldName}_label`,
+        fieldLabel: label,
+        fieldType: 'label',
+        cellType: 'label',
+        detailTable: detailIdx,
+        required: false,
+        readonly: false,
+      },
+    };
+    cellData[String(row)][String(fieldCol)] = {
+      v: `\${${fieldName}}`,
+      s: { bg: { rgb: '#ffffff' } },
+      fieldMeta: {
+        fieldId: keyOf(f),
+        fieldName,
+        fieldLabel: label,
+        fieldType: mapFieldTypeForInit(f),
+        cellType: 'field',
+        detailTable: detailIdx,
+        fieldHtmlType: Number(f.fieldHtmlType ?? f.fieldhtmltype ?? 0) || undefined,
+        fieldTypeNum: Number(f.fieldType ?? f.fieldtype ?? 0) || undefined,
+        browserType: Number(f.browType ?? f.browserType ?? 0) || undefined,
+        required,
+        readonly: !required && !editable && !noManual,
+        fieldAttr,
+        onlyShow: noManual && !required,
+      },
+    };
+  });
+  return {
+    id: `detail_${detailIdx}`,
+    name: `明细表${detailIdx}`,
+    sheetOrder: ['Sheet1'],
+    sheets: {
+      Sheet1: {
+        id: 'Sheet1',
+        name: 'Sheet1',
+        cellData,
+        rowCount: Math.max(Math.ceil(idx / 2) + 21, 100),
+        colCount: Math.max(columns + 8, 12),
+        mergedCells: [{ row: 0, col: 0, rowSpan: 1, colSpan: columns }],
+      },
+    },
+    version: '1.0',
+  };
+};
+
+/** 初始化向导：一次性生成主表布局（每行两组标签+字段，避免逐格拖放的时序竞争） */
+export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg: any): any => {
+  const columns = 4;
+  const attrs = cfg?.fieldAttrs || {};
+  const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
+  const title = cfg?.title || '显示模板';
+  const cellData: Record<string, Record<string, any>> = {
+    '0': {
+      '0': { v: title, s: { fs: 18, ht: 2, cl: { rgb: '#374d58' } } },
+    },
+  };
+  const mergedCells: any[] = [{ row: 0, col: 0, rowSpan: 1, colSpan: columns }];
+  let idx = 0;
+  fields.forEach((f) => {
+    const attr = attrs[keyOf(f)] || {};
+    if (attr.show === false) return;
+    const row = Math.floor(idx / 2) + 1;
+    const labelCol = idx % 2 === 0 ? 0 : 2;
+    const fieldCol = labelCol + 1;
+    idx += 1;
+    const required = !!attr.required;
+    const noManual = !!attr.noManual;
+    const editable = attr.editable !== false;
+    const fieldAttr = required ? 3 : noManual ? 2 : editable ? 2 : 1;
+    const label = f.fieldLabel || f.fieldName || '字段';
+    const fieldName = f.fieldName || '';
+    if (!cellData[String(row)]) cellData[String(row)] = {};
+    cellData[String(row)][String(labelCol)] = {
+      v: label,
+      s: { bg: { rgb: cfg?.styleLabelBg || lightenHex(cfg?.styleColor) }, ht: 1, vt: 2 },
+      fieldMeta: {
+        fieldId: keyOf(f),
+        fieldName: `${fieldName}_label`,
+        fieldLabel: label,
+        fieldType: 'label',
+        cellType: 'label',
+        required: false,
+        readonly: false,
+      },
+    };
+    cellData[String(row)][String(fieldCol)] = {
+      v: `\${${fieldName}}`,
+      s: { bg: { rgb: '#ffffff' }, ht: 2, vt: 2 },
+      fieldMeta: {
+        fieldId: keyOf(f),
+        fieldName,
+        fieldLabel: label,
+        fieldType: mapFieldTypeForInit(f),
+        cellType: 'field',
+        fieldHtmlType: Number(f.fieldHtmlType ?? f.fieldhtmltype ?? 0) || undefined,
+        fieldTypeNum: Number(f.fieldType ?? f.fieldtype ?? 0) || undefined,
+        browserType: Number(f.browType ?? f.browserType ?? 0) || undefined,
+        required,
+        readonly: !required && !editable && !noManual,
+        fieldAttr,
+        onlyShow: noManual && !required,
+      },
+    };
+    if (attr.fullRow && columns > fieldCol + 1) {
+      mergedCells.push({ row, col: fieldCol, rowSpan: 1, colSpan: columns - fieldCol });
+    }
+  });
+  // 明细表标记排在字段之后，每行最多两个
+  detailIdxList.forEach((dt, markerIdx) => {
+    // 主表最后一行之后空两行，再开始排明细表标记
+    const row = Math.floor(idx / 2) + 4 + Math.floor(markerIdx / 2);
+    const col = markerIdx % 2 === 0 ? 0 : 2;
+    if (!cellData[String(row)]) cellData[String(row)] = {};
+    cellData[String(row)][String(col)] = {
+      v: `明细表${dt}`,
+      s: { bg: { rgb: cfg?.styleLabelBg || '#f8f8f8' }, ht: 1, vt: 2 },
+      fieldMeta: {
+        fieldId: `detailMarker_${dt}`,
+        fieldName: '',
+        fieldLabel: `明细表${dt}`,
+        fieldType: 'label',
+        cellType: 'detailTableMarker',
+        detailTable: dt,
+        required: false,
+        readonly: false,
+      },
+    };
+  });
+
+  return {
+    id: `main_${cfg?.title || 'init'}`,
+    name: title,
+    sheetOrder: ['Sheet1'],
+    sheets: {
+      Sheet1: {
+        id: 'Sheet1',
+        name: 'Sheet1',
+        cellData,
+        rowCount: Math.max(Math.ceil((idx + detailIdxList.length) / 2) + 21, 100),
+        colCount: 12,
+        mergedCells,
+      },
+    },
+    version: '1.0',
+  };
+};
+
 export interface ExcelDesignProps {
   /** 表单ID（字符串，避免大整数精度丢失）。不传则回退读 URL ?formId= */
   formId?: string;
@@ -191,6 +400,16 @@ export interface ExcelDesignProps {
   layoutType?: number;
   /** 隐藏画布内部的布局类型下拉（外层已提供页签时传 true） */
   hideLayoutTypeSelect?: boolean;
+  /**
+   * 空布局初始化配置（来自「显示模板 → 初始化」向导）：
+   * mode / columns / styleId / styleName / 每字段显示与属性（含独占一行）。
+   * 已有字段的布局不会重复写入。
+   */
+  autoInitConfig?: any;
+  /** 兼容旧调用：无配置时按两列简单初始化全部字段 */
+  autoInitAllFields?: boolean;
+  /** 已由宿主生成好的完整布局（含 detailTables），传入后设计器直接加载，不再异步拉空布局 */
+  initialLayoutData?: any;
   /**
    * 把「保存」能力回传给宿主（供弹窗底部「保存」按钮调用）。
    * 这样保存入口不依赖 Univer 原生 ribbon 的注册时序，弹窗里一定有可用的保存。
@@ -263,6 +482,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   };
 
   const [selectedField, setSelectedField] = useState<any>(null);
+  // 字段面板的完整字段定义（autoInitAllFields 时按面板顺序批量写入 Univer）
+  const [fieldDefs, setFieldDefs] = useState<any[]>([]);
   // 表单字段选项（供「属性面板 → 合计字段选择器」使用：合计字段需指定对哪个字段求和）
   const [fieldOptions, setFieldOptions] = useState<{ label: string; value: string }[]>([]);
   // 「插入公式」E9 风格弹框状态：坐标 + 回显值；由网格桥接事件打开
@@ -296,6 +517,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   useEffect(() => {
     if (!formId) {
+      setFieldDefs([]);
       setFieldOptions([]);
       return;
     }
@@ -305,14 +527,24 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         const list: any = await fieldDefinitionApi.getByFormId(String(formId));
         const arr = Array.isArray(list) ? list : list?.records || [];
         if (!alive) return;
+        // 与 FieldPalette 同口径：过滤已删除字段 + 字段权限白名单
+        const allowed = arr.filter((f: any) => {
+          const deletedFlag = f.isDeleted !== undefined ? f.isDeleted : f.is_deleted;
+          if (deletedFlag === 1 || f.status === -1) return false;
+          return isFieldAllowed(f);
+        });
+        setFieldDefs(allowed);
         setFieldOptions(
-          arr.filter((f: any) => isFieldAllowed(f)).map((f: any) => ({
+          allowed.map((f: any) => ({
             label: `${f.fieldLabel || f.fieldName}（${f.fieldName}）`,
             value: f.fieldName,
           })),
         );
       } catch (e) {
-        if (alive) setFieldOptions([]);
+        if (alive) {
+          setFieldDefs([]);
+          setFieldOptions([]);
+        }
       }
     })();
     return () => {
@@ -354,6 +586,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // - detailTableOptions：本表单拥有的明细表序号（用于「插入明细表」下拉）
   // ──────────────────────────────────────────────
   const [detailLayouts, setDetailLayouts] = useState<Record<number, any>>({});
+  const detailInitDoneRef = useRef('');
+  const initialLayoutAppliedRef = useRef(false);
   const [editingDetail, setEditingDetail] = useState<number | null>(null);
   const [detailTableOptions, setDetailTableOptions] = useState<{ idx: number; count: number }[]>([]);
   // 主表中已插入标记的明细表序号（用于「插入明细表」下拉 / ribbon「明细表」页签置灰，避免重复插入）
@@ -361,6 +595,51 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   useEffect(() => {
     setUsedDetailTables(usedDetailSet);
   }, [usedDetailSet]);
+
+  // 初始化向导：为每个明细表生成独立的子画布布局（标签 + 字段），随主布局的 detailTables 持久化。
+  // 已有明细布局不覆盖，避免重复初始化抹掉用户手工排好的明细表。
+  useEffect(() => {
+    if (props.initialLayoutData) return;
+    if (!props.autoInitConfig || !fieldDefs.length || loading) return;
+    const cfg = props.autoInitConfig;
+    const sig = `${formId || ''}|${nodeKey || ''}|${JSON.stringify(cfg)}`;
+    if (detailInitDoneRef.current === sig) return;
+
+    const grouped = new Map<number, any[]>();
+    fieldDefs.forEach((f: any) => {
+      const dt = Number(f.detailTable ?? f.detailtable ?? 0);
+      if (dt > 0) {
+        if (!grouped.has(dt)) grouped.set(dt, []);
+        grouped.get(dt)!.push(f);
+      }
+    });
+    detailInitDoneRef.current = sig;
+
+    const next = { ...detailLayouts };
+    grouped.forEach((list, dt) => {
+      if (next[dt]) return;
+      next[dt] = buildDetailInitLayout(list, dt, cfg);
+    });
+
+    const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
+    const mainFields = fieldDefs.filter((f: any) => {
+      const dt = Number(f.detailTable ?? f.detailtable ?? 0);
+      return dt <= 0 && cfg?.fieldAttrs?.[keyOf(f)]?.show !== false;
+    });
+    const hasMainFields = collectCellDataMaps(layoutData).some((cd: any) =>
+      Object.values(cd || {}).some((row: any) =>
+        Object.values(row || {}).some((cell: any) => !!cell?.fieldMeta),
+      ),
+    );
+    const mainLayout = hasMainFields ? null : buildMainInitLayout(mainFields, Array.from(grouped.keys()), cfg);
+    console.log('[AutoInitDetail] 主表/明细表布局已生成:', {
+      main: !hasMainFields,
+      details: Array.from(grouped.keys()),
+    });
+    setDetailLayouts(next);
+    setLayoutData((prev) => ({ ...(mainLayout || prev), detailTables: next }));
+  }, [props.autoInitConfig, fieldDefs, loading, formId, nodeKey, detailLayouts, layoutData]);
+
   // 主画布 UniverExcelGrid 的 window API 引用：打开明细子画布时会被子实例覆盖，
   // 关闭子画布后据此恢复，避免主画布拖放/操作失效。
   const mainGridApiRef = useRef<any>(null);
@@ -1016,6 +1295,14 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     if (!formId) return;
     setLoading(true);
     try {
+      // 宿主已预生成完整布局：直接加载，避免先弹空设计器再补布局造成闪烁/竞态
+      if (props.initialLayoutData && !initialLayoutAppliedRef.current) {
+        initialLayoutAppliedRef.current = true;
+        setLayoutData(props.initialLayoutData);
+        setDetailLayouts(props.initialLayoutData.detailTables || {});
+        setLoading(false);
+        return;
+      }
       // 使用 String(formId) 避免 JavaScript 大整数精度丢失；按节点 Key 隔离布局（后端带回退）
       // ⚠️ 第 4 参 inherit=false：**设计器不继承表单级通用布局**。
       //    节点没配过自己的布局 → 后端直接返回空 → 设计器打开空白（新建流程不会被
@@ -1566,10 +1853,10 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // key 格式：`${fieldId}_${cellType}`，标签与字段占位符各自独立计数
   // ──────────────────────────────────────────────
   const usedFieldKeys = useMemo(() => {
-    // 表格已上报 → 直接用（清空/拖入后即时刷新）
-    if (gridUsedKeys) return gridUsedKeys;
-
+    // 合并三处事实源：主画布实时上报 + 主表布局 + 各明细表子画布布局。
+    // 只取表格上报会漏掉初始化时写入明细子画布的字段（面板不置灰）。
     const keys = new Set<string>();
+    if (gridUsedKeys) gridUsedKeys.forEach((k) => keys.add(k));
     const collectFromCellData = (cellData: any) => {
       Object.values(cellData || {}).forEach((rowData: any) => {
         Object.values(rowData || {}).forEach((cell: any) => {
@@ -1591,10 +1878,23 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     } catch (e) {
       console.warn('[ExcelDesign] 解析已放置字段失败:', e);
     }
+    // 明细表子画布布局里的字段同样要在面板置灰
+    try {
+      Object.values(detailLayouts || {}).forEach((lay: any) => {
+        const sheets = lay?.sheets;
+        if (sheets) {
+          Object.values(sheets).forEach((sheet: any) => collectFromCellData(sheet?.cellData));
+        } else {
+          collectFromCellData(lay?.cellData);
+        }
+      });
+    } catch (e) {
+      console.warn('[ExcelDesign] 解析明细表已放置字段失败:', e);
+    }
     // 诊断：面板置灰由 keys 决定，清空字段后这里应相应减少（若不变说明 layoutData 未更新）
     console.log('[ExcelDesign] usedFieldKeys 重算 =', Array.from(keys), 'layoutData.cellData?', !!layoutData?.cellData, 'layoutData.sheets?', !!layoutData?.sheets);
     return keys;
-  }, [layoutData, gridUsedKeys]);
+  }, [layoutData, gridUsedKeys, detailLayouts]);
 
   // ══════════════════════════════════════════════
   // Univer Event.Drop 原生拖拽放置事件处理
@@ -2283,6 +2583,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       customFunctions={customFunctions}
       pendingField={selectedField || (window as any).__pendingField}
       hoveredField={hoveredField}
+      autoInitConfig={
+        props.autoInitConfig
+          ? { ...props.autoInitConfig, title: props.autoInitConfig.title || `${props.formName || '表单'}显示模板` }
+          : undefined
+      }
       onDetailMarkerOpen={openDetailCanvas}
       onDetailMarkerRemoved={handleDetailMarkerRemoved}
       onCellDoubleClick={handleCellDoubleClick}
