@@ -1784,7 +1784,7 @@ const MobileSheetForm: React.FC<{
             key={`f-${i}`}
             style={{
               display: 'flex',
-              alignItems: 'flex-start',
+              alignItems: 'center',
               // 响应式：允许换行，配合下方 minWidth，窄屏（如 360px）时标签与控件自动上下堆叠，
               // 避免标签列把控件挤到不可用宽度
               flexWrap: 'wrap',
@@ -1806,7 +1806,10 @@ const MobileSheetForm: React.FC<{
                   fontStyle: labelCss.fontStyle as any,
                   textDecoration: labelCss.textDecoration as any,
                   textAlign: labelCss.textAlign as any,
-                  lineHeight: '24px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  minHeight: MOBILE_FIELD_TOKENS.controlMinHeight,
+                  lineHeight: '20px',
                   paddingRight: 8,
                   wordBreak: 'break-word',
                 }}

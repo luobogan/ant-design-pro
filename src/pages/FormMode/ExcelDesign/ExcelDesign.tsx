@@ -202,9 +202,21 @@ const lightenHex = (hex: string | undefined, ratio = 0.75): string => {
   return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
 };
 
+/** 初始化向导：按栏数生成「窄标签列 + 宽字段列」交替的列宽 */
+const buildInitColumnData = (pairsPerRow: number): Record<string, { w: number }> => {
+  const data: Record<string, { w: number }> = {};
+  for (let i = 0; i < pairsPerRow; i += 1) {
+    data[String(i * 2)] = { w: 90 };
+    data[String(i * 2 + 1)] = { w: 260 };
+  }
+  data[String(pairsPerRow * 2)] = { w: 60 };
+  return data;
+};
+
 /** 初始化向导：为单个明细表生成带标签/字段的 Univer 子画布布局 */
 export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any): any => {
-  const columns = Math.max(4, Number(cfg?.columns) || 4);
+  const pairsPerRow = Math.max(1, Number(cfg?.columns) || 2);
+  const columns = pairsPerRow * 2;
   const attrs = cfg?.fieldAttrs || {};
   const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
   const cellData: Record<string, Record<string, any>> = {};
@@ -220,8 +232,8 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
   fields.forEach((f) => {
     const attr = attrs[keyOf(f)] || {};
     if (attr.show === false) return;
-    const row = Math.floor(idx / 2) + 1;
-    const labelCol = idx % 2 === 0 ? 0 : 2;
+    const row = Math.floor(idx / pairsPerRow) + 1;
+    const labelCol = (idx % pairsPerRow) * 2;
     const fieldCol = labelCol + 1;
     idx += 1;
     const required = !!attr.required;
@@ -274,9 +286,9 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
         id: 'Sheet1',
         name: 'Sheet1',
         cellData,
-        rowCount: Math.max(Math.ceil(idx / 2) + 21, 100),
+        rowCount: Math.max(Math.ceil(idx / pairsPerRow) + 21, 100),
         colCount: Math.max(columns + 8, 12),
-        columnData: { '0': { w: 90 }, '1': { w: 260 }, '2': { w: 90 }, '3': { w: 260 }, '4': { w: 60 } },
+        columnData: buildInitColumnData(pairsPerRow),
         rowData: { '0': { h: 34 } },
         mergedCells: [{ row: 0, col: 0, rowSpan: 1, colSpan: columns }],
       },
@@ -287,7 +299,8 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
 
 /** 初始化向导：一次性生成主表布局（每行两组标签+字段，避免逐格拖放的时序竞争） */
 export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg: any): any => {
-  const columns = 4;
+  const pairsPerRow = Math.max(1, Number(cfg?.columns) || 2);
+  const columns = pairsPerRow * 2;
   const attrs = cfg?.fieldAttrs || {};
   const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
   const title = cfg?.title || '显示模板';
@@ -301,8 +314,8 @@ export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg:
   fields.forEach((f) => {
     const attr = attrs[keyOf(f)] || {};
     if (attr.show === false) return;
-    const row = Math.floor(idx / 2) + 1;
-    const labelCol = idx % 2 === 0 ? 0 : 2;
+    const row = Math.floor(idx / pairsPerRow) + 1;
+    const labelCol = (idx % pairsPerRow) * 2;
     const fieldCol = labelCol + 1;
     idx += 1;
     const required = !!attr.required;
@@ -349,7 +362,7 @@ export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg:
   });
   // 明细表标记：主表结束后空两行，一行一个标记，横跨四列
   detailIdxList.forEach((dt, markerIdx) => {
-    const row = Math.floor(idx / 2) + 4 + markerIdx;
+    const row = Math.floor(idx / pairsPerRow) + 4 + markerIdx;
     if (!cellData[String(row)]) cellData[String(row)] = {};
     mergedCells.push({ row, col: 0, rowSpan: 1, colSpan: columns });
     cellData[String(row)]['0'] = {
@@ -377,9 +390,9 @@ export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg:
         id: 'Sheet1',
         name: 'Sheet1',
         cellData,
-        rowCount: Math.max(Math.floor(idx / 2) + 4 + detailIdxList.length + 21, 100),
+        rowCount: Math.max(Math.floor(idx / pairsPerRow) + 4 + detailIdxList.length + 21, 100),
         colCount: 12,
-        columnData: { '0': { w: 90 }, '1': { w: 260 }, '2': { w: 90 }, '3': { w: 260 }, '4': { w: 60 } },
+        columnData: buildInitColumnData(pairsPerRow),
         rowData: { '0': { h: 34 } },
         mergedCells,
       },
