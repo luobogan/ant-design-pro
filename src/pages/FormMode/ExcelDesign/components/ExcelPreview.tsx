@@ -4,6 +4,7 @@ import { Modal, Button, Space, Typography, Form, Input, Select, DatePicker, Chec
 import {
   PrinterOutlined,
   DownloadOutlined,
+  ReloadOutlined,
   CloseOutlined,
   FileTextOutlined,
   PaperClipOutlined,
@@ -946,6 +947,8 @@ const useTabbedSheet = (
   const tabCell = useMemo(() => findTabCellPos(sheet.cellData), [sheet]);
   const tabCfg = tabCell?.config ?? null;
   const tabRow = tabCell?.row ?? null;
+  // 页签元素所在列：预览只替换这一个单元格，避免整行覆盖同行其它字段（如 B6/D6）
+  const tabCol = tabCell?.col ?? null;
   // E9 风格页签容器（order_N + 独立表）；无 order_N → null（走旧行区间方案）
   const group = useMemo(() => parseTabGroup(tabCell?.raw || {}), [tabCell?.raw]);
   const tabCount = group ? group.tabs.length : (tabCfg?.pages.length ?? 0);
@@ -988,7 +991,7 @@ const useTabbedSheet = (
     if (!item) return null;
     return tabTables[item.id] || null;
   }, [group, tabTables, activeTab]);
-  return { tabCfg, tabGroup: group, tabRow, activeTab, setActiveTab, effectiveSheet, activeTabLayout };
+  return { tabCfg, tabGroup: group, tabRow, tabCol, activeTab, setActiveTab, effectiveSheet, activeTabLayout };
 };
 
 /**
@@ -1001,7 +1004,9 @@ const TabHeader: React.FC<{
   activeTab: number;
   onChange: (index: number) => void;
   mobile?: boolean;
-}> = ({ tabCfg, group, activeTab, onChange, mobile }) => {
+  /** PC 端与页签内容同行并排：右侧分隔线替代底部横线，且不脱离文档流 */
+  inline?: boolean;
+}> = ({ tabCfg, group, activeTab, onChange, mobile, inline }) => {
   const names = group ? group.tabs.map((t) => t.name) : (tabCfg?.pages || []).map((p) => p.name);
   if (!names.length) return null;
   return (
@@ -1010,14 +1015,18 @@ const TabHeader: React.FC<{
       style={{
         display: 'flex',
         gap: mobile ? EXCEL_PREVIEW_TOKENS.space.sm : EXCEL_PREVIEW_TOKENS.space.xs,
-        flexWrap: mobile ? 'nowrap' : 'wrap',
-        overflowX: mobile ? 'auto' : undefined,
+        // 页签名列表始终单行展示：窄单元格/多页签时横向滚动，避免按钮换行到第二行。
+        flexWrap: 'nowrap',
+        overflowX: 'auto',
         padding: mobile
           ? `${EXCEL_PREVIEW_TOKENS.space.sm}px ${EXCEL_PREVIEW_TOKENS.space.sm}px`
           : `${EXCEL_PREVIEW_TOKENS.space.sm}px ${EXCEL_PREVIEW_TOKENS.space.md}px`,
-        borderBottom: EXCEL_PREVIEW_TOKENS.border.divider,
-        position: 'sticky',
-        left: 0,
+        borderBottom: inline ? undefined : EXCEL_PREVIEW_TOKENS.border.divider,
+        borderRight: inline ? EXCEL_PREVIEW_TOKENS.border.divider : undefined,
+        position: inline ? 'relative' : 'sticky',
+        left: inline ? undefined : 0,
+        flex: inline ? '0 0 auto' : undefined,
+        alignSelf: inline ? 'stretch' : undefined,
         background: EXCEL_PREVIEW_TOKENS.surface.page,
         zIndex: 2,
         WebkitOverflowScrolling: 'touch',
@@ -1122,7 +1131,7 @@ const SheetPreviewForm: React.FC<{
   // ── 标签页区域（E9 etype 12，TabLayout.js:92-159 的等价实现）──
   // 标签配置解析 + 受控选中态 + 行区间过滤统一放在 useTabbedSheet（PC/手机端共用），
   // 保证两端口径一致、选中态唯一。
-  const { tabCfg, tabGroup, tabRow, activeTab, setActiveTab, effectiveSheet, activeTabLayout } = useTabbedSheet(
+  const { tabCfg, tabGroup, tabRow, tabCol, activeTab, setActiveTab, effectiveSheet, activeTabLayout } = useTabbedSheet(
     sheet,
     formValues,
     keyPrefix,
@@ -1321,52 +1330,7 @@ const SheetPreviewForm: React.FC<{
           {Array.from({ length: model.rowCount }, (_, ri) => model.startRow + ri)
             .filter((r) => tabRow == null || r === tabRow || !!model.grid[r])
             .map((r, ri) => {
-            // 页签元素所在行：在「单元格原位」渲染标签头（满宽一行），而不是跑到表格顶栏外
-            if (tabRow != null && r === tabRow) {
-              return (
-                <tr key={`tab-${r}`}>
-                  <td colSpan={model.colCount} style={{ border: 'none', padding: 0, background: '#fff' }}>
-                    <TabHeader
-                      tabCfg={tabCfg}
-                      group={tabGroup}
-                      activeTab={activeTab}
-                      onChange={setActiveTab}
-                    />
-                    {/* E9 方案：页签内容是**独立 Excel 布局**，渲染在页签头下方（对齐 etables[tab_N]） */}
-                    {tabGroup && (
-                      <div style={{ borderTop: EXCEL_PREVIEW_TOKENS.border.divider }}>
-                        {activeTabLayout ? (
-                          <TabContentBlock
-                            layout={activeTabLayout}
-                            tabId={tabGroup.tabs[Math.max(0, Math.min(activeTab, tabGroup.tabs.length - 1))]?.id || ''}
-                            formValues={formValues}
-                            errors={errors}
-                            onFieldChange={onFieldChange}
-                            readOnly={readOnly}
-                            nodePermission={nodePermission}
-                            instanceId={instanceId}
-                            defId={defId}
-                            showGridlines={showGridlines}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              padding: `${EXCEL_PREVIEW_TOKENS.space.md}px ${EXCEL_PREVIEW_TOKENS.space.lg}px`,
-                              color: EXCEL_PREVIEW_TOKENS.color.label,
-                              fontSize: EXCEL_PREVIEW_TOKENS.font.label,
-                            }}
-                          >
-                            该标签页暂无内容
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            }
-            // 标签页联动会保留页签行、过滤内容行；页签行与内容行之间可能留白行间隔，
-            // 已在上方 filter 中跳过 effectiveSheet 中不存在的行，避免出现空白隔行。
+            // 页签行不再整行替换：只替换 tabCol 所在单元格，B6/D6 等同行的标签/字段照常渲染。
             return (
               <tr key={r} style={{ height: sheet.rowData?.[String(r)]?.h ? `${sheet.rowData[String(r)].h}px` : undefined }}>
                 {Array.from({ length: model.colCount }).map((_, ci) => {
@@ -1375,6 +1339,61 @@ const SheetPreviewForm: React.FC<{
                   if (model.covered.has(key)) return null; // 被合并单元格覆盖，跳过
                   const merge = model.mergeMap.get(key);
                   const cell = model.grid[r]?.[c];
+
+                  // 页签元素格：只替换这一个单元格，同行其它标签/字段继续按正常网格渲染。
+                  if (tabRow != null && tabCol != null && r === tabRow && c === tabCol) {
+                    return (
+                      <td
+                        key={c}
+                        style={{
+                          ...cellBorderToCss(cell?.s?.bd, showGridlines),
+                          padding: 0,
+                          verticalAlign: 'top',
+                          overflow: 'visible',
+                          whiteSpace: 'normal',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'stretch', width: 'max-content', minWidth: '100%' }}>
+                          <TabHeader
+                            tabCfg={tabCfg}
+                            group={tabGroup}
+                            activeTab={activeTab}
+                            onChange={setActiveTab}
+                            inline
+                          />
+                          <div style={{ flex: '0 0 auto', maxWidth: 420, overflowX: 'auto', overflowY: 'hidden' }}>
+                            {tabGroup && (
+                              activeTabLayout ? (
+                                <TabContentBlock
+                                  layout={activeTabLayout}
+                                  tabId={tabGroup.tabs[Math.max(0, Math.min(activeTab, tabGroup.tabs.length - 1))]?.id || ''}
+                                  formValues={formValues}
+                                  errors={errors}
+                                  onFieldChange={onFieldChange}
+                                  readOnly={readOnly}
+                                  nodePermission={nodePermission}
+                                  instanceId={instanceId}
+                                  defId={defId}
+                                  showGridlines={showGridlines}
+                                  adaptiveWidth
+                                />
+                              ) : (
+                                <div
+                                  style={{
+                                    padding: `${EXCEL_PREVIEW_TOKENS.space.md}px ${EXCEL_PREVIEW_TOKENS.space.lg}px`,
+                                    color: EXCEL_PREVIEW_TOKENS.color.label,
+                                    fontSize: EXCEL_PREVIEW_TOKENS.font.label,
+                                  }}
+                                >
+                                  该标签页暂无内容
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    );
+                  }
 
                   // 标记行：同一行可放多个明细表标记（最多 5 个），预览中横向并排渲染各明细表块
                   // （对齐 ecology 一行多明细表；数据关联位置可见，明细表标题由 DetailBlock 统一控制）
@@ -1748,7 +1767,7 @@ const MobileSheetForm: React.FC<{
             </div>
           );
         }
-        // 字段行：有真实标签格时左标签 + 右控件；没有标签格时控件满宽，不拿字段元数据补标签
+        // 字段行：严格按 Univer 画布中实际放置的标签格渲染；没有标签格时控件满宽
         const key = `${keyPrefix ?? ''}${cellKey(sheet.id, item.row, item.col)}`;
         // 标签沿用 Excel 标签格样式（字体/字号/颜色/加粗），与 PC 端 <td> 一致
         const labelCss = previewCellCss(item.labelCell, true);
@@ -2027,6 +2046,8 @@ interface ExcelPreviewProps {
   open: boolean;
   /** 关闭回调 */
   onClose: () => void;
+  /** 重新读取设计快照（独立预览页刷新用；审批态不传） */
+  onRefresh?: () => void;
   /** 预览标题 */
   title?: string;
   /** 预览态只读：true 时所有字段控件禁用，对应 ecology 显示/监控/打印布局（layouttype 0/3/4） */
@@ -2107,6 +2128,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   layoutData,
   open,
   onClose,
+  onRefresh,
   title = '表单预览',
   readOnly = false,
   standalone = false,
@@ -2623,6 +2645,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   );
 
   // 操作按钮：弹窗里作为 footer，独立页面里作为顶部工具栏
+  const closeLabel = window.opener ? '返回编辑' : standalone ? '关闭页面' : '关闭';
   const actions = (
     <Space wrap>
       {/* PC / 手机 双模式并存：自动=按设备识别切换，也可手动指定 */}
@@ -2635,17 +2658,22 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
           { label: '手机', value: 'mobile' },
         ]}
       />
-      <Button icon={<SendOutlined />} type="primary" onClick={handleSubmit}>
-        提交校验
+      {onRefresh && (
+        <Button icon={<ReloadOutlined />} title="刷新预览数据" aria-label="刷新预览数据" onClick={onRefresh}>
+          <span className="excel-preview-action-label">刷新</span>
+        </Button>
+      )}
+      <Button icon={<SendOutlined />} type="primary" title="提交校验" aria-label="提交校验" onClick={handleSubmit}>
+        <span className="excel-preview-action-label">提交校验</span>
       </Button>
-      <Button icon={<PrinterOutlined />} onClick={handlePrint}>
-        打印
+      <Button icon={<PrinterOutlined />} title="打印" aria-label="打印" onClick={handlePrint}>
+        <span className="excel-preview-action-label">打印</span>
       </Button>
-      <Button icon={<DownloadOutlined />} onClick={handleDownload}>
-        导出JSON
+      <Button icon={<DownloadOutlined />} title="导出JSON" aria-label="导出JSON" onClick={handleDownload}>
+        <span className="excel-preview-action-label">导出JSON</span>
       </Button>
-      <Button icon={<CloseOutlined />} onClick={onClose}>
-        {standalone ? '关闭页面' : '关闭'}
+      <Button icon={<CloseOutlined />} title={closeLabel} aria-label={closeLabel} onClick={onClose}>
+        <span className="excel-preview-action-label">{closeLabel}</span>
       </Button>
     </Space>
   );
@@ -2662,12 +2690,15 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
       <>
         <style>{`
           .excel-preview-page { width: 100%; box-sizing: border-box; }
-          .excel-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+          .excel-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 10; }
+          .excel-preview-content { width: 100%; max-width: 1280px; margin: 0 auto; }
           @media (max-width: 768px) {
             .excel-preview-page { padding: 8px !important; }
-            .excel-preview-header { margin-bottom: 8px !important; }
+            .excel-preview-header { margin-bottom: 8px !important; padding: 8px 10px !important; }
             .excel-preview-header .ant-space { width: 100%; }
-            .excel-preview-header .ant-space-item:last-child { margin-left: auto; }
+            .excel-preview-header .ant-space-item { margin-right: 4px; }
+            .excel-preview-header .ant-btn { padding-inline: 8px; }
+            .excel-preview-action-label { display: none; }
           }
         `}</style>
         <div className="excel-preview-page" style={{ minHeight: '100vh', background: '#f0f2f5', padding: 24, boxSizing: 'border-box' }}>
@@ -2681,14 +2712,20 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               background: '#fff',
               padding: '12px 16px',
               borderRadius: 8,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
             }}
           >
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {title}
-            </Typography.Title>
+            <div>
+              <Typography.Title level={4} style={{ margin: 0 }}>
+                {title}
+              </Typography.Title>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                基于最近一次设计快照 · 可切换 PC/手机查看
+              </Text>
+            </div>
             {actions}
           </div>
-          {content}
+          <div className="excel-preview-content">{content}</div>
         </div>
       </>
     );

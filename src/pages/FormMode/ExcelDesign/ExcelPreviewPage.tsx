@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { App, Result, Spin } from 'antd';
 import ExcelPreview, { NodePermissionResolver } from './components/ExcelPreview';
 import { renderForm, validateForm } from '@/services/workflow';
@@ -43,12 +43,38 @@ const ExcelPreviewPageContent: React.FC = () => {
       instanceId: sp.get('instanceId'),
       nodeId: sp.get('nodeId'),
       taskId: sp.get('taskId'),
+      formId: sp.get('formId'),
+      formName: sp.get('formName'),
       showGridlines: sp.get('grid') === '1',
     };
   }, []);
 
+  const isApproval = !!(params.instanceId && (params.nodeId || params.taskId));
+  const previewTitle = params.formName
+    ? `${params.formName} · 表单预览`
+    : params.formId
+      ? `表单 ${params.formId} · 表单预览`
+      : '表单预览';
+
+  // 设计态预览重新读取快照：用户从设计器切回本标签页时可看到最新布局
+  const readDesignSnapshot = useCallback(
+    (silent = true) => {
+      try {
+        const raw = localStorage.getItem(EXCEL_PREVIEW_DATA_KEY);
+        const next = raw ? JSON.parse(raw) : null;
+        setLayoutData(next);
+        if (!silent && next) message.success('预览数据已刷新');
+        return !!next;
+      } catch (e) {
+        console.error('[ExcelPreviewPage] 解析预览数据失败:', e);
+        setLayoutData(null);
+        return false;
+      }
+    },
+    [message],
+  );
+
   useEffect(() => {
-    const isApproval = params.instanceId && (params.nodeId || params.taskId);
     if (isApproval) {
       // 审批态：从服务端拉渲染包（布局 + 业务数据 + 节点权限）
       setLoading(true);
@@ -130,15 +156,23 @@ const ExcelPreviewPageContent: React.FC = () => {
     }
 
     // 设计态：读 localStorage
-    try {
-      const raw = localStorage.getItem(EXCEL_PREVIEW_DATA_KEY);
-      setLayoutData(raw ? JSON.parse(raw) : null);
-    } catch (e) {
-      console.error('[ExcelPreviewPage] 解析预览数据失败:', e);
-      setLayoutData(null);
-    }
+    readDesignSnapshot();
     setLoaded(true);
-  }, [params]);
+  }, [params, isApproval, readDesignSnapshot]);
+
+  // 设计态标签页重新获得焦点时静默同步一次，避免停留在旧快照
+  useEffect(() => {
+    if (isApproval) return undefined;
+    const sync = () => {
+      if (document.visibilityState === 'visible') readDesignSnapshot();
+    };
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [isApproval, readDesignSnapshot]);
 
   const handleClose = () => {
     if (window.opener) {
@@ -151,7 +185,7 @@ const ExcelPreviewPageContent: React.FC = () => {
   if (!loaded || loading) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Spin description="加载中…" />
+        <Spin size="large" description={isApproval ? '正在加载审批表单…' : '正在准备预览…'} />
       </div>
     );
   }
@@ -195,7 +229,9 @@ const ExcelPreviewPageContent: React.FC = () => {
         }
       }}
       onClose={handleClose}
-      title="表单预览"
+      onRefresh={isApproval ? undefined : () => readDesignSnapshot(false)}
+      title={previewTitle}
+      formId={params.formId || undefined}
       showGridlines={params.showGridlines}
     />
   );

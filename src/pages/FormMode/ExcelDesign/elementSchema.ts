@@ -445,10 +445,12 @@ export const elementDisplayValue = (type: string, cfg: Record<string, any> = {})
   const brief =
     type === 'tab'
       ? (() => {
-          // E9 模型：显示页签名列表；旧模型：显示 tabs 文本（页签多时仅作摘要）
+          // E9 模型：显示完整页签名列表；旧模型：显示完整 tabs 文本。
+          // 不再截断：页签组由配置面板维护、不支持单元格内联编辑，
+          // 截断会让画布显示（如「标签页1/标签页2/标签页3」）丢掉末尾页签。
           const group = parseTabGroup(cfg);
-          if (group) return group.tabs.map((t) => t.name).join('/').slice(0, 12);
-          return String(cfg.tabs || '').slice(0, 12);
+          if (group) return group.tabs.map((t) => t.name).join('/');
+          return String(cfg.tabs || '');
         })()
       : type === 'multilang'
         ? String(cfg.zh || cfg.en || cfg.tw || '')

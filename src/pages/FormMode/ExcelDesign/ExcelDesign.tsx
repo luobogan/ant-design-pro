@@ -44,7 +44,7 @@ import PropertyPanel from './components/PropertyPanel';
 import TabEditor from './components/TabEditor';
 import ElementConfigModal from './components/ElementConfigModal';
 import CustomFunctionDialog from './components/CustomFunctionDialog';
-import { customFormulaApi } from '@/services/formmode';
+import { customFormulaApi, formApi } from '@/services/formmode';
 import type { CustomFormula, FormulaConfig } from './utils/formulaUtils';
 import { buildTabGroupConfig, nextTabId, parseTabGroup, normalizeElementConfig, isElementInlineEditable, type TabGroupConfig } from './elementSchema';
 import LayoutStructurePanel from './components/LayoutStructurePanel';
@@ -205,9 +205,29 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const formId = props.formId ?? searchParams.get('formId') ?? undefined;
-  const formName =
-    props.formName ?? searchParams.get('formName') ?? (formId ? `表单${formId}` : '');
+  const explicitFormName = props.formName ?? searchParams.get('formName') ?? '';
+  const [formName, setFormName] = useState(
+    explicitFormName || (formId ? `表单${formId}` : ''),
+  );
   const nodeKey = props.nodeKey ?? searchParams.get('nodeKey') ?? undefined;
+
+  // 只传 formId 时从表单定义补真实名称，预览页标题才能显示「集团部门收文」而非「表单7」
+  useEffect(() => {
+    if (explicitFormName || !formId) return undefined;
+    let cancelled = false;
+    formApi
+      .getById(String(formId))
+      .then((res: any) => {
+        const name = res?.formName || res?.data?.formName;
+        if (!cancelled && name) setFormName(String(name));
+      })
+      .catch(() => {
+        // 名称只影响展示，失败时保留默认「表单N」
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [formId, explicitFormName]);
   const { message } = App.useApp();
 
   // 字段权限白名单：传入时，主表/明细表选项都必须按此收敛
@@ -1127,17 +1147,25 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       console.warn('[预览] 布局数据写入本地存储失败，回退为弹窗预览:', e);
     }
 
-    const url = `/formmode/exceldesign/ExcelPreviewPage?t=${Date.now()}`;
+    const search = new URLSearchParams({ t: String(Date.now()) });
+    if (formId) search.set('formId', String(formId));
+    if (formName) search.set('formName', formName);
+    const url = `/formmode/exceldesign/ExcelPreviewPage?${search.toString()}`;
+
+    // 新标签页加载期间先给点击反馈，避免用户以为按钮无响应
+    const hideLoading = message.loading('正在打开预览页…', 0);
     const win = window.open(url, '_blank');
+    if (win) hideLoading();
 
     // 新标签页被浏览器拦截时，回退为弹窗预览，保证功能不失效
     if (!win) {
+      hideLoading();
       message.info('新标签页被浏览器拦截，已改用弹窗预览');
       // 用 previewData（含 layoutConfig/detailTables）而非原始 data，保证弹窗预览同样能执行代码块
       setPreviewData(previewData);
       setPreviewVisible(true);
     }
-  }, [buildPreviewData, message]);
+  }, [buildPreviewData, formId, formName, message]);
 
   const refreshPreviewPanel = useCallback(() => {
     const data = buildPreviewData();
