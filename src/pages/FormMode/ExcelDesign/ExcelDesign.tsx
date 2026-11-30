@@ -276,6 +276,8 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
         cellData,
         rowCount: Math.max(Math.ceil(idx / 2) + 21, 100),
         colCount: Math.max(columns + 8, 12),
+        columnData: { '0': { w: 90 }, '1': { w: 260 }, '2': { w: 90 }, '3': { w: 260 }, '4': { w: 60 } },
+        rowData: { '0': { h: 34 } },
         mergedCells: [{ row: 0, col: 0, rowSpan: 1, colSpan: columns }],
       },
     },
@@ -345,13 +347,12 @@ export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg:
       mergedCells.push({ row, col: fieldCol, rowSpan: 1, colSpan: columns - fieldCol });
     }
   });
-  // 明细表标记排在字段之后，每行最多两个
+  // 明细表标记：主表结束后空两行，一行一个标记，横跨四列
   detailIdxList.forEach((dt, markerIdx) => {
-    // 主表最后一行之后空两行，再开始排明细表标记
-    const row = Math.floor(idx / 2) + 4 + Math.floor(markerIdx / 2);
-    const col = markerIdx % 2 === 0 ? 0 : 2;
+    const row = Math.floor(idx / 2) + 4 + markerIdx;
     if (!cellData[String(row)]) cellData[String(row)] = {};
-    cellData[String(row)][String(col)] = {
+    mergedCells.push({ row, col: 0, rowSpan: 1, colSpan: columns });
+    cellData[String(row)]['0'] = {
       v: `明细表${dt}`,
       s: { bg: { rgb: cfg?.styleLabelBg || '#f8f8f8' }, ht: 1, vt: 2 },
       fieldMeta: {
@@ -376,8 +377,10 @@ export const buildMainInitLayout = (fields: any[], detailIdxList: number[], cfg:
         id: 'Sheet1',
         name: 'Sheet1',
         cellData,
-        rowCount: Math.max(Math.ceil((idx + detailIdxList.length) / 2) + 21, 100),
+        rowCount: Math.max(Math.floor(idx / 2) + 4 + detailIdxList.length + 21, 100),
         colCount: 12,
+        columnData: { '0': { w: 90 }, '1': { w: 260 }, '2': { w: 90 }, '3': { w: 260 }, '4': { w: 60 } },
+        rowData: { '0': { h: 34 } },
         mergedCells,
       },
     },
@@ -631,7 +634,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         Object.values(row || {}).some((cell: any) => !!cell?.fieldMeta),
       ),
     );
-    const mainLayout = hasMainFields ? null : buildMainInitLayout(mainFields, Array.from(grouped.keys()), cfg);
+    const detailIdxList = Array.from(grouped.keys()).sort((a, b) => a - b);
+    const mainLayout = hasMainFields ? null : buildMainInitLayout(mainFields, detailIdxList, cfg);
     console.log('[AutoInitDetail] 主表/明细表布局已生成:', {
       main: !hasMainFields,
       details: Array.from(grouped.keys()),

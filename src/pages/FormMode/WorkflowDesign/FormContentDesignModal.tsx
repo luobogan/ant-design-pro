@@ -68,7 +68,9 @@ export interface FormContentDesignModalProps {
   formName?: string;
   onClose: () => void;
   onPatch?: (nodeKey: string, patch: Partial<WfProcessNode>) => void;
-  /** 显示模板 / 初始化：打开现有布局设计器 */
+  /** 显示模板框/加号：直接打开现有布局设计器（不走初始化向导） */
+  onOpenLayout?: (nodeKey: string) => void;
+  /** 显示模板「初始化」链接：打开初始化向导 */
   onEditLayout?: (nodeKey: string) => void;
   /** 设置字段属性：跳到「节点信息 → 字段权限」 */
   onOpenFieldPerm?: (nodeKey: string) => void;
@@ -401,6 +403,7 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
   formName,
   onClose,
   onPatch,
+  onOpenLayout,
   onEditLayout,
   onOpenFieldPerm,
   onOpenNodeSetting,
@@ -462,6 +465,10 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
 
   const design = () => {
     if (canLayout) onEditLayout?.(nodeKey!);
+  };
+
+  const openLayout = () => {
+    if (canLayout) onOpenLayout?.(nodeKey!);
   };
 
   /** 保存本节点 */
@@ -661,9 +668,9 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
               value={fc.showTemplateName || modeLabel(fc.mode)}
               placeholder="未设置"
               disabled={!canLayout}
-              onClick={design}
-              onAdd={design}
-              addTooltip={canLayout ? '进入节点布局设计器（初始化）' : '请先绑定表单'}
+              onClick={openLayout}
+              onAdd={openLayout}
+              addTooltip={canLayout ? '进入节点布局设计器' : '请先绑定表单'}
             />
             <a onClick={design} style={{ color: canLayout ? 'var(--th-primary, #1677ff)' : 'var(--th-text-quaternary, #bfbfbf)' }}>
               初始化

@@ -819,8 +819,9 @@ const WorkflowDesignPage: React.FC = () => {
       grouped.forEach((list, dt) => {
         detailTables[dt] = buildDetailInitLayout(list, dt, finalConfig);
       });
+      const detailIdxList = Array.from(grouped.keys()).sort((a, b) => a - b);
       initialLayout = {
-        ...buildMainInitLayout(mainFields, Array.from(grouped.keys()), finalConfig),
+        ...buildMainInitLayout(mainFields, detailIdxList, finalConfig),
         detailTables,
       };
     } catch (e) {
@@ -1504,7 +1505,9 @@ const WorkflowDesignPage: React.FC = () => {
         onPatch={(nk, patch) =>
           setNodes((prev) => prev.map((n) => (n.nodeKey === nk ? { ...n, ...patch } : n)))
         }
-        // 显示模板【设计】→ 复用现有节点级布局设计器
+        // 显示模板框/加号 → 直接进入现有布局设计器
+        onOpenLayout={(nk) => openExcelDesign(nk)}
+        // 显示模板【初始化】→ 先走模板/字段属性向导
         onEditLayout={(nk) => openInitWizard(nk)}
         // 【设置字段属性】→ 切到节点信息并直接落到「字段权限」页签
         onOpenFieldPerm={(nk) => {
