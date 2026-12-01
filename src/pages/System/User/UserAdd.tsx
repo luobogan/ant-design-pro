@@ -129,7 +129,7 @@ const UserAdd: React.FC<UserAddProps> = ({
     }
   }, [form, isSuperAdmin, currentTenantId]);
 
-  // 字段唯一性预检（对齐 ecology HrmResourceCheck.jsp 的提交前校验）
+  // 字段唯一性预检（对齐 ecology 外部系统同类唯一性校验 的提交前校验）
   const precheckUnique = async (
     field: 'account' | 'workCode' | 'certificateNum',
     value?: string,

@@ -150,7 +150,7 @@ export const PERSON_STATUS_TEXT: Record<number, string> = {
 };
 
 /**
- * 字段唯一性预检（对齐 ecology HrmResourceCheck.jsp 提交前校验）
+ * 字段唯一性预检（对齐 ecology 外部系统同类唯一性校验 提交前校验）
  * @returns true=可用（未被占用）
  */
 export async function checkFieldUnique(params: {

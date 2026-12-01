@@ -18,7 +18,7 @@ import { resolveFileUrl } from '@/services/file';
  * 运行期「插入元素」渲染组件集合。
  *
  * 对齐泛微 E9 两处实现：
- *  - SPA 渲染 `D:\Weaver2020\ecology\src4js\pc4mobx\workflowForm\components\layout\CellType.js:42-258`
+ *  - SPA 渲染 `D:\Weaver2020\ecology\src4js\pc4mobx\workflowForm\components\layout\外部系统同类单元格组件:42-258`
  *  - 后台拼 HTML `E:\project\ecology\ecology\src\weaver\workflow\exceldesign\ParseExcelLayout.java:1440-1689`
  *
  * 之所以单独成文件：ExcelPreview 的 `renderElementNode` 是模块级普通函数（不能调 hooks），
@@ -53,7 +53,7 @@ const resolveContentVars = (content: string, formValues?: Record<string, any>): 
 
 const placeholder = (text: string) => <span style={{ color: '#bbb', fontSize: 12 }}>{text}</span>;
 
-/** 解析 `k:v;k:v` 形式的自定义 style 文本（对齐 E9 setCustomAttr.jsp 的自定义属性） */
+/** 解析 `k:v;k:v` 形式的自定义 style 文本（对齐 E9 外部系统同类自定义属性面板 的自定义属性） */
 const parseInlineStyle = (raw?: string): React.CSSProperties => {
   if (!raw) return {};
   const parsed: Record<string, string> = {};
@@ -78,7 +78,7 @@ export const MultiLangLabel: React.FC<{ cfg: Record<string, any> }> = ({ cfg }) 
   return <span>{text || placeholder('多语言标签（未配置文本）')}</span>;
 };
 
-// ── 说明：E9 etype 25 → WeaHelpfulTip 问号提示（CellType.js:238-246） ──
+// ── 说明：E9 etype 25 → WeaHelpfulTip 问号提示（外部系统同类单元格组件:238-246） ──
 export const NoteTip: React.FC<{ cfg: Record<string, any>; fallback?: string }> = ({ cfg, fallback }) => {
   const content = String(cfg.content || fallback || '').trim();
   return (
@@ -94,7 +94,7 @@ export const NoteTip: React.FC<{ cfg: Record<string, any>; fallback?: string }> 
   );
 };
 
-// ── 标签页：E9 etype 12 → TabLayout（CellType.js:133-139 / tabpage_wev8.js:197-216） ──
+// ── 标签页：E9 etype 12 → TabLayout（外部系统同类单元格组件:133-139 / 外部系统同类标签页实现:197-216） ──
 // 真正的标签头与内容联动提升到了 ExcelPreview 的 SheetPreviewForm（表格外层，受控 activeTab
 // + 按页行区间过滤 <tr>）。单元格里的这个元素只作为「配置载体」显示摘要；若在这里再渲染一套
 // antd Tabs，会与外层标签头出现两套独立选中态，正是此前「切换不联动」的根因。
@@ -109,7 +109,7 @@ export const TabElement: React.FC<{ cfg: Record<string, any> }> = ({ cfg }) => {
   );
 };
 
-// ── 图片：E9 srcdtype 1=单元格背景 2=整表背景 3=浮动图（excelUploadImg.jsp:180-200） ──
+// ── 图片：E9 srcdtype 1=单元格背景 2=整表背景 3=浮动图（外部系统同类图片属性面板:180-200） ──
 export const ImageElement: React.FC<{ cfg: Record<string, any> }> = ({ cfg }) => {
   // srcdtype=2 整表背景图：单元格这里只是「配置载体」（属性面板可改地址/用途），
   // 真正的图由 ExcelPreview 的表格容器按 layoutJson.backgroundImage 渲染，避免重复出图。
@@ -148,7 +148,7 @@ export const ImageElement: React.FC<{ cfg: Record<string, any> }> = ({ cfg }) =>
   );
 };
 
-// ── 链接：E9 parseHref 协议补全（excelUploadLink.jsp:36-43 / ParseExcelLayout.java:1970-1993） ──
+// ── 链接：E9 parseHref 协议补全（外部系统同类链接属性面板:36-43 / ParseExcelLayout.java:1970-1993） ──
 export const LinkElement: React.FC<{ cfg: Record<string, any>; fallback?: string }> = ({ cfg, fallback }) => {
   const href = normalizeLinkHref(cfg);
   if (!href) return <span>{fallback || ' '}</span>;
@@ -332,7 +332,7 @@ export const PortalElement: React.FC<{ cfg: Record<string, any> }> = ({ cfg }) =
   );
 };
 
-// ── 文本：E9 setCustomAttr.jsp 自定义 class / style / hide ──
+// ── 文本：E9 外部系统同类自定义属性面板 自定义 class / style / hide ──
 export const TextElement: React.FC<{ cfg: Record<string, any>; fallback?: string }> = ({ cfg, fallback }) => {
   if (cfg.hide) return null;
   const content = String(cfg.content || fallback || '');

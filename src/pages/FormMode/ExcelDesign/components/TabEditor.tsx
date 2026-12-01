@@ -16,7 +16,7 @@ import { TAB_STYLE_PRESETS, type TabGroupConfig } from '../elementSchema';
 const { Text } = Typography;
 
 /**
- * 标签页编辑面板（对齐 E9 `excelOperatHead.jsp:414-450` 的 `.tabdiv` 面板）
+ * 标签页编辑面板（对齐 E9 `外部系统同类工具栏:414-450` 的 `.tabdiv` 面板）
  *
  * E9 交互：
  *   · 顶部：容器名 / 样式 / 内容区高度（areaheight）

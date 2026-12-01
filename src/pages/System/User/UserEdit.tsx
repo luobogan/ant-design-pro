@@ -257,7 +257,7 @@ const UserEdit: React.FC<UserEditProps> = ({
     }
   };
 
-  // 字段唯一性预检（编辑场景排除自身；对齐 ecology HrmResourceCheck.jsp）
+  // 字段唯一性预检（编辑场景排除自身；对齐 ecology 外部系统同类唯一性校验）
   const precheckUnique = async (
     field: 'account' | 'workCode' | 'certificateNum',
     value?: string,

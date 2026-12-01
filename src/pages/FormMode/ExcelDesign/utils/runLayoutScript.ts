@@ -2,13 +2,13 @@
  * 布局级代码块（可执行脚本）的预处理与注入执行。
  *
  * 对齐 ecology 的「代码块」实现：
- *  - 运行时容器：src4js/pc4mobx/workflowForm/components/layout/CustomContent.js
+ *  - 运行时容器：外部系统同类实现
  *      render(){ return <div id="customScriptDiv"></div> }
  *      注释：此组件存储代码块及 custompage 信息，不做 render 判断，只通过操作 DOM 方式 append
- *  - 注入执行：src4js/pc4mobx/workflowForm/util/formUtil.js → loadScript()
+ *  - 注入执行：外部系统同类实现 → loadScript()
  *      jQuery("#customScriptDiv").html("");
  *      jQuery("#customScriptDiv").append(`<div class="_custom_script_${index}">${content}</div>`);
- *  - 内容预处理：src4js/pc4mobx/workflowForm/util/public/globalUtil.js → manageScriptContent()
+ *  - 内容预处理：外部系统同类实现 → manageScriptContent()
  *      document.write 覆写为向容器 append；剔除 <html>/<body>/<head> 头信息
  *
  * ⚠️ 关键差异：浏览器通过 innerHTML 注入的 <script> **不会执行**

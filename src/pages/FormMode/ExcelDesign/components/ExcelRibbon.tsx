@@ -97,7 +97,7 @@ interface ExcelRibbonProps {
 const FONT_SIZES = [9, 10, 11, 12, 14, 16, 18, 20, 24, 28];
 
 // ──────────────────────────────────────────────
-// 插入菜单（对齐 ecology excelOperatHead.jsp 的 s_insert 分组，共 11 项）
+// 插入菜单（对齐 ecology 外部系统同类工具栏 的 s_insert 分组，共 11 项）
 //  - 9 项为「元素格」：写入 cellType='element' + elementType + elementConfig
 //    （对应 ecology 扩展控件 dataobj.ecs[cellid] = { etype, jsonparam }）；
 //  - 「代码块」为布局级脚本；「公式」写入 '=' 交给 Univer 公式引擎编辑；

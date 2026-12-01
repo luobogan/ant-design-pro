@@ -117,7 +117,7 @@ interface FieldMeta {
 
 interface CellDataItem {
   v: string | number | boolean | null;
-  /** 公式表达式（Univer 的 f；对齐 E9 designOperate_wev8.js:296-298 的 formula 标记） */
+  /** 公式表达式（Univer 的 f；对齐 E9 外部系统同类设计器实现:296-298 的 formula 标记） */
   f?: string;
   /** 公式格配置（目标字段 / 触发时机 / 金额大写） */
   formulaCfg?: FormulaConfig;
@@ -722,7 +722,7 @@ const FieldCell: React.FC<{
 // ──────────────────────────────────────────────
 // Sheet 预览「表单」组件 — 对齐泛微 E9 ExcelDesign 预览格式
 //
-// 参照 ecology：src4js/pc4mobx/cube/src/components/excel-layout/
+// 参照 ecology：外部系统同类实现
 // E9 以 <table className="excelMainTable"> 渲染 Excel 布局：
 //   - <colgroup> 列宽 + <tbody> 每行 <tr>（高度=行高）
 //   - 每格 <td>（携带 rowSpan/colSpan 还原合并单元格）
@@ -739,7 +739,7 @@ const renderElementNode = (
   const cfg = (meta && meta.elementConfig) || {};
   const placeholder = (text: string) => <span style={{ color: '#bbb', fontSize: 12 }}>{text}</span>;
   switch (meta?.elementType) {
-    // 9 类主元素：各自的渲染组件见 ./ElementNodes.tsx（对齐 E9 CellType.js / ParseExcelLayout.java）
+    // 9 类主元素：各自的渲染组件见 ./ElementNodes.tsx（对齐 E9 外部系统同类单元格组件 / ParseExcelLayout.java）
     case 'image':
       return <ImageElement cfg={cfg} />;
     case 'link':
@@ -1143,7 +1143,7 @@ const SheetPreviewForm: React.FC<{
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
   const customFns = useCustomFunctionContext();
-  // ── 标签页区域（E9 etype 12，TabLayout.js:92-159 的等价实现）──
+  // ── 标签页区域（E9 etype 12，外部系统同类标签页组件:92-159 的等价实现）──
   // 标签配置解析 + 受控选中态 + 行区间过滤统一放在 useTabbedSheet（PC/手机端共用），
   // 保证两端口径一致、选中态唯一。
   const { tabCfg, tabGroup, tabRow, tabCol, activeTab, setActiveTab, effectiveSheet, activeTabLayout } = useTabbedSheet(
@@ -2138,7 +2138,7 @@ interface ExcelPreviewProps {
  * 使用 Ant Design 原生组件（Input、Select、DatePicker 等）直接渲染布局数据，
  * 不生成 HTML 字符串，保持与设计器一致的 React 技术栈。
  *
- * 对应 Ecology excelPreView.jsp 的功能，并作为真实表单呈现：
+ * 对应 Ecology 外部系统同类预览界面 的功能，并作为真实表单呈现：
  *   - readonly（fieldAttr=1）字段禁用输入
  *   - required（fieldAttr=3）字段显示红色 * 并在提交时校验非空
  *   - editable（fieldAttr=2）字段正常可输入

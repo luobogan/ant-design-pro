@@ -1,7 +1,7 @@
 /**
  * Excel 设计器「插入元素」单一来源。
  *
- * 对齐泛微 E9 `workflow/exceldesign/js/designOperate_wev8.js:3042-3067`（celltype 常量表）
+ * 对齐泛微 E9 `外部系统同类设计器实现:3042-3067`（celltype 常量表）
  * 与 `:3070-3119`（保存时 celltype → etype 数字编码）：E9 把扩展控件存为
  * `dataobj.ecs[cellid] = { etype, jsonparam }`；本项目等价为
  * `cellData[r][c].fieldMeta = { cellType:'element', elementType, elementConfig }`。
@@ -56,7 +56,7 @@ export interface ElementFieldDef {
   showIf?: (vals: Record<string, any>) => boolean;
 }
 
-/** E9 etype 数字编码（designOperate_wev8.js:3070-3119），仅用于导入导出兼容与排查 */
+/** E9 etype 数字编码（外部系统同类设计器实现:3070-3119），仅用于导入导出兼容与排查 */
 export const E9_ETYPE: Record<string, number> = {
   image: 6,
   link: 11,
@@ -109,7 +109,7 @@ const PROTOCOL_OPTIONS = [
 const PORTAL_TYPE_OPTIONS = REGISTERED_ELEMENT_TYPES.map((t) => ({ label: t, value: t }));
 
 /**
- * 标签页样式规格（对齐 E9 `tabpage_wev8.js` 的 `sysDefault` / `sysStyle` style-1~style-6）。
+ * 标签页样式规格（对齐 E9 `外部系统同类标签页实现` 的 `sysDefault` / `sysStyle` style-1~style-6）。
  *
  * <p>E9 的内置样式是「PNG 贴图拼标签头」：`image_bg`（整块底图）、`image_sep`（分隔线）、
  * `sel_bgleft|sel_bgmiddle|sel_bgright`（选中态三段图）、`unsel_bg*`（未选中态三段图），
@@ -210,9 +210,9 @@ export interface TabCustomStyle {
 
 /**
  * 各元素属性项（对齐 E9 各属性面板 JSP）：
- *  图片 excelUploadImg.jsp:180-200 / 链接 excelUploadLink.jsp:36-43
- *  Iframe setIframe.jsp:59-96 / 扫码 setScanCode.jsp:10-12,70-102
- *  标签页 tabStyleDesign.jsp:9-60 / 文本 setCustomAttr.jsp:76-86
+ *  图片 外部系统同类图片属性面板:180-200 / 链接 外部系统同类链接属性面板:36-43
+ *  Iframe 外部系统同类 iframe 属性面板:59-96 / 扫码 外部系统同类扫码属性面板:10-12,70-102
+ *  标签页 外部系统同类样式设计界面:9-60 / 文本 外部系统同类自定义属性面板:76-86
  */
 export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
   image: [
@@ -461,8 +461,8 @@ export const elementDisplayValue = (type: string, cfg: Record<string, any> = {})
 };
 
 /**
- * 整表背景图：对齐 E9 `baseOperate_wev8.js:1954-2006` 的 type=2 分支 `addBgImg()`
- * 与 `designOperate_wev8.js:100-101`（保存时把 sheet 级 backgroundImage 写进 datajson 顶层）。
+ * 整表背景图：对齐 E9 `外部系统同类设计器实现:1954-2006` 的 type=2 分支 `addBgImg()`
+ * 与 `外部系统同类设计器实现:100-101`（保存时把 sheet 级 backgroundImage 写进 datajson 顶层）。
  * 本项目把它存为 `layoutJson.backgroundImage`（同时镜像到 sheets.sheet1，供预览按 sheet 读取）。
  */
 export const SHEET_BACKGROUND_SRCDTYPE = 2;
@@ -542,7 +542,7 @@ export const buildBarcodeUrl = (cfg: Record<string, any>): string => {
 };
 
 /**
- * 标签页配置解析（对齐 E9 `designOperate_wev8.js:1226-1234` 的
+ * 标签页配置解析（对齐 E9 `外部系统同类设计器实现:1226-1234` 的
  * `tab={name,defshow,style,areaheight,order_N="tab_N,显示名"}` 与 `ParseExcelLayout.java:488-531`
  * 的「按 tabid 索引独立子表 + display:none 切换」）。
  *

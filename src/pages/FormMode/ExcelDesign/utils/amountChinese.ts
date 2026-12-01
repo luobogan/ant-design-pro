@@ -1,5 +1,5 @@
 /**
- * 金额大写（对齐 E9 `numberChangeToChinese` / `formcalculate_wev8.js` 的中文大写转换）。
+ * 金额大写（对齐 E9 `numberChangeToChinese` / `外部系统同类公式实现` 的中文大写转换）。
  *
  * <p>E9 在金额字段「值改变」时把数值转成人民币大写另存到大小写字段。本项目提供同等能力：
  * ① 公式函数 {@code RMB(x)} 直接返回大写字符串；② 公式格配置 {@code chinese:true} 时，

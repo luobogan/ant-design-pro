@@ -1,8 +1,8 @@
 /**
  * Excel 布局公式求值（运行期 / 预览态）。
  *
- * 参考泛微 E9：公式是**前端计算**（`formulaNew_wev8.js:319,373-374` 用 eval(formulatxt)、
- * `formcalculate_wev8.js:235` 用 eval），后端只做配置持久化与结果入库。本项目同样在
+ * 参考泛微 E9：公式是**前端计算**（`外部系统同类公式实现:319,373-374` 用 eval(formulatxt)、
+ * `外部系统同类公式实现:235` 用 eval），后端只做配置持久化与结果入库。本项目同样在
  * 运行期前端求值，但**不使用 eval / new Function**（E9 的 eval 在布局脚本可控时存在注入风险），
  * 改为受限的递归下降解析器：仅支持单元格/区域/字段引用 + 白名单函数 + 四则与比较运算。
  *
@@ -34,7 +34,7 @@ type Token =
 
 const FUNCTIONS = new Set([
   'SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'ROUND', 'ABS', 'IF', 'INT', 'LEN', 'AND', 'OR',
-  // E9 自定义函数库的常用等价（formcalculate_wev8.js 的 formulaNew 函数表）
+  // E9 自定义函数库的常用等价（外部系统同类公式实现 的 formulaNew 函数表）
   'CONCAT', 'CONCATENATE', 'MOD', 'SQRT', 'POWER', 'CEILING', 'FLOOR', 'TRIM', 'ISBLANK', 'NOT',
   // 金额大写（E9 numberChangeToChinese）
   'RMB',

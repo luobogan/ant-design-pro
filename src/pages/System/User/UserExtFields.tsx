@@ -58,7 +58,7 @@ interface UserExtFieldsProps {
 }
 
 /**
- * 配置驱动的自定义字段区块（P2，对齐 ecology HrmResourceAddNew.jsp 的字段分组渲染）
+ * 配置驱动的自定义字段区块（P2，对齐 ecology 外部系统同类字段分组渲染 的字段分组渲染）
  * 字段名使用 ['extData', fieldId] 嵌套路径，提交时直接作为 extData: {fieldId: value} 传给后端。
  */
 const UserExtFields: React.FC<UserExtFieldsProps> = ({ groups }) => {

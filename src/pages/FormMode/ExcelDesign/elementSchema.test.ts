@@ -9,7 +9,7 @@ import {
 } from './elementSchema';
 
 /**
- * 标签页配置测试（对齐 E9 tabpage_wev8.js 的 sysStyle style-1~style-6 与标签页增删排序）
+ * 标签页配置测试（对齐 E9 外部系统同类标签页实现 的 sysStyle style-1~style-6 与标签页增删排序）
  */
 describe('parseTabConfig（标签页配置解析）', () => {
   it('解析名称 / 行区间 / 默认页 / 样式', () => {
