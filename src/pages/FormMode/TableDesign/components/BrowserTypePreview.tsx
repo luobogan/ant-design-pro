@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Typography } from 'antd';
 import FieldControl from '@/components/FormMode/FieldControl';
-import { getBrowserTypeLabel } from '@/components/FormMode/fieldTypes';
+import { getBrowserTypeLabel, mapFieldToControlType } from '@/components/FormMode/fieldTypes';
 
 export interface BrowserTypePreviewProps {
   open: boolean;
@@ -31,6 +31,13 @@ const BrowserTypePreview: React.FC<BrowserTypePreviewProps> = ({
   // 仅用于预览演示的临时值：不回写任何字段定义
   const [demoValue, setDemoValue] = useState('');
   const typeLabel = getBrowserTypeLabel(browserType) || '浏览按钮';
+  // 日期/时间等浏览按钮细类在真实填报里会被还原成日期控件，预览必须走同一映射，
+  // 否则会错误落入 BrowserControl 的“暂未接入数据”降级分支。
+  const controlType = mapFieldToControlType({
+    fieldHtmlType: 3,
+    fieldType: browserType,
+    browType: browserType,
+  });
 
   // 每次打开重置，避免上一次的演示值残留
   useEffect(() => {
@@ -48,7 +55,7 @@ const BrowserTypePreview: React.FC<BrowserTypePreviewProps> = ({
     >
       <div style={{ padding: '8px 0' }}>
         <FieldControl
-          controlType="browser"
+          controlType={controlType}
           browserType={browserType}
           value={demoValue}
           onChange={(v) => setDemoValue(v)}

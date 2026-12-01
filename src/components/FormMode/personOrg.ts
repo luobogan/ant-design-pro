@@ -164,7 +164,9 @@ export const BROWSER_TYPE_META: Record<number, BrowserTypeMeta> = {
   30: { browserType: 30, label: '流程', category: 'wf', multiple: false, tree: false },
   31: { browserType: 31, label: '多流程', category: 'wf', multiple: true, tree: false },
   32: { browserType: 32, label: '归档流程', category: 'wf', multiple: false, tree: false },
-  // 相关文档（对齐 ecology 24/26）
+  // 项目（取本地 prj_projectinfo 数据源）
+  8: { browserType: 8, label: '项目', category: 'project', multiple: false, tree: false },
+  // 相关文档（对齐参考实现 24/26）
   24: { browserType: 24, label: '文档', category: 'doc', multiple: false, tree: false },
   26: { browserType: 26, label: '多文档', category: 'doc', multiple: true, tree: false },
   // 附件（对齐 ecology 57）

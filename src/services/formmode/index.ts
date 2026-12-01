@@ -917,6 +917,20 @@ export const browserApi = {
     },
 
     /**
+     * 通用浏览框数据查询（mode_browser 配置的数据源）
+     */
+    queryData: async (browserId: number) => {
+      const response = await request<BladeResponse<any[]>>(
+        `${API_BASE_PATH}/browser/data/${browserId}`,
+        {
+          method: 'POST',
+          data: {},
+        },
+      );
+      return response.data || [];
+    },
+
+    /**
      * 获取浏览按钮类型完整分类列表（35+种）
      * 用于前端 BrowserTypePicker 分类选择弹窗
      */

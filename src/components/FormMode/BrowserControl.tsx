@@ -1,5 +1,6 @@
-import React from 'react';
-import { Input, Tag, Tooltip } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Input, Select, Tag, Tooltip } from 'antd';
+import { browserApi } from '@/services/formmode';
 import { getBrowserTypeLabel, isBrowserTypeMultiple } from './fieldTypes';
 import type { FieldVariant } from './fieldTokens';
 import { PersonOrgField } from './PersonOrgPicker';
@@ -57,6 +58,26 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
   const meta = browserType != null ? BROWSER_TYPE_META[browserType] : undefined;
   const typeLabel =
     meta?.label || getBrowserTypeLabel(browserType) || '浏览按钮';
+
+  // 项目（8）→ 本地 prj_projectinfo 数据（mode_browser 8 号配置）
+  const [projectOptions, setProjectOptions] = useState<{ label: string; value: string }[]>([]);
+  const [projectLoading, setProjectLoading] = useState(false);
+  useEffect(() => {
+    if (meta?.category !== 'project' || browserType == null) return;
+    let alive = true;
+    setProjectLoading(true);
+    browserApi.queryData(Number(browserType))
+      .then((rows: any[]) => {
+        if (!alive) return;
+        setProjectOptions((rows || []).map((row) => ({
+          label: String(row.name ?? row.id ?? ''),
+          value: String(row.id),
+        })));
+      })
+      .catch(() => { if (alive) setProjectOptions([]); })
+      .finally(() => { if (alive) setProjectLoading(false); });
+    return () => { alive = false; };
+  }, [meta?.category, browserType]);
 
   // 相关流程（30/31/32）→ 流程实例选择器（数据源 GET /instance/picker，全部可见实例）
   if (meta?.category === 'wf') {
@@ -117,6 +138,42 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
             disabled={disabled}
             readOnly={readOnly}
             placeholder={placeholder || `请选择${typeLabel}`}
+          />
+        </div>
+        {showTypeTag && (
+          <Tag
+            color="blue"
+            title={`字段类型：${typeLabel}`}
+            style={{ margin: 0, flexShrink: 0, fontSize: 11, lineHeight: '16px' }}
+          >
+            {typeLabel}
+          </Tag>
+        )}
+      </div>
+    );
+  }
+
+  // 项目（8）→ 从 mode_browser 8 号数据源加载 prj_projectinfo
+  if (meta?.category === 'project') {
+    return (
+      <div
+        style={{
+          display: 'flex', alignItems: 'center', gap: 4,
+          width: '100%', minWidth: 0, ...style,
+        }}
+      >
+        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <Select
+            value={value === null || value === undefined || value === '' ? undefined : String(value)}
+            onChange={(v) => onChange?.(v)}
+            options={projectOptions}
+            loading={projectLoading}
+            showSearch
+            optionFilterProp="label"
+            disabled={disabled || readOnly}
+            placeholder={placeholder || `请选择${typeLabel}`}
+            style={{ width: '100%' }}
+            allowClear
           />
         </div>
         {showTypeTag && (
