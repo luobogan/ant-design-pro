@@ -27,28 +27,28 @@ export const MOBILE_BREAKPOINT = 768;
 /** 字段控件调色板（桌面 / 手机共用，仅语义色，不含尺寸） */
 export const FIELD_COLOR = {
   /** 标签文字色 */
-  label: '#666',
+  label: 'var(--th-text-secondary, #666)',
   /** 取值文字色 */
-  value: '#333',
+  value: 'var(--th-text, #333)',
   /** 必填星号 / 校验红框 */
   required: '#ff4d4f',
   /** 控件描边 */
-  border: '#d9d9d9',
+  border: 'var(--th-border, #d9d9d9)',
   /** 只读态底色 / 描边 / 文字 */
-  readOnlyBg: '#f5f5f5',
-  readOnlyBorder: '#e8e8e8',
-  readOnlyText: '#999',
+  readOnlyBg: 'var(--th-fill-quaternary, #f5f5f5)',
+  readOnlyBorder: 'var(--th-border, #e8e8e8)',
+  readOnlyText: 'var(--th-text-tertiary, #999)',
   /** 必填态浅红底 */
-  requiredBg: '#fff1f0',
+  requiredBg: 'var(--th-error-bg, #fff1f0)',
   /** 分区标题底色 / 分隔线 */
-  sectionBg: '#fafafa',
-  sectionBorder: '#e8e8e8',
+  sectionBg: 'var(--th-fill-quaternary, #fafafa)',
+  sectionBorder: 'var(--th-border, #e8e8e8)',
   /** 卡片描边 */
-  cardBorder: '#f0f0f0',
+  cardBorder: 'var(--th-border, #f0f0f0)',
   /** 占位符 */
-  placeholder: '#bfbfbf',
+  placeholder: 'var(--th-text-quaternary, #bfbfbf)',
   /** 单元格默认网格线 */
-  gridLine: '#e8e8e8',
+  gridLine: 'var(--th-border, #e8e8e8)',
 } as const;
 
 /**
@@ -59,7 +59,7 @@ export const FIELD_COLOR = {
 export const EXCEL_PREVIEW_TOKENS = {
   color: FIELD_COLOR,
   surface: {
-    page: '#fff',
+    page: 'var(--th-bg-container, #fff)',
     subtle: FIELD_COLOR.sectionBg,
   },
   border: {

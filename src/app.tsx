@@ -760,6 +760,9 @@ export async function getInitialState(): Promise<{
         // 主题配置损坏则忽略，回退默认
       }
     }
+    // 必须在这里同步：发起页等全屏路由不渲染 ProLayout，layout 里的同步不会执行。
+    // getInitialState 在 Provider 挂载前跑完，模块快照就绪后新页签首帧就能拿到正确主题。
+    syncThemeSettings(settings);
     return {
       fetchUserInfo,
       currentUser,
@@ -767,9 +770,11 @@ export async function getInitialState(): Promise<{
       settings,
     };
   }
+  const defaultTheme = defaultSettings as Partial<LayoutSettings>;
+  syncThemeSettings(defaultTheme);
   return {
     fetchUserInfo,
-    settings: defaultSettings as Partial<LayoutSettings>,
+    settings: defaultTheme,
   };
 }
 
@@ -830,7 +835,7 @@ const THEME_TOKEN_EVENT = 'app:theme-token-change';
 const sameTheme = (a: ThemeSnapshot, b: ThemeSnapshot) =>
   a.colorPrimary === b.colorPrimary && a.navTheme === b.navTheme && a.compact === b.compact;
 
-const syncThemeSettings = (settings: any) => {
+function syncThemeSettings(settings: any) {
   const next: ThemeSnapshot = {
     colorPrimary: settings?.colorPrimary || undefined,
     navTheme: settings?.navTheme,
@@ -845,7 +850,7 @@ const syncThemeSettings = (settings: any) => {
     // a different component"，且首屏每个页面都会报一次。改为微任务派发即可避开。
     Promise.resolve().then(() => window.dispatchEvent(new Event(THEME_TOKEN_EVENT)));
   }
-};
+}
 
 /** 主题快照 → antd theme 配置（暗黑/紧凑算法 + 主色 token） */
 const toAntdTheme = (s: ThemeSnapshot) => {
@@ -911,6 +916,8 @@ const ThemeCssVarBridge: React.FC = () => {
 			'--th-error': token.colorError,
 			'--th-error-bg': token.colorErrorBg,
 			'--th-bg-container': token.colorBgContainer,
+			'--th-bg-layout': token.colorBgLayout,
+			'--th-bg-elevated': token.colorBgElevated,
 			'--th-fill-quaternary': token.colorFillQuaternary,
 			'--th-border': token.colorBorderSecondary,
 			'--th-text': token.colorText,

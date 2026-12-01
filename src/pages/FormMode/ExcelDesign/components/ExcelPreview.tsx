@@ -536,6 +536,9 @@ const DESIGN_FIELD_BACKGROUNDS = new Set(
     EXCEL_PREVIEW_TOKENS.color.readOnlyBg,
     EXCEL_PREVIEW_TOKENS.color.requiredBg,
     '#f0f0f0',
+    '#f5f5f5',
+    '#fff1f0',
+    '#ffffff',
     '#0958d9',
   ].map((c) => String(c).trim().toLowerCase().replace(/\s+/g, '')),
 );
@@ -544,6 +547,14 @@ const isDesignFieldBackground = (bg: any): boolean => {
   if (!bg) return false;
   return DESIGN_FIELD_BACKGROUNDS.has(String(bg).trim().toLowerCase().replace(/\s+/g, ''));
 };
+/** 初始化模板写入的标签底色：预览时应跟随主题（暗黑下改深色），而不是固定浅粉/浅蓝 */
+const TEMPLATE_LABEL_BACKGROUNDS = new Set(
+  ['#e7f3fc', '#ffffff', '#f8f8f8', '#fbf7e7', '#f6eafb', '#fce9e8', '#fcfde8']
+    .map((c) => c.toLowerCase()),
+);
+const isTemplateLabelBackground = (bg: any): boolean =>
+  !!bg && TEMPLATE_LABEL_BACKGROUNDS.has(String(bg).trim().toLowerCase());
+
 const isDesignFieldTextColor = (color: any): boolean => {
   if (!color) return false;
   return DESIGN_FIELD_TEXT_COLORS.has(String(color).trim().toLowerCase().replace(/\s+/g, ''));
@@ -1460,9 +1471,13 @@ const SheetPreviewForm: React.FC<{
 
                   // 字段属性只影响文字颜色，不再为只读/必填整格铺底色。
                   const excelCellCss = previewCellCss(cell, isField || isLabel);
-                  let tdColor = excelCellCss.color || '#333';
-                  if (cellAttr === 1 && excelCellCss.color === undefined) tdColor = '#999';
-                  else if (cellAttr === 0 && excelCellCss.color === undefined) tdColor = '#c0c0c0';
+                  // 模板标签底色不是用户手工配色，预览时统一跟随主题变量
+                  if (isLabel && isTemplateLabelBackground(excelCellCss.background)) {
+                    excelCellCss.background = 'var(--th-fill-quaternary, #fafafa)';
+                  }
+                  let tdColor = excelCellCss.color || FIELD_COLOR.value;
+                  if (cellAttr === 1 && excelCellCss.color === undefined) tdColor = FIELD_COLOR.readOnlyText;
+                  else if (cellAttr === 0 && excelCellCss.color === undefined) tdColor = FIELD_COLOR.placeholder;
 
                   return (
                     <td
@@ -1771,6 +1786,9 @@ const MobileSheetForm: React.FC<{
         const key = `${keyPrefix ?? ''}${cellKey(sheet.id, item.row, item.col)}`;
         // 标签沿用 Excel 标签格样式（字体/字号/颜色/加粗），与 PC 端 <td> 一致
         const labelCss = previewCellCss(item.labelCell, true);
+        if (isTemplateLabelBackground(labelCss.background)) {
+          labelCss.background = 'var(--th-fill-quaternary, #fafafa)';
+        }
         // 表头（字段名）也要能被代码块访问：用可见文字生成同规则 id
         const lbIds = item.label
           ? buildFieldDomIds(
@@ -2704,7 +2722,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
             .excel-preview-action-label { display: none; }
           }
         `}</style>
-        <div className="excel-preview-page" style={{ minHeight: '100vh', background: '#f0f2f5', padding: 24, boxSizing: 'border-box' }}>
+        <div className="excel-preview-page" style={{ minHeight: '100vh', background: 'var(--th-bg-layout, #f0f2f5)', padding: 24, boxSizing: 'border-box' }}>
           <div
             className="excel-preview-header"
             style={{
@@ -2712,7 +2730,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               alignItems: 'center',
               justifyContent: 'space-between',
               marginBottom: 16,
-              background: '#fff',
+              background: 'var(--th-bg-container, #fff)',
               padding: '12px 16px',
               borderRadius: 8,
               boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
@@ -2747,7 +2765,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
           padding: '0',
           height: 'calc(100vh - 130px)',
           overflow: 'auto',
-          background: '#f0f2f5',
+          background: 'var(--th-bg-layout, #f0f2f5)',
         },
       }}
     >

@@ -270,7 +270,7 @@ export const FieldControl: React.FC<FieldControlProps> = (props) => {
             borderRadius: 4,
             padding: '4px 8px',
             minHeight: 50,
-            background: '#fff',
+            background: 'var(--th-bg-container, #fff)',
             color: FIELD_COLOR.value,
             ...style,
           }}

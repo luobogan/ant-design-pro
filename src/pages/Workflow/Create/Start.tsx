@@ -942,8 +942,8 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
                   wrap
                   align="center"
                   style={{
-                    background: '#e6f4ff',
-                    border: '1px solid #91caff',
+                    background: 'transparent',
+                    border: '1px solid transparent',
                     borderRadius: 6,
                     padding: '0 12px',
                   }}
@@ -1113,7 +1113,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
     return (
       <>
         {flowTitle && (
-          <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 600, color: '#262626' }}>
+          <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 600, color: 'var(--th-text, #262626)' }}>
             {flowTitle}
           </div>
         )}
@@ -1123,7 +1123,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f2f5' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--th-bg-layout, #f0f2f5)' }}>
       <PageContainer header={{ title: flowTitle || '发起流程' }}>{content}</PageContainer>
     </div>
   );

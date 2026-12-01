@@ -259,7 +259,6 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
     };
     cellData[String(row)][String(fieldCol)] = {
       v: `\${${fieldName}}`,
-      s: { bg: { rgb: '#ffffff' } },
       fieldMeta: {
         fieldId: keyOf(f),
         fieldName,

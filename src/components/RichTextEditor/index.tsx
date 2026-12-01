@@ -661,7 +661,28 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     }
   }, [value]);
 
-  return <div ref={containerRef} style={{ height }} />;
+  return (
+    <>
+      <style>{`
+        .ql-toolbar.ql-snow,
+        .ql-container.ql-snow {
+          background: var(--th-bg-container, #fff) !important;
+          border-color: var(--th-border, #d9d9d9) !important;
+          color: var(--th-text, #333) !important;
+        }
+        .ql-toolbar.ql-snow .ql-stroke { stroke: var(--th-text-secondary, #666) !important; }
+        .ql-toolbar.ql-snow .ql-fill { fill: var(--th-text-secondary, #666) !important; }
+        .ql-toolbar.ql-snow .ql-picker { color: var(--th-text-secondary, #666) !important; }
+        .ql-toolbar.ql-snow .ql-picker-options {
+          background: var(--th-bg-elevated, #fff) !important;
+          border-color: var(--th-border, #d9d9d9) !important;
+        }
+        .ql-container.ql-snow .ql-editor { background: var(--th-bg-container, #fff) !important; color: var(--th-text, #333) !important; }
+        .ql-container.ql-snow .ql-editor.ql-blank::before { color: var(--th-text-quaternary, #bfbfbf) !important; }
+      `}</style>
+      <div ref={containerRef} className="wf-rich-text-editor" style={{ height }} />
+    </>
+  );
 };
 
 export default RichTextEditor;

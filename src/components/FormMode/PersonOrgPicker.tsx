@@ -382,7 +382,7 @@ export const PersonOrgPicker: React.FC<PersonOrgPickerProps> = ({
           height: '82vh',
           display: 'flex',
           flexDirection: 'column',
-          background: '#fff',
+          background: 'var(--th-bg-container, #fff)',
         }}
       >
         <NavBar
@@ -403,7 +403,7 @@ export const PersonOrgPicker: React.FC<PersonOrgPickerProps> = ({
             value={keyword}
             onChange={setKeyword}
             clearable
-            style={{ '--background': '#f5f5f5', '--border-radius': '6px' } as any}
+            style={{ '--background': 'var(--th-fill-quaternary, #f5f5f5)', '--border-radius': '6px' } as any}
           />
         </div>
 
@@ -469,16 +469,16 @@ export const PersonOrgPicker: React.FC<PersonOrgPickerProps> = ({
         {/* 底部已选区（可逐项移除） */}
         <div
           style={{
-            borderTop: '1px solid #f0f0f0',
+            borderTop: `1px solid var(--th-border, #f0f0f0)`,
             padding: '8px 12px',
             maxHeight: 108,
             overflow: 'auto',
-            background: '#fafafa',
+            background: 'var(--th-fill-quaternary, #fafafa)',
           }}
         >
-          <div style={{ fontSize: 12, color: '#999', marginBottom: 6 }}>已选 {selected.length} 项：</div>
+          <div style={{ fontSize: 12, color: 'var(--th-text-tertiary, #999)', marginBottom: 6 }}>已选 {selected.length} 项：</div>
           {selectedItems.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#bfbfbf' }}>暂未选择</div>
+            <div style={{ fontSize: 12, color: 'var(--th-text-quaternary, #bfbfbf)' }}>暂未选择</div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {selectedItems.map((it) => (
@@ -491,14 +491,14 @@ export const PersonOrgPicker: React.FC<PersonOrgPickerProps> = ({
                     gap: 4,
                     padding: '2px 8px',
                     borderRadius: 12,
-                    background: '#e6f4ff',
-                    border: '1px solid #91caff',
-                    color: '#0958d9',
+                    background: 'var(--th-primary-bg, #e6f4ff)',
+                    border: '1px solid var(--th-primary-border, #91caff)',
+                    color: 'var(--th-primary, #0958d9)',
                     fontSize: 13,
                   }}
                 >
                   {it.name}
-                  <span style={{ color: '#0958d9', fontWeight: 600 }}>×</span>
+                  <span style={{ color: 'var(--th-primary, #0958d9)', fontWeight: 600 }}>×</span>
                 </span>
               ))}
             </div>
@@ -808,16 +808,16 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
           minWidth: isMobile ? 0 : 180,
           minHeight: isMobile ? 40 : 32,
           maxWidth: isMobile ? '100%' : 420,
-          border: '1px solid #d9d9d9',
+          border: `1px solid var(--th-border, #d9d9d9)`,
           borderRadius: isMobile ? 6 : '6px 0 0 6px',
           padding: isMobile ? '4px 10px' : '2px 8px',
-          background: disabledAll ? '#f5f5f5' : '#fff',
+          background: disabledAll ? 'var(--th-fill-quaternary, #f5f5f5)' : 'var(--th-bg-container, #fff)',
           cursor: disabledAll ? 'not-allowed' : 'pointer',
           fontSize: isMobile ? 16 : 13,
         }}
       >
         {ids.length === 0 ? (
-          <span style={{ color: '#bfbfbf', fontSize: isMobile ? 16 : 13 }}>
+          <span style={{ color: 'var(--th-text-quaternary, #bfbfbf)', fontSize: isMobile ? 16 : 13 }}>
             {placeholder || `请选择${meta?.label || CATEGORY_LABEL[cat]}`}
           </span>
         ) : (
@@ -849,10 +849,10 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
           flexShrink: 0,
           width: isMobile ? 56 : 32,
           height: isMobile ? 40 : 32,
-          border: '1px solid #0072C6',
+          border: `1px solid var(--th-primary, #0072C6)`,
           borderRadius: isMobile ? 6 : '0 6px 6px 0',
           marginLeft: isMobile ? 8 : 0,
-          background: disabledAll ? '#d9d9d9' : '#0072C6',
+          background: disabledAll ? 'var(--th-border, #d9d9d9)' : 'var(--th-primary, #0072C6)',
           color: '#fff',
           cursor: disabledAll ? 'not-allowed' : 'pointer',
           fontSize: isMobile ? 14 : 13,
