@@ -111,7 +111,7 @@
   text-align: center;
   font-size: 12px;
   line-height: 16px;
-  color: #1677ff;
+  color: var(--th-primary, #1677ff);
   /* 不拦截鼠标：避免挡住节点点击 / 悬浮事件 */
   pointer-events: none;
   white-space: nowrap;
@@ -126,8 +126,8 @@
   min-width: 108px;
   max-width: 260px;
   padding: 0 10px 8px;
-  background: #fff;
-  border: 1px solid #d9d9d9;
+  background: var(--th-bg-elevated, #fff);
+  border: 1px solid var(--th-border, #d9d9d9);
   border-radius: 6px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
   font-size: 13px;
@@ -138,8 +138,8 @@
 .wf-op-panel-title {
   margin: 0 -10px 6px;
   padding: 4px 10px;
-  color: #fff;
-  background: #595959;
+  color: var(--th-text, #fff);
+  background: var(--th-fill-quaternary, #595959);
   border-radius: 5px 5px 0 0;
   font-size: 13px;
 }
@@ -158,22 +158,40 @@
 }
 
 .wf-op-label-todo {
-  color: #52c41a;
+  color: var(--th-success, #52c41a);
 }
 
 .wf-op-label-viewed {
-  color: #fa8c16;
+  color: var(--th-warning, #fa8c16);
 }
 
 .wf-op-label-handled {
-  color: #1677ff;
+  color: var(--th-primary, #1677ff);
 }
 
 .wf-op-group-names {
-  color: #333;
+  color: var(--th-text, #333);
 }
 
 .wf-op-group-names span {
   display: inline-block;
   margin-right: 8px;
+}
+
+/* ---- bpmn-js Viewer 默认白底深字：只读流程图也跟随全局主题 ---- */
+.wf-test-diagram .djs-element .djs-visual > rect,
+.wf-test-diagram .djs-element .djs-visual > circle,
+.wf-test-diagram .djs-element .djs-visual > polygon,
+.wf-test-diagram .djs-gateway .djs-visual > path {
+  fill: var(--th-bg-container, #fff) !important;
+  stroke: var(--th-text-tertiary, #bfbfbf) !important;
+}
+.wf-test-diagram .djs-element .djs-visual > path {
+  stroke: var(--th-text-tertiary, #bfbfbf) !important;
+}
+.wf-test-diagram .djs-element .djs-visual > text {
+  fill: var(--th-text, #333) !important;
+}
+.wf-test-diagram .bjs-powered-by {
+  color: var(--th-text-tertiary, #999) !important;
 }

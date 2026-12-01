@@ -481,7 +481,7 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
   return (
     <div
       className="wf-test-diagram"
-      style={{ height, border: '1px solid #f0f0f0', borderRadius: 6, background: '#fff' }}
+      style={{ height, border: '1px solid var(--th-border, #f0f0f0)', borderRadius: 6, background: 'var(--th-bg-container, #fff)' }}
     >
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
       {tip && groups.length > 0 ? (

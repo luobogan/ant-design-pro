@@ -99,6 +99,77 @@
   background: var(--th-text-quaternary, #bfbfbf);
 }
 
+/* ───────── bpmn-js 自带部件跟随全局主题 ─────────
+   palette / 节点 / 内置属性面板由第三方 CSS 写死白底深字，
+   暗黑主题下会形成白块；这里统一镜像到 --th-* 变量。 */
+.wf-designer-canvas .djs-palette {
+  background: var(--th-bg-container, #fff) !important;
+  border-color: var(--th-border, #d9d9d9) !important;
+}
+.wf-designer-canvas .djs-palette .entry {
+  color: var(--th-text-secondary, #666) !important;
+  border-color: var(--th-border, #d9d9d9) !important;
+}
+.wf-designer-canvas .djs-palette .entry:hover {
+  background: var(--th-fill-quaternary, #f5f5f5) !important;
+}
+.wf-designer-canvas .djs-palette .separator {
+  border-color: var(--th-border, #d9d9d9) !important;
+}
+.wf-designer-canvas .djs-context-pad .entry {
+  background: var(--th-bg-elevated, #fff) !important;
+  color: var(--th-text-secondary, #666) !important;
+  border: 1px solid var(--th-border, #d9d9d9) !important;
+  box-shadow: 0 0 0 1px var(--th-border, #d9d9d9) !important;
+}
+.wf-designer-canvas .djs-context-pad .entry:hover {
+  background: var(--th-primary-bg, #e6f4ff) !important;
+  color: var(--th-primary, #1677ff) !important;
+}
+.wf-designer-canvas .djs-element .djs-visual > rect,
+.wf-designer-canvas .djs-element .djs-visual > circle,
+.wf-designer-canvas .djs-element .djs-visual > polygon,
+.wf-designer-canvas .djs-gateway .djs-visual > path {
+  fill: var(--th-bg-container, #fff) !important;
+  stroke: var(--th-text-tertiary, #bfbfbf) !important;
+}
+.wf-designer-canvas .djs-element .djs-visual > path {
+  stroke: var(--th-text-tertiary, #bfbfbf) !important;
+}
+.wf-designer-canvas .djs-element .djs-visual > text {
+  fill: var(--th-text, #333) !important;
+}
+.wf-designer-canvas .bjs-powered-by {
+  color: var(--th-text-tertiary, #999) !important;
+}
+
+/* 内置属性面板（右侧白块） */
+.bio-properties-panel,
+.bio-properties-panel-container,
+.bio-properties-panel-scroll-container,
+.bio-properties-panel-group,
+.bio-properties-panel-group-header,
+.bio-properties-panel-group-body,
+.bio-properties-panel-header {
+  background: var(--th-bg-container, #fff) !important;
+  color: var(--th-text, #333) !important;
+}
+.bio-properties-panel-group-header-title,
+.bio-properties-panel-item,
+.bio-properties-panel-label,
+.bio-properties-panel-description,
+.bio-properties-panel-section-title {
+  color: var(--th-text, #333) !important;
+}
+.bio-properties-panel input,
+.bio-properties-panel textarea,
+.bio-properties-panel select,
+.bio-properties-panel [contenteditable] {
+  background: var(--th-bg-container, #fff) !important;
+  color: var(--th-text, #333) !important;
+  border-color: var(--th-border, #d9d9d9) !important;
+}
+
 /* ───────── 「定位」闪烁高亮 ─────────
    canvas.addMarker(el, 'wf-flash') 会把 class 加到元素的 g.djs-element 上（纯视觉，不涉及指针事件），
    形状与连线都是 SVG，故描边动画作用在 .djs-visual 的**图形子节点**上（排除 text，避免给文字描边）。 */
