@@ -82,7 +82,7 @@ const collectSelfCheckWarnings = (inst: any): string[] => {
 /**
  * 发起流程页（独立页：无 ProLayout 左侧菜单；菜单驱动路由 code=workflow_create_start）。
  *
- * 布局对齐 ecology「流程处理（新建）」页 / 参考图：
+ * 布局按「流程处理（新建）」页 / 参考图：
  *   ┌ 流程节点：{流程名}-{节点名}   [流程表单 | 流程图 | 流程状态]         [提交] [返回] [⋯]
  *   ├ 表单：审批态渲染包 `GET /form/preview`（布局 layoutJson + 节点字段权限）→ ExcelPreview 可编辑
  *   └ 底部：签字意见（富文本，随发起写入流转意见第一条）
@@ -731,7 +731,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         } catch {
           // 取 dataId 失败不阻断（savedDataId 已足够）
         }
-        // 把草稿实例ID / 业务数据ID 回写到当前页 URL（对齐泛微 requestid 回写机制）：
+        // 把草稿实例ID / 业务数据ID 回写到当前页 URL（按requestid 回写机制）：
         // 刷新或重开本页时，URL 带 instanceId → 顶部 effect 自动按「草稿续填」回填，复用同一条草稿，
         // 不会因内存里的 draftInstId 丢失而又新建一条草稿（避免重复流程）。
         // ⚠️ 内嵌（如测试页右侧）不回写：宿主页 URL 由父页掌控，改写会污染测试页地址。
@@ -780,7 +780,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   };
 
   /**
-   * 提交成功后自动关闭本页（对齐办理页「已提交，即将关闭」的体感）。
+   * 提交成功后自动关闭本页（按办理页「已提交，即将关闭」的体感）。
    *
    * <p>两个前提，缺一不关：</p>
    * <ol>
@@ -974,7 +974,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
                       { key: 'form', label: '流程表单' },
                       { key: 'diagram', label: '流程图' },
                       { key: 'status', label: '流程状态' },
-                      // 相关资源：**实例存在才显示**（对齐 ecology requestid>0 才渲染该页签）
+                      // 相关资源：**实例存在才显示**（按requestid>0 才渲染该页签）
                       ...(effectiveInstanceId ? [{ key: 'resource', label: '相关资源' }] : []),
                     ]}
                   />

@@ -263,7 +263,7 @@ const renderFieldTypeTitle = (
 export interface BrowserEditContext {
   /** 数据库列名 */
   fieldName: string;
-  /** 浏览按钮类型（E9 编号），决定选择器类别与是否多选 */
+  /** 浏览按钮类型（既有规范 编号），决定选择器类别与是否多选 */
   browserType?: number;
   /** 人员 / 部门 / 分部 … */
   category: PersonOrgCategory;
@@ -296,7 +296,7 @@ const EditableCell: React.FC<{
   onDraftChange?: (value: string) => void;
   /** 浏览按钮类字段是否允许编辑（默认 false） */
   browserEditable?: boolean;
-  /** 浏览按钮类型（E9 编号） */
+  /** 浏览按钮类型（既有规范 编号） */
   browserType?: number;
   /** 点击浏览按钮格：请求上层打开人员/部门选择器 */
   onBrowserEdit?: (ctx: BrowserEditContext) => void;
@@ -741,7 +741,7 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
    * 数据源里**实际存在**的字段名集合（取首行的键）。
    *
    * <p>用于识别「列配置里有、但数据源根本没有」的列 —— 典型场景：表单设计里配了
-   * `hrmid` 等字段，物理主表却没建这些列（E9 迁移遗留）。这类列无论怎么编辑都会被
+   * `hrmid` 等字段，物理主表却没建这些列（既有规范 迁移遗留）。这类列无论怎么编辑都会被
    * 后端拒绝（字段不存在于主表），故前端直接置为只读并在列头标注，避免点了必然报错。</p>
    *
    * <p>无数据行时返回 null（不判定），避免空页时把所有列都误判为缺失。</p>

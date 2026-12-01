@@ -4,7 +4,7 @@ import { SettingOutlined } from '@ant-design/icons';
 import { odocListSetApi } from '@/services/workflow';
 
 /**
- * 公文列表列显隐 hook（对应 E9 列表设置）。
+ * 公文列表列显隐 hook（对应 既有规范 列表设置）。
  *
  * 按列表编码从后端加载「隐藏列 key」，据此过滤列；右上角「列设置」气泡可勾选显隐并落库。
  * 加载完成前显示全部列（避免闪空）；保存失败仅提示、不影响当前勾选状态。

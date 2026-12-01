@@ -43,7 +43,7 @@ const personStatusColor = (status?: number) => {
 const UserView: React.FC<UserViewProps> = ({ user }) => {
   const hasManager = Boolean(user.managerName) || Boolean(user.managerId && Number(user.managerId) > 0);
 
-  // P2：自定义字段回显（对齐 ecology cus_fielddata）
+  // P2：自定义字段回显（按cus_fielddata）
   const { data: schemaRes } = useRequest(() => userApi.addFormSchema({}), {
     refreshDeps: [user?.id],
   });
@@ -55,7 +55,7 @@ const UserView: React.FC<UserViewProps> = ({ user }) => {
   const extValues: Record<string, any> =
     (typeof extRes?.data === 'object' && extRes?.data) || (typeof extRes === 'object' && extRes) || {};
 
-  // P3-3：信息完善度（对齐 ecology HrmInfoStatus）
+  // P3-3：信息完善度（按HrmInfoStatus）
   const { data: completeRes } = useRequest(
     () => (user?.id ? userApi.completeStatus({ userId: String(user.id) }) : Promise.resolve(null)),
     { refreshDeps: [user?.id] },

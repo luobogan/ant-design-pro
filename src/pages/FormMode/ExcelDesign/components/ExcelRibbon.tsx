@@ -57,7 +57,7 @@ import {
 /**
  * Excel 设计器顶部工具条（Ribbon）
  *
- * 对齐 ecology exceldesign 的操作区划分：模板 / 格式 / 插入 / 字段属性 / 明细表。
+ * 按exceldesign 的操作区划分：模板 / 格式 / 插入 / 字段属性 / 明细表。
  * 说明：
  *  - 模板、字段属性、明细表 复用 ExcelDesign 既有处理器；
  *  - 格式、插入（行列）通过 window.univerExcelGrid 的 Facade API
@@ -69,7 +69,7 @@ type FieldAttr = 'hidden' | 'readonly' | 'editable' | 'required' | null;
 interface ExcelRibbonProps {
   saving?: boolean;
   onSave: () => void;
-  /** 布局级代码块当前内容（整份表单一份可执行脚本，对齐 ecology 按 layoutid 取 script） */
+  /** 布局级代码块当前内容（整份表单一份可执行脚本，按按 layoutid 取 script） */
   layoutScript?: string;
   /** 保存布局级代码块；返回是否成功（弹窗「保存」按钮调用） */
   onSaveLayoutScript?: (script: string) => Promise<boolean> | boolean;
@@ -97,9 +97,9 @@ interface ExcelRibbonProps {
 const FONT_SIZES = [9, 10, 11, 12, 14, 16, 18, 20, 24, 28];
 
 // ──────────────────────────────────────────────
-// 插入菜单（对齐 ecology 外部系统同类工具栏 的 s_insert 分组，共 11 项）
+// 插入菜单（按外部系统同类工具栏 的 s_insert 分组，共 11 项）
 //  - 9 项为「元素格」：写入 cellType='element' + elementType + elementConfig
-//    （对应 ecology 扩展控件 dataobj.ecs[cellid] = { etype, jsonparam }）；
+//    （对应 既有规范 扩展控件 dataobj.ecs[cellid] = { etype, jsonparam }）；
 //  - 「代码块」为布局级脚本；「公式」写入 '=' 交给 Univer 公式引擎编辑；
 //  - 「清除背景」为格式操作，已移至「格式」页签（applyRangeFormat bg=#fff）。
 // ──────────────────────────────────────────────
@@ -125,8 +125,8 @@ export type InsertDef = {
 
 export const INSERT_DEFS: InsertDef[] = [
   {
-    // 布局级代码块：对齐 ecology「按 layoutid 取整表一份 script、加载时注入执行」，
-    // 不占用单元格（ecology 的 InsertCode 弹窗即一个大的 script 编辑区）。
+    // 布局级代码块：按「按 layoutid 取整表一份 script、加载时注入执行」，
+    // 不占用单元格（既有规范 的 InsertCode 弹窗即一个大的 script 编辑区）。
     key: 'code',
     label: '代码块',
     icon: <CodeOutlined />,
@@ -179,7 +179,7 @@ export const INSERT_DEFS: InsertDef[] = [
   { key: 'formula', label: '公式', icon: <FunctionOutlined />, mode: 'formula' },
   {
     // 点击直接落单元格（不弹配置框）：预置 1 个页签，双击单元格再编辑页签与该页签的独立 Excel。
-    // 对齐 E9「先插入标签页容器，再在设计器里逐页编辑」的交互。
+    // 按「先插入标签页容器，再在设计器里逐页编辑」的交互。
     key: 'tab',
     label: '标签页',
     icon: <AppstoreOutlined />,
@@ -270,7 +270,7 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
       return;
     }
     if (def.mode === 'formula') {
-      // 交予 E9 风格「插入公式」弹框编辑（表达式 / 目标字段 / 触发动作 / 金额大写）
+      // 交予 既有规范 风格「插入公式」弹框编辑（表达式 / 目标字段 / 触发动作 / 金额大写）
       callGrid('insertFormula');
       return;
     }
@@ -377,7 +377,7 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
         </Space>
       ),
     },
-    // ── 格式：撤销重做 + 字体 + 对齐 + 背景 + 合并 ──
+    // ── 格式：撤销重做 + 字体 + 按 + 背景 + 合并 ──
     {
       key: 'format',
       label: '格式',
@@ -420,13 +420,13 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
             options={FONT_SIZES.map((s) => ({ label: `${s}`, value: s }))}
           />
           <Divider orientation="vertical" />
-          <Tooltip title="左对齐">
+          <Tooltip title="左按">
             <Button icon={<AlignLeftOutlined />} onClick={() => callGrid('applyRangeFormat', 'align', 'left')} />
           </Tooltip>
           <Tooltip title="居中">
             <Button icon={<AlignCenterOutlined />} onClick={() => callGrid('applyRangeFormat', 'align', 'center')} />
           </Tooltip>
-          <Tooltip title="右对齐">
+          <Tooltip title="右按">
             <Button icon={<AlignRightOutlined />} onClick={() => callGrid('applyRangeFormat', 'align', 'right')} />
           </Tooltip>
           <Tooltip title="自动换行">
@@ -448,7 +448,7 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
               清除背景
             </Button>
           </Tooltip>
-          <Tooltip title="统一设置字体、边框、对齐与尺寸">
+          <Tooltip title="统一设置字体、边框、按与尺寸">
             <Button icon={<BgColorsOutlined />} onClick={openAreaStyle}>
               区域样式
             </Button>
@@ -467,7 +467,7 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
         </Space>
       ),
     },
-    // ── 插入：12 项元素/公式/清除背景（对齐 ecology s_insert） + 行列增删 ──
+    // ── 插入：12 项元素/公式/清除背景（按s_insert） + 行列增删 ──
     {
       key: 'insert',
       label: '插入',
@@ -501,7 +501,7 @@ const ExcelRibbon: React.FC<ExcelRibbonProps> = ({
         </>
       ),
     },
-    // ── 字段属性：只读 / 可编辑 / 必填（对齐 ecology viewAttr）──
+    // ── 字段属性：只读 / 可编辑 / 必填（按viewAttr）──
     {
       key: 'fieldAttr',
       label: '字段属性',

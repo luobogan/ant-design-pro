@@ -30,7 +30,7 @@ interface InitTemplateWizardProps {
   onFinish: (config: AutoInitConfig) => void;
 }
 
-// 对齐泛微 E9 内置系统样式：标签浅色底 + 字段白底 + 细边框
+// 按内置系统样式：标签浅色底 + 字段白底 + 细边框
 const STYLE_PRESETS = [
   { id: 1, name: '清新蓝绿', columns: 2, color: '#2c5282', labelBg: '#e7f3fc', border: '#90badd', desc: '浅蓝标签，白底字段' },
   { id: 2, name: '极简白', columns: 2, color: '#595959', labelBg: '#ffffff', border: '#d9d9d9', desc: '纯白底，浅灰细边框' },
@@ -104,7 +104,7 @@ const InitTemplateWizard: React.FC<InitTemplateWizardProps> = ({
     };
   }, [open, formId]);
 
-  // 主表在前、明细表按序号升序排后，和 E9 的字段面板顺序一致
+  // 主表在前、明细表按序号升序排后，和 既有规范 的字段面板顺序一致
   const orderedFields = useMemo(() => {
     const dtOf = (f: any) => Number(f.detailTable ?? f.detailtable ?? 0);
     return [...fields].sort((a, b) => {

@@ -337,7 +337,7 @@ export interface BladeResponse<T> {
   success: boolean;
 }
 
-/** 机构默认首页配置（对标泛微 defaultportal） */
+/** 机构默认首页配置（对标既有规范 defaultportal） */
 export interface PortalOrgDefault {
   id?: number;
   deptId: number;
@@ -419,7 +419,7 @@ export interface PortalPageExportData {
   shares: PortalPageShare[];
 }
 
-/* ==================== 门户应用设置（对标泛微 portalsetting §16.3） ==================== */
+/* ==================== 门户应用设置（对标既有规范 portalsetting §16.3） ==================== */
 
 /** 门户应用设置（租户单例；数字为 0/1 开关） */
 export interface PortalSetting {
@@ -463,7 +463,7 @@ export interface PortalSettingSaveData {
   menuSource?: number;
 }
 
-/* ==================== 个人通用设置（对标泛微 accountmore §14.2 I） ==================== */
+/* ==================== 个人通用设置（对标既有规范 accountmore §14.2 I） ==================== */
 
 /** 个人通用设置生效值（个人优先，NULL 回退全局） */
 export interface AccountMoreVO {
@@ -489,7 +489,7 @@ export interface AccountMoreSaveData {
   menuConfig?: Record<string, any>;
 }
 
-/* ==================== 快捷搜索（对标泛微 quick_search_types §14.2 H） ==================== */
+/* ==================== 快捷搜索（对标既有规范 quick_search_types §14.2 H） ==================== */
 
 /** 快捷搜索类型 */
 export interface PortalQuickSearch {
@@ -520,7 +520,7 @@ export interface PortalQuickSearchSaveData {
   remark?: string;
 }
 
-/* ==================== 插件管理（对标泛微 hppluginsetting §14.2 G） ==================== */
+/* ==================== 插件管理（对标既有规范 hppluginsetting §14.2 G） ==================== */
 
 /** 门户插件登记 */
 export interface PortalPlugin {
@@ -546,7 +546,7 @@ export interface PortalPluginSaveData {
   remark?: string;
 }
 
-/* ==================== 菜单样式库（对标泛微 hpMenuStyle menuh/menuv §14.2 E） ==================== */
+/* ==================== 菜单样式库（对标既有规范 hpMenuStyle menuh/menuv §14.2 E） ==================== */
 
 /** 菜单样式 */
 export interface PortalMenuStyle {
@@ -569,7 +569,7 @@ export interface PortalMenuStyleSaveData {
   remark?: string;
 }
 
-/* ==================== 元素样式库/头条样式库（对标泛微 §15.3 B3/B4） ==================== */
+/* ==================== 元素样式库/头条样式库（对标既有规范 §15.3 B3/B4） ==================== */
 
 /** 元素样式（styleKind 区分 element 元素样式 / headline 头条样式） */
 export interface PortalElementStyle {
@@ -592,7 +592,7 @@ export interface PortalElementStyleSaveData {
   remark?: string;
 }
 
-/* ==================== 元素模板库（对标泛微 HPELEMENTTEMPLATE §15.3 B2） ==================== */
+/* ==================== 元素模板库（对标既有规范 HPELEMENTTEMPLATE §15.3 B2） ==================== */
 
 /** 元素模板 */
 export interface PortalElementTemplate {
@@ -614,7 +614,7 @@ export interface PortalElementTemplateSaveData {
   remark?: string;
 }
 
-/* ==================== 素材库/新闻模板（对标泛微 materiallib/newstemplate §15.4） ==================== */
+/* ==================== 素材库/新闻模板（对标既有规范 materiallib/newstemplate §15.4） ==================== */
 
 /** 素材库元数据 */
 export interface PortalMaterial {
@@ -660,7 +660,7 @@ export interface PortalNewsTemplateSaveData {
   remark?: string;
 }
 
-/* ==================== 特色门户/门户网格布局（对标泛微 tsportal §16.2 hp_grid_layout） ==================== */
+/* ==================== 特色门户/门户网格布局（对标既有规范 tsportal §16.2 hp_grid_layout） ==================== */
 
 /** 门户网格布局（layoutType：login 登录前门户 / theme 登录后门户） */
 export interface PortalGridLayout {
@@ -689,7 +689,7 @@ export interface PortalGridLayoutSaveData {
   remark?: string;
 }
 
-/* ==================== 门户配置项（对标泛微 portalconfig §16.6） ==================== */
+/* ==================== 门户配置项（对标既有规范 portalconfig §16.6） ==================== */
 
 /** 门户配置项（ccode/vvalue/name/note 键值配置） */
 export interface PortalConfig {
@@ -700,7 +700,7 @@ export interface PortalConfig {
   note?: string;
 }
 
-/* ==================== 元素注册（对标泛微 elementregister §15.3 B5） ==================== */
+/* ==================== 元素注册（对标既有规范 elementregister §15.3 B5） ==================== */
 
 /** 元素注册记录（zip 开发包登记） */
 export interface PortalElementRegister {
@@ -714,7 +714,7 @@ export interface PortalElementRegister {
   createTime?: string;
 }
 
-/* ==================== 协同区（对标泛微 synergy §15.7 C2；知识型延后） ==================== */
+/* ==================== 协同区（对标既有规范 synergy §15.7 C2；知识型延后） ==================== */
 
 /** 协同区配置（流程 workflow / 流程表单 form / 流程节点 node） */
 export interface PortalSynergyArea {

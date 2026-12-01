@@ -25,7 +25,7 @@ export interface WfProcessDefinition {
   isFree?: number;
   /** 自由流程预置通用审批节点数量（NULL=后端按默认 5 处理） */
   freeNodePoolSize?: number;
-  /** 路径类型（对齐 ecology path_type 字典 code） */
+  /** 路径类型（按path_type 字典 code） */
   type?: string;
   /** 对应表单类型：0自定义表单 1系统表单 */
   formType?: number;
@@ -33,7 +33,7 @@ export interface WfProcessDefinition {
   description?: string;
   /** 显示顺序 */
   sortOrder?: number;
-  /** 自由流程类型：1简易 2高级（对齐 ecology newFreeWfType） */
+  /** 自由流程类型：1简易 2高级（按newFreeWfType） */
   freeWfType?: number;
   /** 版本组锚点：指向当前激活版本的 defId（后端 ToString 序列化为字符串；NULL=单版本流程） */
   activeVersionId?: string;
@@ -58,7 +58,7 @@ export interface WfProcessDefinition {
 /**
  * 归档管理策略（解析 {@code archive_manage} JSON）。
  *
- * 对标 E9 {@code workflow_base.isoverrb}（归档可强制收回）/ {@code isoveriv}（归档可干预）。
+ * 对标 既有规范 {@code workflow_base.isoverrb}（归档可强制收回）/ {@code isoveriv}（归档可干预）。
  */
 export interface ArchiveManagePolicy {
   /** 是否允许「强制归档」 */
@@ -205,7 +205,7 @@ export const resolveArchiveRecall = (def?: {
 };
 
 // ───────────── 用户侧流程列表项（前端复用 WfTaskVO / InstanceVO 结构） ─────────────
-/** 待办 / 已办任务项（对齐后端 WfTaskVO：标题/节点/发起人/状态等语义信息） */
+/** 待办 / 已办任务项（按后端 WfTaskVO：标题/节点/发起人/状态等语义信息） */
 export interface WfTaskItem {
   /** 任务ID（wf_task.id，19 位雪花，字符串承载） */
   id?: string;
@@ -314,11 +314,11 @@ export interface FormField {
   conflict?: FormFieldVisibleWhen;
   /** 互斥校验不通过时的提示文案 */
   conflictMessage?: string;
-  /** 只读（对齐 ecology viewAttr<3）：控件禁用 */
+  /** 只读（按viewAttr<3）：控件禁用 */
   readOnly?: boolean;
-  /** 校验规则串，对齐 ecology rules，如 required|stringLength:200 */
+  /** 校验规则串，按rules，如 required|stringLength:200 */
   rules?: string;
-  /** select 渲染形态：1普通下拉 2多选 3单选（对齐 ecology detailtype） */
+  /** select 渲染形态：1普通下拉 2多选 3单选（按detailtype） */
   detailtype?: number;
   /** 浏览框参数（control=browser 时使用） */
   browser?: {
@@ -359,7 +359,7 @@ export interface WfNodeOperator {
   id?: number;
   nodeId?: number;
   groupNo?: number;
-  opType?: number; // 3人员 1部门 2角色 58岗位 ...（对齐 ecology OperatorDBType）
+  opType?: number; // 3人员 1部门 2角色 58岗位 ...（按OperatorDBType）
   objId?: string;
   levelMin?: number;
   levelMax?: number;
@@ -388,7 +388,7 @@ export type FieldPerm = 0 | 1 | 2 | 3;
 /**
  * 字段权限项。
  *
- * **三维度为权威值**（对齐 ecology workflow_nodeform 的 isview / iseditable / ismandatory 三列）；
+ * **三维度为权威值**（按workflow_nodeform 的 isview / iseditable / ismandatory 三列）；
  * `perm` 是后端下发的**兼容派生列**（0隐藏/1只读/2可编辑/3必填），
  * 由三维度推导（`!visible→0；required→3；editable→2；否则 1`）。
  *
@@ -423,7 +423,7 @@ export interface WfNodeLink {
   viaGateway?: number;
   /** 经由的网关节点 key（网关本身不入节点表，凭此字段让网关节点呈现其下游分支） */
   viaGatewayKey?: string;
-  /** E9 MoreMenu：出口名称/生成编号/提示/导出条件，附加操作同名字段 extraOperations */
+  /** 既有规范 MoreMenu：出口名称/生成编号/提示/导出条件，附加操作同名字段 extraOperations */
   linkName?: string;
   numberRule?: string;
   tip?: string;
@@ -456,7 +456,7 @@ export interface DetailPermItem {
 }
 
 /**
- * 明细表字段筛选项（对齐 ecology「明细表数据根据操作者筛选显示」）。
+ * 明细表字段筛选项（按「明细表数据根据操作者筛选显示」）。
  * 多条规则按「且」关系过滤明细行；modeType 区分显示(1)/打印(2)。
  */
 export interface DetailFilterItem {
@@ -735,7 +735,7 @@ export async function createLink(id: number, link: Partial<WfNodeLink>) {
   });
 }
 
-// ───────────── 自定义接口动作（注册自定义接口，对齐 ecology E9） ─────────────
+// ───────────── 自定义接口动作（注册自定义接口，按） ─────────────
 
 export interface WfCustomAction {
   id?: number;
@@ -916,7 +916,7 @@ export async function instancePicker(params: {
   });
 }
 
-/** 实例「相关资源」条目（对齐 ecology 相关资源页签：按表单资源字段抽取，只读汇总） */
+/** 实例「相关资源」条目（按相关资源页签：按表单资源字段抽取，只读汇总） */
 export interface WfInstanceResource {
   /** 1相关流程 2相关文档 3相关附件 */
   resType?: number;
@@ -1168,7 +1168,7 @@ export async function cancelInstance(id: string | number, opinion?: string) {
 
 // ───────────── 流程实例进度图（四色，纯 ACT_HI） ─────────────
 /**
- * 流程实例进度图契约（对齐「ACT_HI 四色节点落到 BPMN/SIMPLE 双 Viewer」方案）。
+ * 流程实例进度图契约（按「ACT_HI 四色节点落到 BPMN/SIMPLE 双 Viewer」方案）。
  *
  * <p>后端只读 Flowable 历史表（HistoricActivityInstance / HistoricTaskInstance / HistoricProcessInstance），
  * 一次返回 BPMN XML（必须用实例绑定的 processDefinitionId，而非 key 取最新，避免改图后老单高亮错位）
@@ -1216,7 +1216,7 @@ export type WfActColor = 'success' | 'primary' | 'danger' | 'cancel';
 /**
  * 把后端四集合合并成「activityId → 颜色」映射，供 FlowDiagram 直接 addMarker。
  *
- * <p>优先级（对齐文章）：拒绝(danger) > 进行中(primary) > 已完成(success)。
+ * <p>优先级（按文章）：拒绝(danger) > 进行中(primary) > 已完成(success)。
  * 会签/并行下同一 activityId 可能同时落在多个集合，靠这个优先级消解「又绿又红」。</p>
  *
  * <p>注意：EndEvent 的「取消/拒绝态去绿」纠偏在 FlowDiagram 内部按 instanceStatus 完成
@@ -1335,7 +1335,7 @@ export async function validateForm(dto: any) {
 }
 
 /**
- * 保存表单（只存不流转）：对齐 ecology「操作菜单 → 保存」。
+ * 保存表单（只存不流转）：按「操作菜单 → 保存」。
  *
  * - 发起态（不带 instanceId）：写/更新业务行，返回业务数据ID（**字符串**，19 位雪花ID）；
  *   之后发起时把该 dataId 回传，流程复用这条业务行，不会新建。
@@ -1495,7 +1495,7 @@ export async function forceRecallInstance(id: string, opinion?: string, targetNo
   });
 }
 
-/** 监控-可回退节点：本实例已办理过的节点 + 创建节点（按 ecology 退回口径，不允许退到未到达节点） */
+/** 监控-可回退节点：本实例已办理过的节点 + 创建节点（按 既有规范 退回口径，不允许退到未到达节点） */
 export async function monitorRejectableNodes(id: string | number) {
   return request<ApiResponse<any>>(
     `${WORKFLOW}/monitor/instances/${id}/rejectable-nodes`,
@@ -1539,7 +1539,7 @@ export async function batchMonitorAction(action: string, ids: string[]) {
   });
 }
 
-// ───────────── 浏览框服务（对齐 ecology BrowserBean） ─────────────
+// ───────────── 浏览框服务（按BrowserBean） ─────────────
 // 前端「路径类型」等字段以 BROWSER 控件呈现：点击弹出选择弹窗，经此接口取数。
 export const workflowBrowserApi = {
   /** 列表（支持关键字搜索）：type=wftype 等 */
@@ -1568,8 +1568,8 @@ export async function createWorkflowType(dto: {
 }
 
 // ───────────── 流程测试（设计期校验） ─────────────
-// 对齐 ecology「流程测试」：指定发起人走查路径 → 逐节点解析操作者 → 产出测试日志。
-// ⚠️ 与 ecology 差异：ecology 走真实引擎 + 测试态标记；本项目草稿未部署 Flowable，
+// 按「流程测试」：指定发起人走查路径 → 逐节点解析操作者 → 产出测试日志。
+// ⚠️ 与 既有规范 差异：既有规范 走真实引擎 + 测试态标记；本项目草稿未部署 Flowable，
 //    故走「配置走查测试」（基于节点/出口/操作者配置），不落真实实例。
 
 /** 流程测试：节点操作者 */
@@ -1698,7 +1698,7 @@ export async function runWorkflowTest(dto: {
 /**
  * 发起一次「交互式测试」：临时部署草稿流程并真实发起测试态实例，但**不自动推进**。
  *
- * 对齐 ecology 流程测试页的「开始测试」：发起后停留创建节点等待办理，
+ * 按流程测试页的「开始测试」：发起后停留创建节点等待办理，
  * 前端可「开始自动测试」逐节点推进（可暂停），或手动填写表单后「提交」单步办理。
  */
 export async function startWorkflowTest(dto: {
@@ -1891,7 +1891,7 @@ export async function shadowWorkflowTest(dto: {
   });
 }
 
-// ───────────── 节点超时规则（多条，对齐泛微节点信息「超时设置」） ─────────────
+// ───────────── 节点超时规则（多条，按节点信息「超时设置」） ─────────────
 export interface WfNodeTimeout {
   id?: number;
   defId?: number;

@@ -43,9 +43,9 @@ const ALL_TYPES: { value: string; label: string }[] = [
 
 /** 各菜单类型在「新建菜单」表单里的说明文案 */
 const TYPE_DESC: Record<string, string> = {
-  front: '前端菜单 = 门户左侧导航（对标泛微 portalmenu leftmenu），menu_type=front',
-  top: '后端菜单 = 门户顶部导航（对标泛微 portalmenu topmenu），menu_type=top',
-  toolbar: '工具栏菜单 = 门户工具栏「更多」下拉（对标泛微 toolbarmore），menu_type=toolbar',
+  front: '前端菜单 = 门户左侧导航（对标既有规范 portalmenu leftmenu），menu_type=front',
+  top: '后端菜单 = 门户顶部导航（对标既有规范 portalmenu topmenu），menu_type=top',
+  toolbar: '工具栏菜单 = 门户工具栏「更多」下拉（对标既有规范 toolbarmore），menu_type=toolbar',
   quick: '快捷入口 = 门户快捷搜索入口，menu_type=quick',
   report: '报表菜单 = 我的报表树（对标 reportMenu），不进首页渲染',
   all: '自定义菜单 = 用户/管理员自建的门户菜单，可跨类型查看（顶部下拉可切换类型筛选）',
@@ -62,7 +62,7 @@ export interface PortalMenuManageProps {
 }
 
 /**
- * 门户菜单管理（对标泛微 portalmenu §14）
+ * 门户菜单管理（对标既有规范 portalmenu §14）
  * 后端：/menu/list、/menu/submit、/menu/remove、/menu/share/list、/menu/share/set、/menu/tree(运行时)
  */
 const PortalMenuManage: React.FC<PortalMenuManageProps> = ({ fixedMenuType, title, desc }) => {
@@ -301,7 +301,7 @@ const PortalMenuManage: React.FC<PortalMenuManageProps> = ({ fixedMenuType, titl
         showIcon
         style={{ marginBottom: 16 }}
         message="提示"
-        description={`${TYPE_DESC[menuType] || ''}。本页菜单与系统导航菜单(blade_menu)相互独立。注意：首页顶部/左侧默认呈现系统菜单（blade_menu）；需在「门户应用设置 → 导航菜单源 = 门户私有菜单」切换后，本页维护的 front/top 才会在首页生效（对标泛微 portalmenu 自有导航语义，方案一：同表分型 + 源可配置）。未配置「可见范围」默认全员可见。`}
+        description={`${TYPE_DESC[menuType] || ''}。本页菜单与系统导航菜单(blade_menu)相互独立。注意：首页顶部/左侧默认呈现系统菜单（blade_menu）；需在「门户应用设置 → 导航菜单源 = 门户私有菜单」切换后，本页维护的 front/top 才会在首页生效（对标既有规范 portalmenu 自有导航语义，方案一：同表分型 + 源可配置）。未配置「可见范围」默认全员可见。`}
       />
 
       <Table

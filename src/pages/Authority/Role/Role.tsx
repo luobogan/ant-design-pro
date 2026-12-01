@@ -197,7 +197,7 @@ const RolePage: React.FC = () => {
     return data;
   }, [menuTreeData]);
 
-  // 打开权限配置弹窗（对齐 Sword 行为）
+  // 打开权限配置弹窗（按 Sword 行为）
   const handleOpenPermission = async (role: Role) => {
     setCurrentRole(role);
     setPermissionLoading(true);
@@ -237,7 +237,7 @@ const RolePage: React.FC = () => {
     }
   };
 
-  // 保存权限配置（对齐后端 GrantVO：dataScopeIds / apiScopeIds）
+  // 保存权限配置（按后端 GrantVO：dataScopeIds / apiScopeIds）
   const handleSavePermission = async (permissions: {
     menuIds: React.Key[];
     dataScopeIds: React.Key[];

@@ -4,9 +4,9 @@ import type { ColumnsType } from 'antd/es/table';
 import { odocApi } from '@/services/workflow';
 
 /**
- * 「相关文档」浏览按钮（ecology 24 文档 / 26 多文档）的运行时选择器。
+ * 「相关文档」浏览按钮（既有规范 24 文档 / 26 多文档）的运行时选择器。
  *
- * <p>值格式沿用 E9 数据格式：**id 逗号串**。数据源为 {@code GET /odoc/doc/picker}
+ * <p>值格式沿用 既有规范 数据格式：**id 逗号串**。数据源为 {@code GET /odoc/doc/picker}
  * （公文正文文档，按标题关键字检索；本工程文档存储即 odoc 公文正文）。</p>
  */
 

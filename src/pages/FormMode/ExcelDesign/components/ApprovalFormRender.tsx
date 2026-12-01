@@ -8,7 +8,7 @@ import { renderForm, renderFormPreview } from '@/services/workflow';
 
 /**
  * 明细表字段筛选：按节点「显示时」规则（detailFilters）隐藏不匹配的明细行。
- * 对齐 ecology「明细表数据根据操作者筛选显示」。纯数据变换，永不抛异常：
+ * 按「明细表数据根据操作者筛选显示」。纯数据变换，永不抛异常：
  * 当布局缺该明细表或规则字段不在布局内时，安全跳过该规则/明细表，不误删数据。
  *
  * 数据键形如 `dt{idx}__r{n}__{sheetId}__{row}__{col}`；规则按 (dt, fieldName) 命中单元格坐标。
@@ -118,7 +118,7 @@ const extractRenderError = (e: any): string => {
  * （布局 layoutJson + 业务数据 dataJson + 节点字段权限 fieldPerms），
  * 用权限函数驱动 `ExcelPreview` 的字段可见 / 只读 / 必填，并回填业务数据。
  *
- * 用途：流程测试页右侧展示真实流程表单界面（对齐 ecology「自动测试」页右侧的表单）。
+ * 用途：流程测试页右侧展示真实流程表单界面（按「自动测试」页右侧的表单）。
  *
  * 注：以 `standalone` 渲染（不套 Modal），便于直接内嵌到任意面板 / 分栏中。
  */

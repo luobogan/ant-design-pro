@@ -60,7 +60,7 @@ const fieldTypeColor = (t?: number) => (t === 1 ? 'blue' : 'gold');
 
 /**
  * 矩阵字段「浏览类型」→ 人员/组织选择器类别。
- * ⚠️ 矩阵用的是 E9 MatrixFieldInfo 编号（1人力资源/17多人力资源/4、57部门/164、194分部），
+ * ⚠️ 矩阵用的是 既有规范 MatrixFieldInfo 编号（1人力资源/17多人力资源/4、57部门/164、194分部），
  * 与 PersonOrgPicker 的 BrowserBean 编号不同，故不能透传 browserType，按类别映射以错开冲突。
  */
 const fieldCategory = (bt?: number): 'hrm' | 'dept' | 'branch' | null => {

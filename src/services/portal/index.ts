@@ -238,7 +238,7 @@ export const portalApi = {
   },
 
   /**
-   * 机构默认首页列表（对标泛微 defaultportal）
+   * 机构默认首页列表（对标既有规范 defaultportal）
    */
   getOrgDefaultList: async () => {
     const response = await request<BladeResponse<PortalOrgDefault[]>>(
@@ -497,7 +497,7 @@ export const portalApi = {
   /**
    * 门户私有菜单树（blade_portal_menu）：当前用户可见的指定类型菜单，按 blade_portal_menu_share 授权过滤。
    * menuType: front 前端(左侧整树) / top 后端(顶部) / toolbar 工具栏 / quick 快捷入口。
-   * 仅在「门户应用设置 → 导航菜单源 = 门户私有菜单」时被首页消费（对标泛微 portalmenu 自有导航语义）。
+   * 仅在「门户应用设置 → 导航菜单源 = 门户私有菜单」时被首页消费（对标既有规范 portalmenu 自有导航语义）。
    */
   getMenuTree: async (menuType: string) => {
     const response = await request<BladeResponse<PortalMenuNode[]>>(`${API_BASE_PATH}/menu/tree`, {
@@ -543,7 +543,7 @@ export const portalApi = {
   },
 
   /**
-   * 部门菜单批量授权：一次性对齐该部门在指定类型下的可见菜单集合
+   * 部门菜单批量授权：一次性按该部门在指定类型下的可见菜单集合
    */
   saveDeptMenuShare: async (data: { deptId: number; menuType: string; menuIds: number[] }) => {
     const response = await request<BladeResponse<boolean>>(`${API_BASE_PATH}/menu/dept/share/set`, {
@@ -777,7 +777,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 门户应用设置（对标泛微 portalsetting §16.3） ==================== */
+  /* ==================== 门户应用设置（对标既有规范 portalsetting §16.3） ==================== */
 
   /** 读取全局应用设置（无记录时后端返回默认值兜底实例） */
   getPortalSetting: async () => {
@@ -804,7 +804,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 个人通用设置（对标泛微 accountmore §14.2 I） ==================== */
+  /* ==================== 个人通用设置（对标既有规范 accountmore §14.2 I） ==================== */
 
   /** 个人设置生效值（个人优先，NULL 回退全局） */
   getAccountMore: async () => {
@@ -823,7 +823,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 快捷搜索管理（对标泛微 quicksearchmanage §14.2 H） ==================== */
+  /* ==================== 快捷搜索管理（对标既有规范 quicksearchmanage §14.2 H） ==================== */
 
   /** 搜索类型列表 */
   getQuickSearchList: async () => {
@@ -870,7 +870,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 插件管理（对标泛微 pluginmanage §14.2 G） ==================== */
+  /* ==================== 插件管理（对标既有规范 pluginmanage §14.2 G） ==================== */
 
   /** 插件列表 */
   getPluginList: async () => {
@@ -898,7 +898,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 菜单样式库（对标泛微 menustylelib §14.2 E） ==================== */
+  /* ==================== 菜单样式库（对标既有规范 menustylelib §14.2 E） ==================== */
 
   /** 菜单样式列表（styleType 可空：menuh/menuv） */
   getMenuStyleList: async (styleType?: string) => {
@@ -927,7 +927,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 元素样式库/头条样式库（对标泛微 §15.3 B3/B4） ==================== */
+  /* ==================== 元素样式库/头条样式库（对标既有规范 §15.3 B3/B4） ==================== */
 
   /** 元素样式列表（styleKind 可空：element/hl） */
   getElementStyleList: async (styleKind?: string) => {
@@ -956,7 +956,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 元素模板库（对标泛微 elementtemplate §15.3 B2） ==================== */
+  /* ==================== 元素模板库（对标既有规范 elementtemplate §15.3 B2） ==================== */
 
   /** 元素模板列表（elementType 可空） */
   getElementTemplateList: async (elementType?: string) => {
@@ -994,7 +994,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 素材库/新闻模板（对标泛微 materiallib/newstemplate §15.4） ==================== */
+  /* ==================== 素材库/新闻模板（对标既有规范 materiallib/newstemplate §15.4） ==================== */
 
   /** 素材列表（dirName 可空） */
   getMaterialList: async (dirName?: string) => {
@@ -1067,7 +1067,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 特色门户/门户网格布局（对标泛微 tsportal §16.2） ==================== */
+  /* ==================== 特色门户/门户网格布局（对标既有规范 tsportal §16.2） ==================== */
 
   /** 网格布局列表（layoutType 可空：login/theme） */
   getGridLayoutList: async (layoutType?: string) => {
@@ -1133,7 +1133,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 主题批量指定/使用查询（对标泛微 themeappoint/themesearch §15.5 A3/A4） ==================== */
+  /* ==================== 主题批量指定/使用查询（对标既有规范 themeappoint/themesearch §15.5 A3/A4） ==================== */
 
   /** 按人员范围批量指定主题，返回生效用户数 */
   appointTheme: async (themeId: number, scopeType: number, scopeIds?: number[]) => {
@@ -1172,7 +1172,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 门户配置项（对标泛微 portalconfig §16.6） ==================== */
+  /* ==================== 门户配置项（对标既有规范 portalconfig §16.6） ==================== */
 
   /** 配置项列表 */
   getPortalConfigList: async () => {
@@ -1200,7 +1200,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 元素注册（对标泛微 elementregister §15.3 B5） ==================== */
+  /* ==================== 元素注册（对标既有规范 elementregister §15.3 B5） ==================== */
 
   /** 上传注册元素开发包（zip，≤10MB，含 manifest.json），返回注册ID（失败返回 null） */
   uploadElementRegister: async (file: File) => {
@@ -1242,7 +1242,7 @@ export const portalApi = {
     return pickPayload(response);
   },
 
-  /* ==================== 协同区（对标泛微 synergy §15.7 C2；知识型延后） ==================== */
+  /* ==================== 协同区（对标既有规范 synergy §15.7 C2；知识型延后） ==================== */
 
   /** 协同区树（按 area_type 分组） */
   getSynergyTree: async () => {

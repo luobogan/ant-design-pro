@@ -4,7 +4,7 @@ import type { FieldPerm } from '@/services/formmode/fieldPermApi';
 
 /**
  * 按钮元数据（与 /menu/buttons 下发结构、BusinessComponents/ToolBar.tsx 的
- * ButtonConfig 对齐）。getPageButtons(pageCode) 返回的就是这个形状。
+ * ButtonConfig 按）。getPageButtons(pageCode) 返回的就是这个形状。
  */
 export interface ScopeGridButton {
   /** 权限码 */

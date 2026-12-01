@@ -71,7 +71,7 @@ const isBlank = (v: any): boolean => v === undefined || v === null || v === '';
  * 收集「字段名 → 值」。
  *
  * <p>除坐标键翻译外，**并入公式结果**（按目标字段名 destField）：公式格没有 fieldMeta，
- * 不会被坐标键翻译命中，但其计算结果必须进入提交载荷（E9 getFormulaNew 语义）。
+ * 不会被坐标键翻译命中，但其计算结果必须进入提交载荷（既有规范 getFormulaNew 语义）。
  * 公式结果在后合并，故同名时以公式为准（destField 本就是公式的写入目标）。</p>
  *
  * @param customFns 自定义函数（workflow_formula）解析器，供公式里的自定义函数求值

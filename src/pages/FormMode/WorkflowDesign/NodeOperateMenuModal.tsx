@@ -28,9 +28,9 @@ const dictName = (key: string) =>
   MENUS_OPTIONS.find((o) => String(o.value) === key)?.label ?? key;
 
 /**
- * 「操作菜单」设置弹窗（对齐 ecology E9 节点操作菜单）。
+ * 「操作菜单」设置弹窗（按节点操作菜单）。
  *
- * E9 里该配置是独立弹窗：逐条列出可用操作，可改**显示名称**、**是否启用**、
+ * 既有规范 里该配置是独立弹窗：逐条列出可用操作，可改**显示名称**、**是否启用**、
  * **显示顺序**（上移/下移），并可指定一个**默认操作**；这里即为该形态。
  *
  * 存储：ext_json.settings.operateMenu = { items, default, menus }
@@ -78,7 +78,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     });
   };
 
-  /** 置顶：把某项移到最前（菜单「置顶」语义，对齐 ecology 操作菜单排序） */
+  /** 置顶：把某项移到最前（菜单「置顶」语义，按操作菜单排序） */
   const pinToTop = (index: number) => {
     if (index <= 0) return;
     setItems((prev) => {

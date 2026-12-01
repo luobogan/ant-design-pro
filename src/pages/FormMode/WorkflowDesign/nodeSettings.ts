@@ -12,7 +12,7 @@ import {
 /**
  * 节点「设置项」的 schema 定义（单一来源）。
  *
- * 对齐 ecology「流转设置 → 节点信息」的每一项（NodeInfo.js:239-253）：
+ * 按「流转设置 → 节点信息」的每一项（外部系统同类实现）：
  * 节点名称 / 操作者 / 表单内容 / 操作菜单 / 节点前附加操作 / 节点后附加操作 /
  * 签字意见设置 / 标题显示设置 / 子流程设置 / 流程异常处理 / 表单日志查看范围 /
  * 指定流转 / 超时设置。
@@ -60,7 +60,7 @@ export const SETTING_DEFS: SettingDef[] = [
   {
     key: 'preOperate',
     label: '节点前附加操作',
-    // 对齐 E9：附加操作是**多条列表**（新增/编辑/删除/拖动排序/启用），由 NodeExtraOperateModal 专用弹窗承载。
+    // 按：附加操作是**多条列表**（新增/编辑/删除/拖动排序/启用），由 NodeExtraOperateModal 专用弹窗承载。
     // 这里只声明「是否已配置」判定所需字段：settings.preOperate.items 为非空数组即为已配置。
     fields: [{ name: 'items', label: '附加操作', type: 'text' }],
   },
@@ -194,7 +194,7 @@ export const SETTING_DEFS: SettingDef[] = [
     ],
   },
   {
-    // 对齐 ecology 流转异常处理：useExceptionHandle（开关）/ exceptionHandleWay（兜底方式）/ flowToAssignNode（目标节点）。
+    // 按流转异常处理：useExceptionHandle（开关）/ exceptionHandleWay（兜底方式）/ flowToAssignNode（目标节点）。
     // ⚠️ 与同对象内的 mode（附加操作失败策略）语义不同、可同时配置，互不干扰：
     //    enabled/way/targetNodeKey =「下一节点解析不到操作者怎么办」（后端 WfNodeSettingsUtil.exceptionFallbackWay 消费）；
     //    mode                      =「节点附加操作 / 子流程执行失败时继续还是中断」（后端 NodeActionExecutor 消费）。
@@ -213,7 +213,7 @@ export const SETTING_DEFS: SettingDef[] = [
     ],
   },
   {
-    // 对齐 ecology SelectNextFlowMode：1=指定节点和操作者，2=仅指定节点（操作者取节点设置）
+    // 按SelectNextFlowMode：1=指定节点和操作者，2=仅指定节点（操作者取节点设置）
     key: 'appointFlow',
     label: '指定流转',
     fields: [
@@ -228,13 +228,13 @@ export const SETTING_DEFS: SettingDef[] = [
     ],
   },
   {
-    // 对齐 ecology hasSecondAuth：处理该节点前要求重新校验密码
+    // 按hasSecondAuth：处理该节点前要求重新校验密码
     key: 'secondAuth',
     label: '二次认证设置',
     fields: [{ name: 'required', label: '需要二次认证', type: 'switch' }],
   },
   {
-    // 对齐 ecology hasNodePro / NodeFieldCheckBiz：节点级表单字段校验
+    // 按hasNodePro / NodeFieldCheckBiz：节点级表单字段校验
     key: 'fieldCheck',
     label: '节点字段校验',
     fields: [
@@ -247,7 +247,7 @@ export const SETTING_DEFS: SettingDef[] = [
     ],
   },
   {
-    // 对齐 ecology 退回机制：isselectrejectnode（退回方式）/ rejectableNodes（白名单）/
+    // 按退回机制：isselectrejectnode（退回方式）/ rejectableNodes（白名单）/
     // isrejectremind（提醒已走过节点）/ ischangrejectnode（允许变更退回节点）
     key: 'reject',
     label: '退回设置',
@@ -274,7 +274,7 @@ export const SETTING_DEFS: SettingDef[] = [
         placeholder: '不填=全部上游历史节点',
       },
       {
-        // 「排除选择」（对齐 E9 节点退回设置）：打开后 nodeKeys 由「包含」语义切换为「排除」语义 ——
+        // 「排除选择」（按节点退回设置）：打开后 nodeKeys 由「包含」语义切换为「排除」语义 ——
         // 即清单内节点被排除在可退回节点之外，其余上游历史节点均可退回。
         // 两种语义共用同一个 nodeKeys 字段，由本开关切换，避免新增第二个清单造成配置歧义。
         name: 'excludeMode',
@@ -288,7 +288,7 @@ export const SETTING_DEFS: SettingDef[] = [
 ];
 
 /**
- * 「操作菜单」明细项（对齐 ecology 节点操作菜单：可改显示名、启停、调顺序、指定默认操作）。
+ * 「操作菜单」明细项（按节点操作菜单：可改显示名、启停、调顺序、指定默认操作）。
  * 存储形态：settings.operateMenu = { items: [...], default?: key, menus: string[] }
  * 其中 `menus` 由 items 派生（启用项按显示顺序），保留旧语义供引擎 / 角标 / 摘要复用。
  */
@@ -383,13 +383,13 @@ export const operateMenuLabels = (val: any): string[] =>
     .map((m) => m.name || m.key);
 
 /**
- * 「节点前/后附加操作」的单条明细（对齐 ecology E9 附加操作列表的一行：
+ * 「节点前/后附加操作」的单条明细（按附加操作列表的一行：
  * 名称 + 操作类型 + 目标 + 内容 + 自定义脚本 + 执行失败时 + 备注）。
  */
 export interface ExtraOperateItem {
   /** 稳定标识（列表 rowKey / 排序用） */
   key: string;
-  /** 操作名称（E9 列表首列「节点前附加操作」显示的名称；留空则按类型/字段派生） */
+  /** 操作名称（既有规范 列表首列「节点前附加操作」显示的名称；留空则按类型/字段派生） */
   name?: string;
   type: string;
   target?: string;
@@ -399,12 +399,12 @@ export interface ExtraOperateItem {
   remark?: string;
   /** 未启用则不参与执行（缺省视为启用） */
   enabled?: boolean;
-  /** 对齐 E9「退回时触发」列：勾选后，退回场景也会执行该条（缺省 false = 仅正常提交时执行） */
+  /** 按「退回时触发」列：勾选后，退回场景也会执行该条（缺省 false = 仅正常提交时执行） */
   triggerOnReject?: boolean;
 }
 
 /**
- * 节点前/后附加操作配置（对齐 ecology E9：**一个节点可挂多条附加操作，按顺序执行**）。
+ * 节点前/后附加操作配置（按：**一个节点可挂多条附加操作，按顺序执行**）。
  *
  * 存储形态：settings[preOperate|postOperate] = { items, script, scriptOnReject }
  * 其中 script / scriptOnReject 是 items 的**派生字段**（启用项按序映射为多行命令），
@@ -473,7 +473,7 @@ export const extraOperateCommand = (it: ExtraOperateItem): string => {
 const extraTypeLabel = (t: string): string =>
   EXTRA_OPERATE_TYPES.find((o) => String(o.value) === t)?.label ?? (t && t !== 'none' ? t : '');
 
-/** E9 列表「节点前/后附加操作」列显示的名称：优先自定义名称，其次按类型派生（字段赋值显示「字段 = 值」） */
+/** 既有规范 列表「节点前/后附加操作」列显示的名称：优先自定义名称，其次按类型派生（字段赋值显示「字段 = 值」） */
 export const extraOperateLabel = (it: ExtraOperateItem): string => {
   const name = (it.name || '').trim();
   if (name) return name;
@@ -613,7 +613,7 @@ export const settingSummary = (def: SettingDef, val: any): string => {
 
 /**
  * 画布节点角标：返回该节点**已配置**、需要在画布上可视提醒的设置项短标签。
- * 对齐 E9 checkIsChangCellIcon（配置项在画布节点上以图标/角标回写）。
+ * 按checkIsChangCellIcon（配置项在画布节点上以图标/角标回写）。
  */
 export const configuredBadges = (node?: WfProcessNode | null): string[] => {
   const s = nodeSettings(node);

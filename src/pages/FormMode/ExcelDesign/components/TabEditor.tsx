@@ -16,15 +16,15 @@ import { TAB_STYLE_PRESETS, type TabGroupConfig } from '../elementSchema';
 const { Text } = Typography;
 
 /**
- * 标签页编辑面板（对齐 E9 `外部系统同类工具栏:414-450` 的 `.tabdiv` 面板）
+ * 标签页编辑面板（按`外部系统同类实现` 的 `.tabdiv` 面板）
  *
- * E9 交互：
+ * 既有规范 交互：
  *   · 顶部：容器名 / 样式 / 内容区高度（areaheight）
  *   · 中部：页签条（`.tab_head`），每个页签带右键菜单
  *          （重命名 / 删除标签 / 设为默认标签 / 前移 / 后移 / 移至最前 / 移至最后）
  *   · 右下：「+」新增页签（`.tab_add`）、换肤（`.changeskin`）、取消（`.canceltab`）
  *
- * 每个页签对应**一张独立 Excel 布局**（E9 etables[tab_N] → 本项目 layout.tabTables[tabId]），
+ * 每个页签对应**一张独立 Excel 布局**（既有规范 etables[tab_N] → 本项目 layout.tabTables[tabId]），
  * 「编辑内容」即切到该页签的独立画布。
  */
 export interface TabEditorProps {
@@ -65,7 +65,7 @@ const TabEditor: React.FC<TabEditorProps> = ({
     setRenaming(null);
   };
 
-  // 内容区高度：E9 areaheight = '1'（自适应） | '2,300'（固定 300px + 滚动）
+  // 内容区高度：既有规范 areaheight = '1'（自适应） | '2,300'（固定 300px + 滚动）
   const areaMode = String(group.areaHeight || '1').startsWith('2') ? 'fixed' : 'auto';
   const fixedHeight = Number(String(group.areaHeight || '').split(',')[1] || 300);
 
@@ -95,7 +95,7 @@ const TabEditor: React.FC<TabEditorProps> = ({
         marginBottom: 12,
       }}
     >
-      {/* ── 容器级配置（对齐 E9 .tabdiv 顶部：容器名 / 样式 / 内容区高度）── */}
+      {/* ── 容器级配置（按.tabdiv 顶部：容器名 / 样式 / 内容区高度）── */}
       <Space size={10} wrap align="center" style={{ marginBottom: 10 }}>
         <Text type="secondary" style={{ fontSize: 12 }}>
           容器名
@@ -146,7 +146,7 @@ const TabEditor: React.FC<TabEditorProps> = ({
         )}
       </Space>
 
-      {/* ── 页签条（对齐 E9 .tab_head；右键菜单见 menuItems）── */}
+      {/* ── 页签条（按.tab_head；右键菜单见 menuItems）── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
         {group.tabs.map((t, i) => (
           <Dropdown key={t.id} menu={{ items: menuItems(i) }} trigger={['contextMenu']}>
@@ -191,7 +191,7 @@ const TabEditor: React.FC<TabEditorProps> = ({
         </Button>
       </div>
       <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 6 }}>
-        每个标签页是一张独立的 Excel 布局（对齐 E9 etables[tab_N]）；右键页签可重命名 / 删除 / 设为默认 / 调整顺序。
+        每个标签页是一张独立的 Excel 布局（按etables[tab_N]）；右键页签可重命名 / 删除 / 设为默认 / 调整顺序。
       </Text>
     </div>
   );

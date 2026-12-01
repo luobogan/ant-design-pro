@@ -3,7 +3,7 @@ import { request } from 'umi';
 /**
  * 内容引擎服务（对应后端 blade-doc，前缀 /api/blade-doc）。
  *
- * 对齐 blade-service/blade-doc 控制器：目录 / 详情保存 / 检索 / 模板 / 回收站 / 下载签名 / 在线编辑。
+ * 按 blade-service/blade-doc 控制器：目录 / 详情保存 / 检索 / 模板 / 回收站 / 下载签名 / 在线编辑。
  * `request` 返回 R 包装（{ code, success, data, msg }），统一取 `.data`。
  * 写操作一律 POST/DELETE（守 G1）；下载经签名 URL（守 DOC-P0-4）。
  */

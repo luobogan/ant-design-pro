@@ -11,11 +11,11 @@ import { collectFieldValues, buildSubmitValues } from './collectFieldValues';
 import { numberToChineseCapital, integerToChinese } from './amountChinese';
 
 /**
- * 公式落地测试（对齐 E9 的 destfield / 触发动作 / 金额大写）
+ * 公式落地测试（按的 destfield / 触发动作 / 金额大写）
  *
  * 覆盖：
  *  ① 公式求值与错误值；
- *  ② 公式结果按目标字段（destField）进入提交载荷（E9 getFormulaNew 语义）；
+ *  ② 公式结果按目标字段（destField）进入提交载荷（既有规范 getFormulaNew 语义）；
  *  ③ 金额大写；
  *  ④ 明细表公式的目标字段键（dt{i}__字段）。
  */

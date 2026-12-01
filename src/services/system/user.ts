@@ -129,7 +129,7 @@ export async function importTemplate() {
 
 // =====================P0：工号/人员状态/字段预检=====================
 
-/** 人员状态选项（对齐 ecology hrmresource.status 经典枚举，新建默认"正式"） */
+/** 人员状态选项（按hrmresource.status 经典枚举，新建默认"正式"） */
 export const PERSON_STATUS_OPTIONS = [
   { label: '试用', value: 0 },
   { label: '正式', value: 1 },
@@ -150,7 +150,7 @@ export const PERSON_STATUS_TEXT: Record<number, string> = {
 };
 
 /**
- * 字段唯一性预检（对齐 ecology 外部系统同类唯一性校验 提交前校验）
+ * 字段唯一性预检（按外部系统同类唯一性校验 提交前校验）
  * @returns true=可用（未被占用）
  */
 export async function checkFieldUnique(params: {
@@ -165,7 +165,7 @@ export async function checkFieldUnique(params: {
 }
 
 /**
- * 按编码规则生成下一个工号（prefix+日期+序列，对齐 ecology CodeRuleManager）
+ * 按编码规则生成下一个工号（prefix+日期+序列，按CodeRuleManager）
  * @returns 工号；该租户未配置编码规则时返回 null
  */
 export async function nextWorkCode(params: { tenantId?: string; deptId?: string } = {}) {
@@ -174,7 +174,7 @@ export async function nextWorkCode(params: { tenantId?: string; deptId?: string 
 
 // =====================P2：字段配置驱动 + 自定义字段=====================
 
-/** 用户新增表单 schema 字段（对齐 ecology HrmFieldManager：isUse/isMand/eleclazzname） */
+/** 用户新增表单 schema 字段（按HrmFieldManager：isUse/isMand/eleclazzname） */
 export interface FormSchemaField {
   fieldId: string;
   propName: string;
@@ -185,7 +185,7 @@ export interface FormSchemaField {
   extJson?: string;
 }
 
-/** 用户新增表单 schema 分组（对齐 ecology hrm_fieldgroup） */
+/** 用户新增表单 schema 分组（按hrm_fieldgroup） */
 export interface FormSchemaGroup {
   groupId: string;
   groupCode: string;
@@ -196,7 +196,7 @@ export interface FormSchemaGroup {
 }
 
 /**
- * 获取用户新增表单 schema（对齐 ecology getHrmResourceAddForm）
+ * 获取用户新增表单 schema（按getHrmResourceAddForm）
  * 修改字段配置（增/停/必填）后表单即时变化，无需改前端代码
  */
 export async function addFormSchema(params: { tenantId?: string } = {}) {
@@ -204,7 +204,7 @@ export async function addFormSchema(params: { tenantId?: string } = {}) {
 }
 
 /**
- * 读取用户自定义字段值（对齐 ecology cus_fielddata 回显）
+ * 读取用户自定义字段值（按cus_fielddata 回显）
  * @returns fieldId -> value
  */
 export async function extData(params: { userId: string }) {
@@ -219,7 +219,7 @@ export function normalizeFormSchema(res: any): FormSchemaGroup[] {
 
 // =====================P3：状态流转工作流化 + 伴生初始化=====================
 
-/** 状态流转配置（对齐 ecology hrm_state_proc_set） */
+/** 状态流转配置（按hrm_state_proc_set） */
 export interface PersonStatusFlow {
   id: string;
   fromStatus: number;
@@ -267,7 +267,7 @@ export async function statusFlowRecords(params: { userId: string }) {
   return request(`${USER_BASE_URL}/status-flow/records?${stringify(params)}`);
 }
 
-/** 用户信息完善度（对齐 ecology HrmInfoStatus） */
+/** 用户信息完善度（按HrmInfoStatus） */
 export async function completeStatus(params: { userId: string }) {
   return request(`${USER_BASE_URL}/complete-status?${stringify(params)}`);
 }

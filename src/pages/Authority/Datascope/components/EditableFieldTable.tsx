@@ -7,7 +7,7 @@
  *   - DndContext + SortableContext + 自定义 body.row 的拖拽手柄排序
  *
  * 适配目标项目（antd v6 / @ant-design/pro-components v3 / @dnd-kit v6）：
- *   - 数据模型对齐 FieldRow（与字段管理页共享），而非源项目的 dbFieldName/dbFieldTxt/isShowForm/isEdit
+ *   - 数据模型按 FieldRow（与字段管理页共享），而非源项目的 dbFieldName/dbFieldTxt/isShowForm/isEdit
  *   - 去掉大段注释掉的死代码、console.log / debugger、maxLength=5 行数上限
  *   - 不用未在 package.json 声明的 @dnd-kit/modifiers，App.useApp() 取 message
  *

@@ -349,7 +349,7 @@ const FieldPalette: React.FC<FieldPaletteProps> = ({ onFieldSelect, onFieldHover
           setFields(filteredData);
 
           // 分离主表字段和明细表字段
-          // 判定规则（对齐后端语义：isMain=1 主表字段，isMain=0 且 detailTable>0 明细表字段）：
+          // 判定规则（按后端语义：isMain=1 主表字段，isMain=0 且 detailTable>0 明细表字段）：
           //   - 明细字段：isMain===0，或 isMain 缺失但 detailTable>0
           //   - 其余（isMain===1，或 isMain 缺失且 detailTable 无效）= 主表字段
           // 这样可避免「明细表字段但 detailTable 为 0/undefined」被误归入主表分组。
@@ -383,7 +383,7 @@ const FieldPalette: React.FC<FieldPaletteProps> = ({ onFieldSelect, onFieldHover
   }, [formId, allowedFieldIdSet]);
 
   // ── 分组与搜索 ──────────────────────────────────────────────────────────
-  // 展示范围（对齐 ecology「主表标记 + 子画布」模型）：
+  // 展示范围（按「主表标记 + 子画布」模型）：
   //   - 主画布（detailTableFilter 未设定）：只展示【主表字段】（明细字段属于各自子画布）
   //   - 子画布（detailTableFilter 已设定）：只展示【该明细表】的字段
   const scopedFields = useMemo<FieldDefinition[]>(

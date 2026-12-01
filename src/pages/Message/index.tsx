@@ -35,7 +35,7 @@ import { useMessageHistory } from './useMessageHistory';
 /** 每页联系人数量：首屏只取一页，其余滚到可视区域再取 */
 const PAGE_SIZE = 20;
 
-/** 系统通知会话类型（流程消息，每人一条；对齐后端 MessageConstant.SESSION_TYPE_NOTICE） */
+/** 系统通知会话类型（流程消息，每人一条；按后端 MessageConstant.SESSION_TYPE_NOTICE） */
 const SESSION_TYPE_NOTICE = 3;
 
 /** 生成与后端同款的时间串（YYYY-MM-DD HH:mm:ss），供本地置顶排序使用 */

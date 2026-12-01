@@ -29,7 +29,7 @@ import {
 /**
  * 「表单内容 → 设计」弹框
  *
- * 结构对齐 ecology「设置表单内容」弹框
+ * 结构按「设置表单内容」弹框
  * （`pc4backstage/workflow/components/pathSet/nodeSet/formContent/FormContentModal.js` + `ShowTemplate.js`）：
  *   标题「设置表单内容:{节点名}」→ 页签「显示模板 / 打印模板」→ 显示模板页签内为分区：
  *   基本设置（显示模式）/ 显示模板设置（显示模板 + 初始化·设置字段属性·预览 + 表单页边距自定义设置 + 同步节点）/
@@ -116,7 +116,7 @@ const writeExtJson = (
   return true;
 };
 
-/** wf:detailFilter modeType 口径：1=显示模板 2=打印模板（对齐后端 wf_node_detail_filter.mode_type） */
+/** wf:detailFilter modeType 口径：1=显示模板 2=打印模板（按后端 wf_node_detail_filter.mode_type） */
 const MODE_SHOW = '1';
 const MODE_PRINT = '2';
 
@@ -179,7 +179,7 @@ const readSettings = (node?: WfProcessNode): Record<string, any> => {
 const modeLabel = (mode?: string) =>
   FORM_CONTENT_OPTIONS.find((o) => o.value === mode)?.label || (mode ? String(mode) : '未设置');
 
-/** E9 形态的「浏览框」：只读输入框 + 放大镜；右侧可挂 + 按钮 */
+/** 既有规范 形态的「浏览框」：只读输入框 + 放大镜；右侧可挂 + 按钮 */
 const BrowserBox: React.FC<{
   value?: string;
   placeholder?: string;
@@ -241,7 +241,7 @@ const DETAIL_COMPARE_TYPES = [
   { value: 4, label: '不包含' },
 ];
 
-/** 明细表字段筛选规则编辑器（对齐 ecology「明细表数据根据操作者筛选显示」） */
+/** 明细表字段筛选规则编辑器（按「明细表数据根据操作者筛选显示」） */
 const DetailFilterEditor: React.FC<{
   title: string;
   value: DetailFilterItem[];
@@ -326,7 +326,7 @@ const DT_PERM_FIELDS: { key: keyof WfDetailTablePerm; label: string }[] = [
   { key: 'openPaging', label: '分页' },
 ];
 
-/** 明细表整表权限编辑器（对齐 ecology「明细表权限设置」：按 dtIndex 控制整表行为，作用于节点操作者） */
+/** 明细表整表权限编辑器（按「明细表权限设置」：按 dtIndex 控制整表行为，作用于节点操作者） */
 const DetailTablePermEditor: React.FC<{
   title: string;
   value: WfDetailTablePerm[];
@@ -444,7 +444,7 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
 
   const margin = fc.margin || {};
   const mobile = fc.mobile || {};
-  // 打印内容设置（对齐 ecology printflowcomment / printviewtype / printremarkcolumn / printstnull / printshowtype）
+  // 打印内容设置（按printflowcomment / printviewtype / printremarkcolumn / printstnull / printshowtype）
   const pSet = fc.printSet || {};
   // 明细表字段筛选：F-T6 接线后以 BPMN wf:detailFilter 为权威（fc.detailFilterSynced 标记
   // 已迁移过）；旧数据（标记缺失）回退 extJson 既有键，保证升级无感
@@ -913,7 +913,7 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
               options={PRINT_REMARK_COLUMNS}
               onChange={(v) => patch({ printSet: { ...pSet, remarkColumn: v } })}
             />
-            <Tooltip title="打印时签字意见区分栏展示的列数（对齐 ecology PRINTREMARKCOLUMN）。">
+            <Tooltip title="打印时签字意见区分栏展示的列数（按PRINTREMARKCOLUMN）。">
               <QuestionCircleOutlined style={{ color: 'var(--th-warning, #faad14)' }} />
             </Tooltip>
           </Space>
@@ -945,7 +945,7 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
               optionFilterProp="label"
               onChange={(v) => patch({ printSet: { ...pSet, viewTypes: v } })}
             />
-            <Tooltip title="对齐 ecology printviewtype：可整体「沿用显示模板」，或按意见类型逐项勾选（提交 / 退回 / 抄送 / 转办 …）决定打印哪些意见。">
+            <Tooltip title="按printviewtype：可整体「沿用显示模板」，或按意见类型逐项勾选（提交 / 退回 / 抄送 / 转办 …）决定打印哪些意见。">
               <QuestionCircleOutlined style={{ color: 'var(--th-warning, #faad14)' }} />
             </Tooltip>
           </Space>

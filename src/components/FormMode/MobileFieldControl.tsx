@@ -15,7 +15,7 @@ import { FIELD_COLOR, MOBILE_FIELD_TOKENS } from './fieldTokens';
  * <p><b>定位</b>：本组件是 `FieldControl` 的 `variant='mobile'` 实现，props 与桌面端
  * <b>完全一致</b>（见 `fieldTypes.ts` 的 `FieldControlBaseProps`）。页面层永远只调用
  * `FieldControl`，由它按 `variant` 分发到本文件，因此新增属性只需改一处，
- * 两端编译期即强制对齐。</p>
+ * 两端编译期即强制按。</p>
  *
  * <p><b>为什么用 antd-mobile 而不是 antd</b>：antd 的控件是按桌面鼠标交互设计的
  * （24px 高度、13px 字号、下拉浮层位置按 PC 视口计算）。在手机上会出现：
@@ -52,7 +52,7 @@ let stylesInjected = false;
  * 注入手机端字段控件的局部样式（全局只注入一次）。
  *
  * 包含三部分：
- *  1. **antd-mobile 主题变量**：把 `--adm-color-primary` 等项目主色对齐到 antd 的
+ *  1. **antd-mobile 主题变量**：把 `--adm-color-primary` 等项目主色按到 antd 的
  *     `#1677ff`，否则手机端控件是 antd-mobile 默认的蓝色，与桌面端观感不一致。
  *  2. **输入框字号 16px**：iOS Safari 对 <16px 的输入框聚焦时会自动放大页面。
  *  3. **错误态红框**：antd-mobile 的 `Input` 没有 antd 那样的 `status` 属性，

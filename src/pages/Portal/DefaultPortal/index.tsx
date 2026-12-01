@@ -21,7 +21,7 @@ import { usePageButtons } from '@/hooks/usePageButtons';
 const { Title, Text } = Typography;
 
 /**
- * 机构默认首页（对标泛微 defaultportal §13.8）
+ * 机构默认首页（对标既有规范 defaultportal §13.8）
  *
  * 按机构（部门）指定登录后默认门户：左侧部门树选机构 → 右侧为其指定默认门户页面。
  * 命中规则（后端）：取用户部门祖先链中「最具体」的默认页——配在父机构，其子孙机构同样生效。

@@ -1,19 +1,19 @@
 /**
  * Excel 设计器「插入元素」单一来源。
  *
- * 对齐泛微 E9 `外部系统同类设计器实现:3042-3067`（celltype 常量表）
- * 与 `:3070-3119`（保存时 celltype → etype 数字编码）：E9 把扩展控件存为
+ * 按`外部系统同类实现`（celltype 常量表）
+ * 与 `:3070-3119`（保存时 celltype → etype 数字编码）：既有规范 把扩展控件存为
  * `dataobj.ecs[cellid] = { etype, jsonparam }`；本项目等价为
  * `cellData[r][c].fieldMeta = { cellType:'element', elementType, elementConfig }`。
  *
- * 本文件统一定义：类型清单 / E9 编码 / 设计器图标 / 属性配置项 / 默认值 / 设计态显示值，
+ * 本文件统一定义：类型清单 / 既有规范 编码 / 设计器图标 / 属性配置项 / 默认值 / 设计态显示值，
  * 供 ExcelRibbon（插入弹窗）、PropertyPanel（选中后编辑）、UniverExcelGrid（落位）、
  * ExcelPreview（运行期渲染）共用，避免四处各写一份导致「插入时能配、选中后不能改」。
  */
 import type { CSSProperties } from 'react';
 import { REGISTERED_ELEMENT_TYPES } from '@/pages/Portal/components/ElementRegistry';
 
-/** 元素类型：9 类主元素 + 对齐 E9 etype 的 8 类明细周边元素 */
+/** 元素类型：9 类主元素 + 按etype 的 8 类明细周边元素 */
 export type ExcelElementType =
   | 'image'
   | 'text'
@@ -56,8 +56,8 @@ export interface ElementFieldDef {
   showIf?: (vals: Record<string, any>) => boolean;
 }
 
-/** E9 etype 数字编码（外部系统同类设计器实现:3070-3119），仅用于导入导出兼容与排查 */
-export const E9_ETYPE: Record<string, number> = {
+/** 既有规范 etype 数字编码（外部系统同类实现），仅用于导入导出兼容与排查 */
+export const LEGACY_ETYPE: Record<string, number> = {
   image: 6,
   link: 11,
   tab: 12,
@@ -109,16 +109,16 @@ const PROTOCOL_OPTIONS = [
 const PORTAL_TYPE_OPTIONS = REGISTERED_ELEMENT_TYPES.map((t) => ({ label: t, value: t }));
 
 /**
- * 标签页样式规格（对齐 E9 `外部系统同类标签页实现` 的 `sysDefault` / `sysStyle` style-1~style-6）。
+ * 标签页样式规格（按`外部系统同类标签页实现` 的 `sysDefault` / `sysStyle` style-1~style-6）。
  *
- * <p>E9 的内置样式是「PNG 贴图拼标签头」：`image_bg`（整块底图）、`image_sep`（分隔线）、
+ * <p>既有规范 的内置样式是「PNG 贴图拼标签头」：`image_bg`（整块底图）、`image_sep`（分隔线）、
  * `sel_bgleft|sel_bgmiddle|sel_bgright`（选中态三段图）、`unsel_bg*`（未选中态三段图），
  * 再由 `getDivStyle_ByStyle`（L89-152）编译成 CSS：文字侧只暴露
  * `sel_color / sel_fontsize / sel_family / sel_bold / sel_italic`（未选中态同理）。</p>
  *
- * <p>本项目不引入 E9 的图片资源，改用**等价的纯 CSS 渐变**近似同一视觉族，
+ * <p>本项目不引入 既有规范 的图片资源，改用**等价的纯 CSS 渐变**近似同一视觉族，
  * 但完整保留真正影响可读性的属性（文字色 / 字号 / 字体 / 粗斜体 / 分隔线 / 圆角），
- * 并额外支持「自定义样式」（对应 E9 `workflow_tabstyle` 自定义样式表）。</p>
+ * 并额外支持「自定义样式」（对应 既有规范 `workflow_tabstyle` 自定义样式表）。</p>
  */
 export interface TabStyleSpec {
   /** 选中态背景（可写渐变） */
@@ -137,12 +137,12 @@ export interface TabStyleSpec {
   unselFamily: string;
   /** 标签圆角 */
   radius: string;
-  /** 分隔线（对应 E9 image_sep / image_sepwidth） */
+  /** 分隔线（对应 既有规范 image_sep / image_sepwidth） */
   sepColor: string;
   sepWidth: number;
 }
 
-/** 6 套内置样式：id 与 E9 styleid 一一对应（-1 ~ -6） */
+/** 6 套内置样式：id 与 既有规范 styleid 一一对应（-1 ~ -6） */
 export const TAB_STYLE_PRESETS: (TabStyleSpec & { id: number; name: string })[] = [
   {
     id: -1, name: '内置样式 1（经典蓝）',
@@ -182,14 +182,14 @@ export const TAB_STYLE_PRESETS: (TabStyleSpec & { id: number; name: string })[] 
   },
 ];
 
-/** 默认样式（无配置时）：等价 E9 sysDefault 的文字侧默认值 */
+/** 默认样式（无配置时）：等价 既有规范 sysDefault 的文字侧默认值 */
 export const TAB_DEFAULT_STYLE: TabStyleSpec = {
   selBg: 'linear-gradient(180deg,#4a90e2 0%,#1677ff 100%)', selColor: '#fff', selBold: true, selItalic: false, selFontSize: 13, selFamily: '',
   unselBg: 'linear-gradient(180deg,#ffffff 0%,#f0f0f0 100%)', unselColor: '#555', unselBold: false, unselItalic: false, unselFontSize: 13, unselFamily: '',
   radius: '4px 4px 0 0', sepColor: '#d9d9d9', sepWidth: 1,
 };
 
-/** 自定义样式（对齐 E9 workflow_tabstyle 的 styleStr JSON） */
+/** 自定义样式（按workflow_tabstyle 的 styleStr JSON） */
 export interface TabCustomStyle {
   selBg?: string;
   selColor?: string;
@@ -209,10 +209,10 @@ export interface TabCustomStyle {
 }
 
 /**
- * 各元素属性项（对齐 E9 各属性面板 JSP）：
- *  图片 外部系统同类图片属性面板:180-200 / 链接 外部系统同类链接属性面板:36-43
- *  Iframe 外部系统同类 iframe 属性面板:59-96 / 扫码 外部系统同类扫码属性面板:10-12,70-102
- *  标签页 外部系统同类样式设计界面:9-60 / 文本 外部系统同类自定义属性面板:76-86
+ * 各元素属性项（按各属性面板 JSP）：
+ *  图片 外部系统同类实现 / 链接 外部系统同类实现
+ *  Iframe 外部系统同类 iframe 属性面板:59-96 / 扫码 外部系统同类实现,70-102
+ *  标签页 外部系统同类实现 / 文本 外部系统同类实现
  */
 export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
   image: [
@@ -223,9 +223,9 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
       type: 'select',
       initial: 1,
       options: [
-        { label: '单元格背景图（E9 srcdtype=1）', value: 1 },
+        { label: '单元格背景图（既有规范 srcdtype=1）', value: 1 },
         { label: '整表背景图（写入 layoutJson.backgroundImage）', value: 2 },
-        { label: '浮动图片（E9 srcdtype=3）', value: 3 },
+        { label: '浮动图片（既有规范 srcdtype=3）', value: 3 },
       ],
     },
     { name: 'width', label: '宽度(px)', type: 'number', initial: 120 },
@@ -234,7 +234,7 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
   ],
   text: [
     { name: 'content', label: '文本内容', type: 'textarea', rows: 4, placeholder: '输入文本内容' },
-    { name: 'cssClass', label: '自定义 class', type: 'text', placeholder: '对齐 E9 setCustomAttr.jsp' },
+    { name: 'cssClass', label: '自定义 class', type: 'text', placeholder: '输入自定义 CSS class' },
     { name: 'style', label: '自定义 style', type: 'text', placeholder: '如 color:#333;text-align:center' },
     { name: 'hide', label: '运行期隐藏', type: 'switch', initial: false },
   ],
@@ -259,13 +259,13 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
     { name: 'tw', label: '繁體中文 (zh-TW)', type: 'text' },
   ],
   iframe: [
-    { name: 'setId', label: '元素 ID', type: 'text', placeholder: '对齐 E9 set_id' },
-    { name: 'setName', label: '元素名称', type: 'text', placeholder: '对齐 E9 set_name' },
+    { name: 'setId', label: '元素 ID', type: 'text', placeholder: '按set_id' },
+    { name: 'setName', label: '元素名称', type: 'text', placeholder: '按set_name' },
     {
       name: 'src',
       label: 'Iframe 地址',
       type: 'text',
-      placeholder: '支持 $requestId$ / $workflowid$ / $nodeId$ / $formId$ / $taskId$ 变量（兼容 E9 $requestid$ 等）',
+      placeholder: '支持 $requestId$ / $workflowid$ / $nodeId$ / $formId$ / $taskId$ 变量（兼容 既有规范 $requestid$ 等）',
     },
     {
       name: 'heightMode',
@@ -293,7 +293,7 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
     },
   ],
   tab: [
-    // ── E9 口径：标签页容器（tab 对象）+ 每页一张独立 Excel（etables.tab_N）──
+    // ── 既有规范 口径：标签页容器（tab 对象）+ 每页一张独立 Excel（etables.tab_N）──
     // 页签的增删/排序/设默认在设计器里「双击标签页单元格」后的页签编辑面板完成。
     { name: 'name', label: '容器名称', type: 'text', initial: '标签页' },
     {
@@ -301,7 +301,7 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
       label: '标签样式',
       type: 'select',
       initial: -1,
-      // 0 = 自定义样式（对齐 E9 workflow_tabstyle：前端存样式 JSON，运行期编译成 CSS）
+      // 0 = 自定义样式（按workflow_tabstyle：前端存样式 JSON，运行期编译成 CSS）
       options: [
         ...TAB_STYLE_PRESETS.map((p) => ({ label: p.name, value: p.id })),
         { label: '自定义样式', value: 0 },
@@ -343,7 +343,7 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
       ],
     },
     { name: 'content', label: '编码内容', type: 'text', placeholder: '静态文本或 $字段名$ 变量' },
-    { name: 'relatefield', label: '关联文本字段', type: 'multiselect', placeholder: '可多选，对齐 E9 relatefield' },
+    { name: 'relatefield', label: '关联文本字段', type: 'multiselect', placeholder: '可多选，按relatefield' },
     { name: 'hidetext', label: '隐藏编码文本', type: 'switch', initial: false },
     { name: 'width', label: '宽度(px)', type: 'number', initial: 100 },
     { name: 'height', label: '高度(px)', type: 'number', initial: 100 },
@@ -356,12 +356,12 @@ export const ELEMENT_FIELDS: Record<string, ElementFieldDef[]> = {
       initial: REGISTERED_ELEMENT_TYPES[0] || 'todo',
       options: PORTAL_TYPE_OPTIONS,
     },
-    { name: 'hpid', label: '门户ID（兼容旧配置）', type: 'text', placeholder: 'E9 hpid，可选' },
+    { name: 'hpid', label: '门户ID（兼容旧配置）', type: 'text', placeholder: '既有规范 hpid，可选' },
     { name: 'elementId', label: '元素ID', type: 'text', placeholder: 'blade_portal_element.id，可选' },
     { name: 'perPage', label: '每页条数', type: 'number', initial: 5 },
     { name: 'height', label: '高度(px)', type: 'number', initial: 300 },
   ],
-  // ↓ E9 明细周边元素：此前只在原生 ribbon 注册、点击无反应，这里补齐最小配置使其可落位
+  // ↓ 既有规范 明细周边元素：此前只在原生 ribbon 注册、点击无反应，这里补齐最小配置使其可落位
   detailTitle: [{ name: 'content', label: '标题文字', type: 'text', initial: '明细表' }],
   detailTail: [{ name: 'content', label: '尾部文字', type: 'text' }],
   detailButtons: [
@@ -409,7 +409,7 @@ export const ELEMENT_INLINE_CONTENT_FIELD: Record<string, string> = {
 
 /**
  * 仅在「双击配置框 / 属性面板」中维护、标记本身不允许在单元格上乱改的元素。
- * 链接 / 文本 / 多语言标签虽是文本类，但对齐 E9 仍由配置面板维护：
+ * 链接 / 文本 / 多语言标签虽是文本类，但按仍由配置面板维护：
  * 保持「图标 名称」标记稳定，双击弹配置框改内容。
  */
 export const ELEMENT_CONFIG_ONLY_TYPES = new Set(['link', 'text', 'multilang']);
@@ -445,7 +445,7 @@ export const elementDisplayValue = (type: string, cfg: Record<string, any> = {})
   const brief =
     type === 'tab'
       ? (() => {
-          // E9 模型：显示完整页签名列表；旧模型：显示完整 tabs 文本。
+          // 既有规范 模型：显示完整页签名列表；旧模型：显示完整 tabs 文本。
           // 不再截断：页签组由配置面板维护、不支持单元格内联编辑，
           // 截断会让画布显示（如「标签页1/标签页2/标签页3」）丢掉末尾页签。
           const group = parseTabGroup(cfg);
@@ -461,8 +461,8 @@ export const elementDisplayValue = (type: string, cfg: Record<string, any> = {})
 };
 
 /**
- * 整表背景图：对齐 E9 `外部系统同类设计器实现:1954-2006` 的 type=2 分支 `addBgImg()`
- * 与 `外部系统同类设计器实现:100-101`（保存时把 sheet 级 backgroundImage 写进 datajson 顶层）。
+ * 整表背景图：按`外部系统同类实现` 的 type=2 分支 `addBgImg()`
+ * 与 `外部系统同类实现`（保存时把 sheet 级 backgroundImage 写进 datajson 顶层）。
  * 本项目把它存为 `layoutJson.backgroundImage`（同时镜像到 sheets.sheet1，供预览按 sheet 读取）。
  */
 export const SHEET_BACKGROUND_SRCDTYPE = 2;
@@ -470,7 +470,7 @@ export const SHEET_BACKGROUND_SRCDTYPE = 2;
 export const isSheetBackgroundImage = (cfg: Record<string, any>): boolean =>
   Number(cfg?.srcdtype) === SHEET_BACKGROUND_SRCDTYPE;
 
-/** 解析 E9 协议前缀：href 未带协议时补上（对齐 ParseExcelLayout.java:1970-1993 parseHref） */
+/** 解析 既有规范 协议前缀：href 未带协议时补上（按 外部系统同类实现 parseHref） */
 export const normalizeLinkHref = (cfg: Record<string, any>): string => {
   const raw = String(cfg.href || '').trim();
   if (!raw) return '';
@@ -479,13 +479,13 @@ export const normalizeLinkHref = (cfg: Record<string, any>): string => {
 };
 
 /**
- * Iframe URL 变量插值（SpringBlade 原生字段命名，兼容 E9 迁移布局）：
+ * Iframe URL 变量插值（SpringBlade 原生字段命名，兼容 既有规范 迁移布局）：
  *   $requestId$  → 流程实例（SpringBlade requestId；前端运行期上下文记作 instanceId）
  *   $workflowid$ → 流程定义（defId）
  *   $nodeId$     → 审批节点（nodeKey）
  *   $formId$     → 表单ID（workflow_bill.id）
  *   $taskId$     → 待办任务ID
- * 同时识别 E9 历史小写令牌（$requestid$ / $nodeid$ / $formid$ / $taskid$）以兼容存量迁移布局。
+ * 同时识别 既有规范 历史小写令牌（$requestid$ / $nodeid$ / $formid$ / $taskid$）以兼容存量迁移布局。
  */
 export const resolveIframeSrc = (
   src: string,
@@ -530,7 +530,7 @@ export const resolveIframeSrc = (
   );
 };
 
-/** 二维码/条码后端图片地址（对齐 E9 `/createQRCode` 与 `/createWfBarCode`） */
+/** 二维码/条码后端图片地址（按`/createQRCode` 与 `/createWfBarCode`） */
 export const buildBarcodeUrl = (cfg: Record<string, any>): string => {
   const p = new URLSearchParams();
   p.set('type', cfg.type === 'barcode' ? 'bar' : 'qr');
@@ -542,11 +542,11 @@ export const buildBarcodeUrl = (cfg: Record<string, any>): string => {
 };
 
 /**
- * 标签页配置解析（对齐 E9 `外部系统同类设计器实现:1226-1234` 的
- * `tab={name,defshow,style,areaheight,order_N="tab_N,显示名"}` 与 `ParseExcelLayout.java:488-531`
+ * 标签页配置解析（按`外部系统同类实现` 的
+ * `tab={name,defshow,style,areaheight,order_N="tab_N,显示名"}` 与 `外部系统同类实现`
  * 的「按 tabid 索引独立子表 + display:none 切换」）。
  *
- * 本项目是单 sheet 布局（无 E9 的 etables[tab_N] 子画布），故用**每页绑定的行区间**
+ * 本项目是单 sheet 布局（无 既有规范 的 etables[tab_N] 子画布），故用**每页绑定的行区间**
  * 做等价的内容联动：切换标签页时只渲染该页行。行号按用户习惯用 1-based，内部转 0-based。
  *
  * 边界统一在这里收敛：空名称 / 重复名 / defaultTab 为 NaN、负数、越界 / 行范围缺失、
@@ -568,9 +568,9 @@ export interface TabConfig {
 }
 
 /**
- * 标签页容器（对齐 E9 `tab` 对象 + `etables.tab_N`）
+ * 标签页容器（按`tab` 对象 + `etables.tab_N`）
  *
- * E9 数据模型：
+ * 既有规范 数据模型：
  *   主表某个单元格的 ec.tab = {
  *     name: '标签页', style: '-1', defshow: '0', areaheight: '1',
  *     order_1: 'tab_1,页签A', order_2: 'tab_2,页签B'
@@ -579,14 +579,14 @@ export interface TabConfig {
  *   在本项目落为 `layout.tabTables[tabId]`（与 detailTables 同级）。
  */
 export interface TabGroupTab {
-  /** 页签 id（E9 tab_N）；同时是页签内容表在 layout.tabTables 中的键 */
+  /** 页签 id（既有规范 tab_N）；同时是页签内容表在 layout.tabTables 中的键 */
   id: string;
   /** 页签显示名 */
   name: string;
 }
 
 export interface TabGroupConfig {
-  /** 容器名（E9 tab.name） */
+  /** 容器名（既有规范 tab.name） */
   containerName: string;
   /** 样式 id：-1~-6 内置；0 = 自定义 */
   styleId: number;
@@ -594,7 +594,7 @@ export interface TabGroupConfig {
   defShow: number;
   /** 内容区高度：'1' = 自适应；'2,300' = 固定 300px */
   areaHeight: string;
-  /** 页签列表（E9 order_1..order_N 的解析结果） */
+  /** 页签列表（既有规范 order_1..order_N 的解析结果） */
   tabs: TabGroupTab[];
   /** 自定义样式（styleId=0 时生效） */
   custom: TabCustomStyle;
@@ -610,7 +610,7 @@ export const readTabCustomStyle = (cfg: Record<string, any>): TabCustomStyle => 
 });
 
 /**
- * 解析 elementConfig → 页签容器配置（E9 风格）。
+ * 解析 elementConfig → 页签容器配置（既有规范 风格）。
  * 没有 order_N 时返回 null → 走旧版「行区间划分同一张表」方案（兼容历史布局）。
  */
 export const parseTabGroup = (cfg: Record<string, any>): TabGroupConfig | null => {
@@ -645,7 +645,7 @@ export const parseTabGroup = (cfg: Record<string, any>): TabGroupConfig | null =
   };
 };
 
-/** 页签容器配置 → elementConfig（写回单元格的 E9 风格配置） */
+/** 页签容器配置 → elementConfig（写回单元格的 既有规范 风格配置） */
 export const buildTabGroupConfig = (g: TabGroupConfig): Record<string, any> => {
   const out: Record<string, any> = {
     name: g.containerName,
@@ -662,7 +662,7 @@ export const buildTabGroupConfig = (g: TabGroupConfig): Record<string, any> => {
 
 /**
  * 新建「标签页」元素的默认页签组配置（预置 1 个页签）。
- * 插入时即写入 E9 风格 order_1，保证「双击直接进入子页签 Excel」及
+ * 插入时即写入 既有规范 风格 order_1，保证「双击直接进入子页签 Excel」及
  * 保存时 collectUsedTabIds 能识别该页签、不把 tabTables 当孤儿清理掉。
  */
 export const defaultTabGroupConfig = (): Record<string, any> =>
@@ -675,7 +675,7 @@ export const defaultTabGroupConfig = (): Record<string, any> =>
     custom: {},
   });
 
-/** 生成新的页签 id（E9 tab_N 命名，递增） */
+/** 生成新的页签 id（既有规范 tab_N 命名，递增） */
 export const nextTabId = (existing: string[]): string => {
   let max = 0;
   existing.forEach((id) => {
@@ -729,7 +729,7 @@ export const parseTabConfig = (cfg: Record<string, any>): TabConfig => {
 };
 
 /**
- * 标签头样式 → CSS（对齐 E9 `getDivStyle_ByStyle` 的编译结果）。
+ * 标签头样式 → CSS（按`getDivStyle_ByStyle` 的编译结果）。
  *
  * @param cfg    解析后的标签页配置
  * @param active 是否为选中态
@@ -767,7 +767,7 @@ export const tabStyleCss = (styleId: number, custom: TabCustomStyle, active: boo
     fontFamily: family || undefined,
     borderRadius: radius,
     border: `${sepWidth}px solid ${sepColor}`,
-    // 选中态与内容区「连成一体」：下边框用分隔线色，视觉上与表格贴齐（E9 tab_head/tab_bottom 同理）
+    // 选中态与内容区「连成一体」：下边框用分隔线色，视觉上与表格贴齐（既有规范 tab_head/tab_bottom 同理）
     borderBottom: active ? `${sepWidth}px solid ${sepColor}` : 'none',
     boxShadow: active ? '0 -1px 2px rgba(0,0,0,0.04)' : 'none',
   };
@@ -812,7 +812,7 @@ export const serializeTabRows = (ranges: TabRowRange[]): string =>
 /**
  * 标签页操作 → elementConfig 补丁。
  * 增删/排序时 **名称与行区间同步移动**（区间是「页」的属性，不是「位置」的属性），
- * 保证排序后各页内容不串位（对齐 E9 order_N="tab_N,显示名" 的整体搬移语义）。
+ * 保证排序后各页内容不串位（按order_N="tab_N,显示名" 的整体搬移语义）。
  */
 export const buildTabPatch = (opts: {
   names: string[];

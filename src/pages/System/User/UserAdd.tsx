@@ -42,7 +42,7 @@ const UserAdd: React.FC<UserAddProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState<boolean>(false);
-  // 直接上级候选（远程搜索，对齐 ecology ResourceBrowser 主账号过滤）
+  // 直接上级候选（远程搜索，按ResourceBrowser 主账号过滤）
   const [managerOptions, setManagerOptions] = useState<any[]>([]);
 
   const { initialState } = useModel('@@initialState');
@@ -68,7 +68,7 @@ const UserAdd: React.FC<UserAddProps> = ({
 
   const { data: tenantData } = useRequest(() => tenantApi.list({}));
 
-  // 部门树按数据权限裁剪：非超管仅见授权部门子树（对齐 ecology DepartmentBrowser3 rightLevel）
+  // 部门树按数据权限裁剪：非超管仅见授权部门子树（按DepartmentBrowser3 rightLevel）
   // 后端 /dept/tree、/dept/tree-scope 返回 DeptVO，展示名在 deptName/fullName，这里归一化为 TreeSelect 结构
   const { data: scopedDeptData } = useRequest(() => deptApi.treeScope({}));
   const effectiveDeptTree = useMemo(() => {
@@ -84,7 +84,7 @@ const UserAdd: React.FC<UserAddProps> = ({
     return toTree(data || []);
   }, [scopedDeptData, deptTree]);
 
-  // P2：字段配置驱动（对齐 ecology getHrmResourceAddForm）——改配置即改表单
+  // P2：字段配置驱动（按getHrmResourceAddForm）——改配置即改表单
   const { data: schemaRes } = useRequest(() => userApi.addFormSchema({ tenantId: currentTenantId }));
   const formSchema = useMemo(() => userApi.normalizeFormSchema(schemaRes), [schemaRes]);
 
@@ -122,14 +122,14 @@ const UserAdd: React.FC<UserAddProps> = ({
 
   React.useEffect(() => {
     fetchManagers();
-    // 人员状态默认"正式"（对齐 ecology AddResourceBaseCmd 默认 status=1）
+    // 人员状态默认"正式"（按AddResourceBaseCmd 默认 status=1）
     form.setFieldsValue({ personStatus: 1 });
     if (!isSuperAdmin && currentTenantId && currentTenantId !== '000000') {
       form.setFieldsValue({ tenantId: currentTenantId });
     }
   }, [form, isSuperAdmin, currentTenantId]);
 
-  // 字段唯一性预检（对齐 ecology 外部系统同类唯一性校验 的提交前校验）
+  // 字段唯一性预检（按外部系统同类唯一性校验 的提交前校验）
   const precheckUnique = async (
     field: 'account' | 'workCode' | 'certificateNum',
     value?: string,
@@ -167,7 +167,7 @@ const UserAdd: React.FC<UserAddProps> = ({
   };
 
   /**
-   * 提交用户。continueAdding=true 时保存后清空密码并保留租户/部门，停留在新增页（对齐 ecology SaveAndNew）。
+   * 提交用户。continueAdding=true 时保存后清空密码并保留租户/部门，停留在新增页（按SaveAndNew）。
    */
   const doSubmit = async (continueAdding: boolean) => {
     setLoading(true);
@@ -196,7 +196,7 @@ const UserAdd: React.FC<UserAddProps> = ({
       const filteredValues: any = {
         tenantId: submitValues.tenantId,
         account: submitValues.account,
-        // 密码经 SM2 公钥加密后提交（后端 auth.private-key 解密后摘要存储，对齐登录链路）
+        // 密码经 SM2 公钥加密后提交（后端 auth.private-key 解密后摘要存储，按登录链路）
         password: submitValues.password ? Crypto.encryptPassword(submitValues.password) : undefined,
         workCode: submitValues.workCode,
         personStatus: submitValues.personStatus,
@@ -212,14 +212,14 @@ const UserAdd: React.FC<UserAddProps> = ({
         postId: submitValues.positionId,
         managerId: submitValues.managerId ? String(submitValues.managerId) : undefined,
         avatar: submitValues.avatar || undefined,
-        // P2：自定义字段值 -> blade_user_ext_data（对齐 ecology cus_fielddata）
+        // P2：自定义字段值 -> blade_user_ext_data（按cus_fielddata）
         extData: normalizeExtData(submitValues.extData),
       };
 
       await userApi.submit(filteredValues);
       message.success(continueAdding ? '添加成功，可继续创建' : '添加成功');
       if (continueAdding) {
-        // 清空密码/确认密码与自定义字段，保留租户、部门等，便于连续建档（对齐 ecology SaveAndNew）
+        // 清空密码/确认密码与自定义字段，保留租户、部门等，便于连续建档（按SaveAndNew）
         form.setFieldsValue({ password: undefined, confirmPassword: undefined, extData: {} });
         onSaved?.();
       } else {
@@ -453,7 +453,7 @@ const UserAdd: React.FC<UserAddProps> = ({
         </Row>
       </div>
 
-      {/* P2：配置驱动的自定义字段（对齐 ecology HrmResourceAddNew.jsp 分组渲染） */}
+      {/* P2：配置驱动的自定义字段（按外部系统同类实现p 分组渲染） */}
       <UserExtFields groups={formSchema} />
 
       <Form.Item style={{ textAlign: 'right', marginTop: 32 }}>

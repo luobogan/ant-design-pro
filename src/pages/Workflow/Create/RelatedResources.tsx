@@ -4,9 +4,9 @@ import { instanceResources } from '@/services/workflow';
 import type { WfInstanceResource } from '@/services/workflow';
 
 /**
- * 实例「相关资源」页签（对齐 ecology 请求页「相关资源」）
+ * 实例「相关资源」页签（按请求页「相关资源」）
  *
- * <p>与 ecology 同思路：**不建关联表**，由后端按「资源类表单字段」
+ * <p>与 既有规范 同思路：**不建关联表**，由后端按「资源类表单字段」
  * （相关流程 30/31/32、相关文档 24/26、附件上传 5）从业务数据抽取汇总，本组件只负责展示。</p>
  *
  * <p>显示条件：实例存在即显示（由调用方保证 instanceId 有效）。</p>

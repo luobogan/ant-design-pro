@@ -4,9 +4,9 @@ import type { ColumnsType } from 'antd/es/table';
 import { getInstance, instancePicker } from '@/services/workflow';
 
 /**
- * 「相关流程」浏览按钮（ecology 30 流程 / 31 多流程 / 32 归档流程）的运行时选择器。
+ * 「相关流程」浏览按钮（既有规范 30 流程 / 31 多流程 / 32 归档流程）的运行时选择器。
  *
- * <p>值格式沿用 E9 数据格式：**id 逗号串**。数据源为 {@code GET /instance/picker}
+ * <p>值格式沿用 既有规范 数据格式：**id 逗号串**。数据源为 {@code GET /instance/picker}
  * （与「我的请求」同源，但不按发起人收口 → 全部可见实例）。</p>
  */
 

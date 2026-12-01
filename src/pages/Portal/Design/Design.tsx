@@ -69,7 +69,7 @@ const PortalDesigner: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [dragType, setDragType] = useState<ElementType | null>(null);
 
-  /* 另存为元素模板（对标泛微 elementtemplate §15.3 B2）：把选中元素的配置快照存为模板 */
+  /* 另存为元素模板（对标既有规范 elementtemplate §15.3 B2）：把选中元素的配置快照存为模板 */
   const [tplOpen, setTplOpen] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplSaving, setTplSaving] = useState(false);

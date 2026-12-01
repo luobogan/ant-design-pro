@@ -38,7 +38,7 @@ import {
 } from './wfDict';
 
 /**
- * 字段权限三维度（对齐 ecology workflow_nodeform 的 isview / iseditable / ismandatory）。
+ * 字段权限三维度（按workflow_nodeform 的 isview / iseditable / ismandatory）。
  *
  * 三维度是**权威值**；后端同时下发 `perm` 兼容派生列（0隐藏/1只读/2可编辑/3必填）。
  */
@@ -69,7 +69,7 @@ const OP_PICKER_BT: Record<number, number | null> = {
 // 操作者双向映射（BPMN 扩展 ↔ 本地编辑模型）已收口到 `nodeOperatorIO.ts`，
 // 与「节点信息」列表共用同一实现，避免两处读源/映射漂移。
 
-// E9 风格「节点设置」项的 schema 已抽到 `nodeSettings.ts`（与「节点信息」可编辑列表共用），
+// 既有规范 风格「节点设置」项的 schema 已抽到 `nodeSettings.ts`（与「节点信息」可编辑列表共用），
 // 这里只负责纵向面板形态的渲染；统一存到 wf_process_node.ext_json.settings。
 
 const ROW_STYLE: React.CSSProperties = {
@@ -110,7 +110,7 @@ export interface NodeDetailProps {
 /**
  * 节点详情（当前节点）。
  *
- * 对齐 ecology「流转设置 → 节点信息」的内嵌面板形态：内容全部由**当前选中节点**驱动，
+ * 按「流转设置 → 节点信息」的内嵌面板形态：内容全部由**当前选中节点**驱动，
  * 分五个分区——基本属性 / 操作者 / 字段权限 / 节点设置（extJson.settings）/ 表单布局。
  * 所有保存都是「即改即存」（画布自动保存 saveBpmn 按 `wf:` 扩展整体覆盖写回），
  * 名称改动额外经 onSaved 回写画布节点标签。
@@ -687,16 +687,16 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
     </>
   );
 
-  // 节点设置行项动态化：仅展示对当前节点类型有意义的设置项（对齐 E9：超时仅审批/提交节点）
+  // 节点设置行项动态化：仅展示对当前节点类型有意义的设置项（按：超时仅审批/提交节点）
   const nodeType = node?.nodeType ?? 1;
   const visibleSettingDefs = SETTING_DEFS.filter((d) => {
     if (d.key === 'timeout') return nodeType === 1 || nodeType === 2;
     return true;
   });
 
-  // 「操作菜单」独立弹窗（E9 形态）
+  // 「操作菜单」独立弹窗（既有规范 形态）
   const [menuOpen, setMenuOpen] = useState(false);
-  // 「节点前/后附加操作」独立弹窗（E9 形态）
+  // 「节点前/后附加操作」独立弹窗（既有规范 形态）
   const [extraField, setExtraField] = useState<'preOperate' | 'postOperate' | undefined>();
 
   const settingsTab = (
@@ -735,7 +735,7 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
                 type="text"
                 size="small"
                 icon={<SettingOutlined />}
-                // 操作菜单、前后附加操作走 E9 形态的独立弹窗，其余沿用通用表单弹窗
+                // 操作菜单、前后附加操作走 既有规范 形态的独立弹窗，其余沿用通用表单弹窗
                 onClick={() => {
                   if (d.key === 'operateMenu') setMenuOpen(true);
                   else if (d.key === 'preOperate' || d.key === 'postOperate') setExtraField(d.key);

@@ -39,7 +39,7 @@ interface PropertyPanelProps {
   onElementConfigChange?: (patch: Record<string, any>) => void;
   /** 公式格配置变更回调：传 { [字段名]: 值 } 补丁，写回网格 formulaCfg */
   onFormulaConfigChange?: (patch: Record<string, any>) => void;
-  /** 打开 E9 风格公式编辑弹框 */
+  /** 打开 既有规范 风格公式编辑弹框 */
   onOpenFormulaDialog?: () => void;
 }
 

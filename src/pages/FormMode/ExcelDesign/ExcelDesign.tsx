@@ -132,7 +132,7 @@ const collectCellDataMaps = (layout: any): any[] => {
 };
 
 /**
- * 收集主表布局中仍被「标签页容器」引用的页签 id（E9 etables.tab_N）。
+ * 收集主表布局中仍被「标签页容器」引用的页签 id（既有规范 etables.tab_N）。
  * 与 collectUsedDetailTables 同理：页签被删除后其独立布局不应残留，
  * 否则「孤儿页签内容」会在保存时回流，或预览时多出一张无主的表。
  */
@@ -214,7 +214,7 @@ export const buildDetailInitLayout = (fields: any[], detailIdx: number, cfg: any
   const attrs = cfg?.fieldAttrs || {};
   const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
   const cellData: Record<string, Record<string, any>> = {};
-  // E9 风格：首行合并标题，18pt 居中，无边框
+  // 既有规范 风格：首行合并标题，18pt 居中，无边框
   const detailTitle = `${cfg?.title || '明细表'} - 明细表${detailIdx}`;
   cellData['0'] = {
     '0': {
@@ -495,7 +495,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   const [fieldDefs, setFieldDefs] = useState<any[]>([]);
   // 表单字段选项（供「属性面板 → 合计字段选择器」使用：合计字段需指定对哪个字段求和）
   const [fieldOptions, setFieldOptions] = useState<{ label: string; value: string }[]>([]);
-  // 「插入公式」E9 风格弹框状态：坐标 + 回显值；由网格桥接事件打开
+  // 「插入公式」既有规范 风格弹框状态：坐标 + 回显值；由网格桥接事件打开
   // list = 公式列表（一格多公式，index 0 = 主公式）
   const [formulaDialog, setFormulaDialog] = useState<{
     row: number; col: number; expr: string; cfg: any; list?: FormulaConfig[];
@@ -566,9 +566,9 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   layoutDataRef.current = layoutData;
   // 布局类型（本项目自有值：0=编辑(默认，亦承载新建) 1=显示 3=监控 4=打印）
   //
-  // ⚠️ 与泛微 E9 layouttype（0显示 1新建 2编辑 3监控 4打印）不是同一套编码：
-  //    同为「0」时，本项目是「编辑」、E9 是「显示」，语义相反。
-  //    后端互转统一走 utils.E9LayoutTypeMapper；此处 UI 与接口均使用自有值，避免歧义。
+  // ⚠️ 与既有规范 layouttype（0显示 1新建 2编辑 3监控 4打印）不是同一套编码：
+  //    同为「0」时，本项目是「编辑」、既有规范 是「显示」，语义相反。
+  //    后端互转统一走 utils.LegacyLayoutTypeMapper；此处 UI 与接口均使用自有值，避免歧义。
   const [innerLayoutType, setLayoutType] = useState<number>(props.layoutType ?? 0);
   const layoutType = props.layoutType ?? innerLayoutType;
   const [loading, setLoading] = useState<boolean>(false);
@@ -577,7 +577,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   const [hoveredField, setHoveredField] = useState<any>(null);
 
   // ── 布局级代码块：整份表单一份可执行脚本 ──
-  // 对齐 ecology：代码块是布局级（按 layoutid 取整表一份 script），不占用单元格；
+  // 按：代码块是布局级（按 layoutid 取整表一份 script），不占用单元格；
   // 预览/表单加载时统一注入 DOM 执行（见 utils/runLayoutScript.ts 的 #layoutScriptHost）。
   // 持久化复用后端已有字段 form_layout.layout_config（JSON：{ script }），无需改后端。
   const [layoutScript, setLayoutScript] = useState<string>('');
@@ -589,7 +589,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   }, []);
 
   // ──────────────────────────────────────────────
-  // 明细表「标记 + 子画布」模型（对齐 ecology formmode/exceldesign）：
+  // 明细表「标记 + 子画布」模型（按formmode/exceldesign）：
   // - detailLayouts：各明细表独立的 Excel 布局（随主布局 detailTables[idx] 一并持久化）
   // - editingDetail：当前打开编辑的明细表序号（null=在主画布）
   // - detailTableOptions：本表单拥有的明细表序号（用于「插入明细表」下拉）
@@ -669,11 +669,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   };
 
   // ──────────────────────────────────────────────
-  // 标签页（E9 etype 12）：主表单元格挂 tab 容器，**每个页签一张独立 Excel 布局**
+  // 标签页（既有规范 etype 12）：主表单元格挂 tab 容器，**每个页签一张独立 Excel 布局**
   //   - tabEditor：正在编辑的标签页单元格（row/col）+ 页签组配置
   //   - editingTabId：正在编辑「内容」的页签 id（null = 只看页签条）
   //   - tabLayouts：各页签独立布局（随主布局 tabTables 一并持久化）
-  // 交互对齐 E9：双击标签页单元格 → 展开页签编辑面；「+」新增页签 = 新建一张独立表；
+  // 交互按：双击标签页单元格 → 展开页签编辑面；「+」新增页签 = 新建一张独立表；
   //   页签右键菜单：重命名 / 删除 / 设为默认 / 前移后移 / 移至最前最后。
   // ──────────────────────────────────────────────
   const [tabEditor, setTabEditor] = useState<{
@@ -724,7 +724,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     [layoutData],
   );
 
-  /** 双击单元格（对齐 E9 `spread.bind(CellDoubleClick)`）：标签页单元格 → 打开页签编辑面 */
+  /** 双击单元格（按`spread.bind(CellDoubleClick)`）：标签页单元格 → 打开页签编辑面 */
   const handleCellDoubleClick = useCallback(
     (row: number, col: number) => {
       const raw = readTabCellConfig(row, col);
@@ -734,7 +734,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         // 直接在单元格上改内容，双击不弹配置框，避免与 Univer 编辑态冲突；
         // 配置型元素（link/text/multilang/图片/Iframe/门户等）双击打开属性编辑弹窗。
         const grid: any = mainGridApiRef.current || (window as any).univerExcelGrid;
-        // 公式格：对齐 E9 双击公式格打开「插入公式」弹框，回显表达式与配置。
+        // 公式格：按双击公式格打开「插入公式」弹框，回显表达式与配置。
         // 走事件桥接而非直接调回调，避免本回调（定义在弹框 handler 之前）出现 TDZ 依赖。
         if (grid?.getCellFormulaCfg?.(row, col)) {
           (window as any).__excelFormulaCellPos = { row, col };
@@ -765,7 +765,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       mainGridApiRef.current = (window as any).univerExcelGrid;
       const parsed = parseTabGroup(raw);
       if (parsed) {
-        // 每个页签都是一张独立 Excel 布局：补齐缺失的页签布局槽位（E9 etables.tab_N）
+        // 每个页签都是一张独立 Excel 布局：补齐缺失的页签布局槽位（既有规范 etables.tab_N）
         setTabLayouts((prev) => {
           const next = { ...prev };
           let changed = false;
@@ -782,7 +782,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         setEditingTabId(parsed.tabs[Math.min(parsed.defShow, parsed.tabs.length - 1)]?.id || null);
         return;
       }
-      // 旧版「行区间」方案 → 迁移为 E9 页签容器（每页一张独立 Excel 布局）
+      // 旧版「行区间」方案 → 迁移为 既有规范 页签容器（每页一张独立 Excel 布局）
       const legacy = String(raw.tabs || '')
         .split(',')
         .map((s) => s.trim())
@@ -853,7 +853,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     [tabEditor, writeTabGroup],
   );
 
-  /** 新增标签页 = 新建一张独立 Excel 布局（对齐 E9 append_SingleTab + etables[tab_N]） */
+  /** 新增标签页 = 新建一张独立 Excel 布局（按append_SingleTab + etables[tab_N]） */
   const handleAddTab = useCallback(() => {
     if (!tabEditor) return;
     const id = nextTabId(tabEditor.group.tabs.map((t) => t.id));
@@ -951,11 +951,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   const [fieldAttr, setFieldAttr] = useState<'hidden' | 'readonly' | 'editable' | 'required' | null>(null);
   // 「禁止手工编辑」开关状态（仅 可编辑/必填 字段可设）
   const [onlyShowActive, setOnlyShowActive] = useState(false);
-  // 属性按钮是否禁用：选中无字段元数据的单元格时禁用（参照 ecology controlOperLimits）
+  // 属性按钮是否禁用：选中无字段元数据的单元格时禁用（参照 既有规范 controlOperLimits）
   const [fieldAttrDisabled, setFieldAttrDisabled] = useState(false);
 
   // ──────────────────────────────────────────────
-  // 字段属性操作（参照 ecology excel 设计器）- 供工具栏按钮使用
+  // 字段属性操作（参照 既有规范 excel 设计器）- 供工具栏按钮使用
   // ──────────────────────────────────────────────
   const handleFieldAttrChange = useCallback((attr: 'hidden' | 'readonly' | 'editable' | 'required') => {
     const univerGrid = (window as any).univerExcelGrid;
@@ -1008,7 +1008,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     }
   }, []);
 
-  // ── E9 风格「插入公式」弹框：网格桥接 → 打开 / 保存 / 清除 ──────────────
+  // ── 既有规范 风格「插入公式」弹框：网格桥接 → 打开 / 保存 / 清除 ──────────────
   const openFormulaDialog = useCallback(
     (row: number, col: number, expr?: string, cfg?: any, list?: FormulaConfig[]) => {
       const grid: any = (window as any).univerExcelGrid;
@@ -1380,7 +1380,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         setLayoutData(layoutJson || {});
         // 明细表子画布布局随主布局的 detailTables 一并加载
         setDetailLayouts((layoutJson && layoutJson.detailTables) || {});
-        // 页签独立布局（E9 etables.tab_N → tabTables）：与明细表同理随布局一起加载
+        // 页签独立布局（既有规范 etables.tab_N → tabTables）：与明细表同理随布局一起加载
         setTabLayouts((layoutJson && (layoutJson as any).tabTables) || {});
         console.log('[LoadFormLayout] 已加载布局数据', { hasFieldMeta: JSON.stringify(layoutJson).includes('fieldMeta') });
         if (!silent) message.success('布局数据加载成功');
@@ -1403,7 +1403,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // 保存表单布局 - 从 UniverExcelGrid 获取数据
   // ──────────────────────────────────────────────
   // 预览：取当前布局数据，在**新标签页**打开独立预览页。
-  // 对齐 ecology excelPreView 的行为（预览是独立页面而非设计器内弹窗）。
+  // 按excelPreView 的行为（预览是独立页面而非设计器内弹窗）。
   // 数据通过 localStorage 跨标签页传递（sessionStorage 按标签页隔离，新标签页读不到）。
   // 独立预览页、弹窗预览、左侧固定面板共用同一份布局数据组装逻辑
   const buildPreviewData = useCallback((): any => {
@@ -1418,13 +1418,13 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     const usedDetailPreview = collectUsedDetailTables(data);
     return {
       ...data,
-      // 布局级代码块随预览数据一并传递，预览页注入执行（对齐 ecology 表单加载时执行脚本）
+      // 布局级代码块随预览数据一并传递，预览页注入执行（按表单加载时执行脚本）
       layoutConfig: { script: layoutScriptRef.current },
       detailTables: pruneDetailTables(
         (layoutDataRef.current && layoutDataRef.current.detailTables) || detailLayouts || {},
         usedDetailPreview,
       ),
-      // 页签容器内容表（E9 etables.tab_N）：主画布 saveLayoutData() 只含主表，
+      // 页签容器内容表（既有规范 etables.tab_N）：主画布 saveLayoutData() 只含主表，
       // 必须手动并入，否则预览时页签只有页签条、没有各自的独立 Excel 布局。
       tabTables: pruneTabTables(getMergedTabTables(), collectUsedTabIds(data)),
     };
@@ -1536,7 +1536,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         (layoutDataRef.current && layoutDataRef.current.detailTables) || detailLayouts || {},
         usedDetail,
       ),
-      // 页签容器内容表（E9 etables.tab_N）：与明细表同理，主画布保存不含，
+      // 页签容器内容表（既有规范 etables.tab_N）：与明细表同理，主画布保存不含，
       // 必须一并写入后端，否则「保存→重新打开」页签的独立 Excel 布局全丢。
       tabTables: pruneTabTables(getMergedTabTables(), collectUsedTabIds(sheetLayoutData)),
     };
@@ -1584,7 +1584,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   }, [formId, nodeKey, detailLayouts, getMergedTabTables, message, loadFormLayout, props.onSaved]);
 
   // 代码块弹窗的「保存」：更新布局级脚本并立即持久化。
-  // 对齐 ecology InsertCode 弹窗的「保存 / 关闭」按钮语义 —— 代码块不写入单元格，只存布局级脚本。
+  // 按InsertCode 弹窗的「保存 / 关闭」按钮语义 —— 代码块不写入单元格，只存布局级脚本。
   const handleSaveLayoutScript = useCallback(
     async (script: string): Promise<boolean> => {
       updateLayoutScript(script);
@@ -2519,7 +2519,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     <Button key="redo" icon={<RedoOutlined />} onClick={handleRedo} disabled={!canRedo}>
       重做
     </Button>,
-    // 字段属性按钮（参照 ecology excel 设计器）
+    // 字段属性按钮（参照 既有规范 excel 设计器）
     <Divider key="field-attr-divider" orientation="vertical" style={{ height: 24, margin: '0 8px' }} />,
     <Tooltip key="readonly-tooltip" title="设置字段为只读">
       <Button
@@ -2579,7 +2579,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   ];
 
   // ──────────────────────────────────────────────
-  // 单工作表画布：表单布局只用一个 sheet（对齐 ecology excelMain 单画布）。
+  // 单工作表画布：表单布局只用一个 sheet（按excelMain 单画布）。
   // 原先 Sheet1/Sheet2 双 tab 会各挂一个 UniverExcelGrid 实例，
   // 两个实例都会写 window.univerExcelGrid（后者覆盖前者）导致拖放/属性作用到错误实例，故只保留 Sheet1。
   // pendingField 用于「选中字段后点击单元格放置」。
@@ -2823,7 +2823,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
           </div>
         )}
       </Modal>
-    {/* 标签页编辑（对齐 E9：双击标签页单元格 → 展开页签编辑面；
+    {/* 标签页编辑（按：双击标签页单元格 → 展开页签编辑面；
           每个标签页是一张独立 Excel 布局，用独立 UniverExcelGrid 实例编辑） */}
       <Modal
         open={tabEditor !== null}
@@ -2934,7 +2934,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         onOk={submitElementEdit}
         onCancel={() => setElementEditor(null)}
       />
-      {/* E9 风格「插入公式」弹框：由「插入 → 公式」按钮或双击公式格触发 */}
+      {/* 既有规范 风格「插入公式」弹框：由「插入 → 公式」按钮或双击公式格触发 */}
       <FormulaDialog
         open={!!formulaDialog}
         hidden={formulaPickingHidden}

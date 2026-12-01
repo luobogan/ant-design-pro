@@ -21,7 +21,7 @@ function serialText(r: OdocNumber): string {
 }
 
 /**
- * 发文字号规则维护（对应 E9 odoc_numberManage / docNumber）。
+ * 发文字号规则维护（对应 既有规范 odoc_numberManage / docNumber）。
  * 对应后端 /odoc/number/rule(s)（WfOdocController）；定稿节点取号由 WfOdocNumberAssignListener 消费。
  */
 const OdocNumberManage: React.FC = () => {
@@ -46,7 +46,7 @@ const OdocNumberManage: React.FC = () => {
     }
   }, []);
 
-  // 机构代字字典（org_abbr），供文号「机关代字」下拉选择（对齐 E9 机构代字主数据）
+  // 机构代字字典（org_abbr），供文号「机关代字」下拉选择（按机构代字主数据）
   useEffect(() => {
     odocDictApi
       .list('org_abbr')

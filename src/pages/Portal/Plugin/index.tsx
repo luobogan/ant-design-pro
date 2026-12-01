@@ -15,7 +15,7 @@ const PLUGIN_TYPES = [
 ];
 
 /**
- * 插件管理（对标泛微 pluginmanage §14.2 G，hppluginsetting）
+ * 插件管理（对标既有规范 pluginmanage §14.2 G，hppluginsetting）
  * 后端：/plugin/list、/plugin/submit、/plugin/remove
  * 登记插件（pid/文件路径/启用/排序/类型），供门户运行时按需加载。
  */

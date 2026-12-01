@@ -106,13 +106,13 @@ const UserEdit: React.FC<UserEditProps> = ({
     return toTree(data || []);
   }, [scopedDeptData, deptTree]);
 
-  // P2：字段配置驱动（对齐 ecology getHrmResourceAddForm）
+  // P2：字段配置驱动（按getHrmResourceAddForm）
   const { data: schemaRes } = useRequest(() =>
     userApi.addFormSchema({ tenantId: isSuperAdmin ? user.tenantId || '000000' : currentTenantId }),
   );
   const formSchema = useMemo(() => userApi.normalizeFormSchema(schemaRes), [schemaRes]);
 
-  // P2：自定义字段值回显（对齐 ecology cus_fielddata）
+  // P2：自定义字段值回显（按cus_fielddata）
   const { data: extRes } = useRequest(() => userApi.extData({ userId: user.id }), {
     refreshDeps: [user?.id],
   });
@@ -243,7 +243,7 @@ const UserEdit: React.FC<UserEditProps> = ({
         postId: submitValues.positionId,
         managerId: submitValues.managerId ? String(submitValues.managerId) : undefined,
         avatar: submitValues.avatar || undefined,
-        // P2：自定义字段值 -> blade_user_ext_data（对齐 ecology cus_fielddata）
+        // P2：自定义字段值 -> blade_user_ext_data（按cus_fielddata）
         extData: normalizeExtData(submitValues.extData),
       };
 
@@ -257,7 +257,7 @@ const UserEdit: React.FC<UserEditProps> = ({
     }
   };
 
-  // 字段唯一性预检（编辑场景排除自身；对齐 ecology 外部系统同类唯一性校验）
+  // 字段唯一性预检（编辑场景排除自身；按外部系统同类唯一性校验）
   const precheckUnique = async (
     field: 'account' | 'workCode' | 'certificateNum',
     value?: string,
@@ -443,7 +443,7 @@ const UserEdit: React.FC<UserEditProps> = ({
         </Row>
       </div>
 
-      {/* P2：配置驱动的自定义字段（对齐 ecology HrmResourceAddNew.jsp 分组渲染） */}
+      {/* P2：配置驱动的自定义字段（按外部系统同类实现p 分组渲染） */}
       <UserExtFields groups={formSchema} />
 
       <Form.Item style={{ textAlign: 'right', marginTop: 32 }}>

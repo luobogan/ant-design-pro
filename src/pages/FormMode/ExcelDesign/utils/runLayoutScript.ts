@@ -1,7 +1,7 @@
 /**
  * 布局级代码块（可执行脚本）的预处理与注入执行。
  *
- * 对齐 ecology 的「代码块」实现：
+ * 按的「代码块」实现：
  *  - 运行时容器：外部系统同类实现
  *      render(){ return <div id="customScriptDiv"></div> }
  *      注释：此组件存储代码块及 custompage 信息，不做 render 判断，只通过操作 DOM 方式 append
@@ -12,11 +12,11 @@
  *      document.write 覆写为向容器 append；剔除 <html>/<body>/<head> 头信息
  *
  * ⚠️ 关键差异：浏览器通过 innerHTML 注入的 <script> **不会执行**
- * （ecology 依赖 jQuery.append 会执行脚本的特性）。
+ * （既有规范 依赖 jQuery.append 会执行脚本的特性）。
  * 因此这里显式拆分处理：HTML 片段用 insertAdjacentHTML，<script> 必须动态创建元素再 append 才会执行。
  */
 
-/** 脚本宿主容器 id（等价于 ecology 的 #customScriptDiv） */
+/** 脚本宿主容器 id（等价于 既有规范 的 #customScriptDiv） */
 export const LAYOUT_SCRIPT_HOST_ID = 'layoutScriptHost';
 
 /** document.write 的兼容实现名：把内容追加到宿主容器，避免整页被清空 */
@@ -33,7 +33,7 @@ const ensureWriteShim = () => {
 };
 
 /**
- * 内容预处理，对齐 ecology 的 manageScriptContent：
+ * 内容预处理，按的 manageScriptContent：
  *  - document.write / writeln 覆写为向宿主容器 append（否则会清空整个页面）
  *  - 剔除 html / head / body 头信息（含带属性的写法）
  */

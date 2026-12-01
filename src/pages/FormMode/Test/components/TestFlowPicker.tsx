@@ -11,7 +11,7 @@ export interface TestFlowPickerProps {
   mode?: 'panel' | 'modal';
   /** modal 模式下的显隐 */
   open?: boolean;
-  /** 流程分类字典：value=类型id，label=类型名称（对齐 wf_workflow_type） */
+  /** 流程分类字典：value=类型id，label=类型名称（按 wf_workflow_type） */
   wfTypes: any[];
   /** 仅含「激活版本」的流程定义 */
   activeDefs: any[];

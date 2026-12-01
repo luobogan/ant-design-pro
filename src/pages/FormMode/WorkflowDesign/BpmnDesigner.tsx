@@ -9,7 +9,7 @@ import {
   CamundaPlatformPropertiesProviderModule,
 } from 'bpmn-js-properties-panel';
 import camundaModdleDescriptor from 'camunda-bpmn-moddle/resources/camunda.json';
-// F-T1：wf: 扩展描述符（对齐后端 T-3 冻结 schema；后端回填的 wf: 扩展需被设计器识别，否则加载报错）
+// F-T1：wf: 扩展描述符（按后端 T-3 冻结 schema；后端回填的 wf: 扩展需被设计器识别，否则加载报错）
 import wfModdleDescriptor from './wfModdle.json';
 import { setActiveModeler } from './bpmnModelerHolder';
 import '@bpmn-io/properties-panel/dist/assets/properties-panel.css';
@@ -44,9 +44,9 @@ import './bpmnDesigner.css';
 /**
  * 流程画布（bpmn-js）。
  *
- * 按 E9 图形编辑器交互，把 bpmn-js 的建模能力全部放开：
- *  - 顶部工具栏：打开文件 / 下载文件 / 粘贴XML / 撤销重做 / 对齐 / 等距分布 / 缩放 / 保存 / 部署；
- *  - 左侧图形库（Palette）、元素右键上下文菜单、多选对齐浮动条由 bpmn-js 原生提供；
+ * 按 既有规范 图形编辑器交互，把 bpmn-js 的建模能力全部放开：
+ *  - 顶部工具栏：打开文件 / 下载文件 / 粘贴XML / 撤销重做 / 按 / 等距分布 / 缩放 / 保存 / 部署；
+ *  - 左侧图形库（Palette）、元素右键上下文菜单、多选按浮动条由 bpmn-js 原生提供；
  *  - 右侧内置属性面板（BpmnPropertiesPanelModule），按选中元素展示 常规 / 文档 / 扩展 等属性；
  *  - 选中元素时对外抛出 nodeKey（onSelectNode）；支持外部改名回写（renameNode）与增删连线（linkCommand）。
  *  - 节点/连线上不再叠加任何图形：直接点节点或连线即由 bpmn-js 原生选中，
@@ -518,7 +518,7 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
       overlays.remove({ type: 'wf-node' });
       overlays.remove({ type: 'wf-node-hit' });
       overlays.remove({ type: 'wf-link' });
-      // 节点「设置项角标」：把已配置的设置项标注在节点右上角（对齐 E9 checkIsChangCellIcon）
+      // 节点「设置项角标」：把已配置的设置项标注在节点右上角（按checkIsChangCellIcon）
       overlays.remove({ type: 'wf-badge' });
       const registry = modeler.get('elementRegistry');
       Object.keys(badgesRef.current || {}).forEach((key) => {
@@ -887,7 +887,7 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
     };
 
     /**
-     * 在已走过的出口上注入绿色对勾角标（对齐 E9 流转图「已走线」的 ✓ 标记）。
+     * 在已走过的出口上注入绿色对勾角标（按流转图「已走线」的 ✓ 标记）。
      * 位置取连线路径 60% 处（getPointAtLength），与光点同挂图层；同样不挂进连线 gfx 内部。
      */
     const injectCheck = (connection: any): SVGElement | null => {
@@ -1083,7 +1083,7 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
             if (cancelled) return;
             // 行进光点抵达后移除，交棒给下一跳（显式移除本跳光点，避免误删已留下的 ✓ 角标）
             clearDot(dot);
-            // 走过的出口留一枚绿色 ✓（E9 流转图观感），随 cleanup 统一清除
+            // 走过的出口留一枚绿色 ✓（既有规范 流转图观感），随 cleanup 统一清除
             const check = injectCheck(conn);
             if (check) simSvgRef.current.push(check);
             // 网关等中转元素也一并点亮，走线才看得见（不参与节点判定）
@@ -1356,7 +1356,7 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
     }
   }, [editMode]);
 
-  // 全屏（对应 E9 画布左上角的「全屏」）
+  // 全屏（对应 既有规范 画布左上角的「全屏」）
   const toggleFullscreen = () => {
     const el = wrapRef.current as any;
     if (!el) return;
@@ -1499,19 +1499,19 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
 
   // ---------------- 工具栏动作（全部基于 modelerRef，缺失服务时静默降级） ----------------
 
-  /** 选中两个及以上元素才能对齐 */
+  /** 选中两个及以上元素才能按 */
   const triggerAlign = (type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
     const m = modelerRef.current;
     if (!m) return;
     const els = m.get('selection').get();
     if (els.length < 2) {
-      message.info('请先框选 2 个及以上元素再对齐');
+      message.info('请先框选 2 个及以上元素再按');
       return;
     }
     try {
       m.get('alignElements')?.trigger(els, type);
     } catch (e) {
-      console.warn('[BpmnDesigner] 对齐失败', e);
+      console.warn('[BpmnDesigner] 按失败', e);
     }
   };
 
@@ -1651,12 +1651,12 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
 
         {editMode && (
           <>
-            {iconBtn('左对齐', <AlignLeftOutlined />, () => triggerAlign('left'))}
+            {iconBtn('左按', <AlignLeftOutlined />, () => triggerAlign('left'))}
             {iconBtn('水平居中', <AlignCenterOutlined />, () => triggerAlign('center'))}
-            {iconBtn('右对齐', <AlignRightOutlined />, () => triggerAlign('right'))}
-            {iconBtn('顶对齐', <VerticalAlignTopOutlined />, () => triggerAlign('top'))}
+            {iconBtn('右按', <AlignRightOutlined />, () => triggerAlign('right'))}
+            {iconBtn('顶按', <VerticalAlignTopOutlined />, () => triggerAlign('top'))}
             {iconBtn('垂直居中', <VerticalAlignMiddleOutlined />, () => triggerAlign('middle'))}
-            {iconBtn('底对齐', <VerticalAlignBottomOutlined />, () => triggerAlign('bottom'))}
+            {iconBtn('底按', <VerticalAlignBottomOutlined />, () => triggerAlign('bottom'))}
             {iconBtn('横向等距分布', <ColumnWidthOutlined />, () => triggerDistribute('horizontal'))}
             {iconBtn('纵向等距分布', <ColumnHeightOutlined />, () => triggerDistribute('vertical'))}
           </>

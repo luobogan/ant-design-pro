@@ -43,7 +43,7 @@ export interface MessageHistory {
 /**
  * 消息历史分页 hook（悬浮消息框与 /message 消息中心页共用）。
  *
- * 加载机制（与后端检索方式对齐）：
+ * 加载机制（与后端检索方式按）：
  * - 后端 `GET /blade-message/message/session/{id}/messages` 按时间【正序】分页
  *   （current/size），即第 1 页是最早的历史，【末页】才是最新消息；
  * - 打开会话时先取第 1 页拿到 total，若 total 超过一页则再取末页作为初始视图

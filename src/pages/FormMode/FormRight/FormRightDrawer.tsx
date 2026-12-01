@@ -51,7 +51,7 @@ interface Props {
 
 // 权限项只列出后端真正校验的类型：
 // 6导入/7导出在 blade-formmode 无业务数据导入/导出端点（导出仅为前端下载布局 JSON，
-// ecology 表单结构导入属管理员建模操作、由 @PreAuth 门槛控制），配置后永不生效。
+// 既有规范 表单结构导入属管理员建模操作、由 @PreAuth 门槛控制），配置后永不生效。
 // 移除以免误导；后端 RightType 枚举保留 6/7 作为未来扩展位。
 const RIGHTTYPE_OPTS = [
   { value: 1, label: '可见' },
@@ -971,7 +971,7 @@ const FormRightDrawer: React.FC<Props> = ({ formId, formName: formNameProp, open
 
   const fieldScopeOf = (f: FieldDefinition) => {
     const dt = Number(f.detailTable || 0);
-    // 与后端 scopeOfField 对齐：isMain=1 或 detailTable<=0 都归主表
+    // 与后端 scopeOfField 按：isMain=1 或 detailTable<=0 都归主表
     return Number(f.isMain) === 1 || dt <= 0 ? 'main' : `dt${dt}`;
   };
   const fieldScopeLabel = (scope: string) => scope === 'main' ? '主表' : scope.replace('dt', '明细表');

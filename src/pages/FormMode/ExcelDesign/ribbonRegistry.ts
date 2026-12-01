@@ -70,7 +70,7 @@ export type ElementType =
   | 'note'
   | 'barcode'
   | 'portal'
-  // ↓ 对齐泛微 E9 设计器「单元格内容类型 etype」补齐（E9 全集 1–23）
+  // ↓ 按设计器「单元格内容类型 etype」补齐（既有规范 全集 1–23）
   | 'detailTitle'    // etype 8  明细标题
   | 'detailTail'     // etype 9  明细尾
   | 'detailButtons'  // etype 10 明细按钮（新增/删除/复制行）
@@ -306,9 +306,9 @@ export const registerDesignerRibbon = (opts: RegisterRibbonOptions): boolean => 
   addItem(TAB.FORMAT, 'fmt', 'fmt.bold', '加粗', () => callGrid('applyRangeFormat', 'bold', true), '加粗', 2, 'bold');
   addItem(TAB.FORMAT, 'fmt', 'fmt.italic', '斜体', () => callGrid('applyRangeFormat', 'italic', true), '斜体', 3, 'italic');
   addItem(TAB.FORMAT, 'fmt', 'fmt.underline', '下划线', () => callGrid('applyRangeFormat', 'underline', true), '下划线', 4, 'underline');
-  addItem(TAB.FORMAT, 'fmt', 'fmt.alignLeft', '左对齐', () => callGrid('applyRangeFormat', 'align', 'left'), '左对齐', 5, 'alignLeft');
+  addItem(TAB.FORMAT, 'fmt', 'fmt.alignLeft', '左按', () => callGrid('applyRangeFormat', 'align', 'left'), '左按', 5, 'alignLeft');
   addItem(TAB.FORMAT, 'fmt', 'fmt.alignCenter', '居中', () => callGrid('applyRangeFormat', 'align', 'center'), '居中', 6, 'alignCenter');
-  addItem(TAB.FORMAT, 'fmt', 'fmt.alignRight', '右对齐', () => callGrid('applyRangeFormat', 'align', 'right'), '右对齐', 7, 'alignRight');
+  addItem(TAB.FORMAT, 'fmt', 'fmt.alignRight', '右按', () => callGrid('applyRangeFormat', 'align', 'right'), '右按', 7, 'alignRight');
   addItem(TAB.FORMAT, 'fmt', 'fmt.wrap', '自动换行', () => callGrid('applyRangeFormat', 'wrap', true), '自动换行', 8, 'wrap');
   addItem(TAB.FORMAT, 'fmt', 'fmt.bgWhite', '清除背景', () => callGrid('applyRangeFormat', 'bg', '#ffffff'), '清除背景', 9, 'bg');
   addItem(TAB.FORMAT, 'fmt', 'fmt.merge', '合并', () => callGrid('mergeSelection'), '合并单元格', 10, 'merge');
@@ -324,12 +324,12 @@ export const registerDesignerRibbon = (opts: RegisterRibbonOptions): boolean => 
       if (typeof bridge === 'function') bridge();
       else console.warn('[Ribbon] 区域样式弹窗桥接尚未就绪');
     },
-    '为单元格或选区统一设置字体、边框、对齐与尺寸',
+    '为单元格或选区统一设置字体、边框、按与尺寸',
     12,
     'bg',
   );
 
-  // ── 插入 ──（对齐 ecology「扩展控件 ecs[cellid] = {etype, jsonparam}」模型：元素格落位）
+  // ── 插入 ──（按「扩展控件 ecs[cellid] = {etype, jsonparam}」模型：元素格落位）
   const insertEl = (type: ElementType, label: string, order: number, iconKey: string) =>
     addItem(TAB.INSERT, 'ins', `insert.${type}`, label, () => openInsert(type), `插入${label}`, order, iconKey);
   insertEl('code', '代码块', 0, 'code');
@@ -344,7 +344,7 @@ export const registerDesignerRibbon = (opts: RegisterRibbonOptions): boolean => 
   insertEl('barcode', '二维/条形码', 10, 'barcode');
   insertEl('portal', '门户元素', 11, 'portal');
 
-  // ↓ 对齐 ecology etype：明细表周边元素（8/9/10、18/19、20/21/22）
+  // ↓ 按etype：明细表周边元素（8/9/10、18/19、20/21/22）
   // 图标暂复用既有 iconKey（避免新增图标映射缺失导致渲染空白），后续可补专属图标。
   // 以下 8 项（明细标题/明细尾/明细按钮/合计标签/合计字段/明细全选/明细单选/明细序号）
   // 暂未实现配置入口，先隐藏，后期再处理。渲染端 ElementNodes 仍支持这 8 类，取消注释即可恢复。

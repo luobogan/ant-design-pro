@@ -8,7 +8,7 @@ import type { PortalLoginTemplate, PortalLoginTemplateSaveData } from '@/service
 const { Text } = Typography;
 
 /**
- * 登录前门户皮肤管理（对标泛微 SystemLoginTemplate §16.1）
+ * 登录前门户皮肤管理（对标既有规范 SystemLoginTemplate §16.1）
  * 后端：/login-template/list|submit|set-current|remove；登录页经 /login-template/current 免鉴权拉取。
  */
 const PortalLoginTemplateManage: React.FC = () => {

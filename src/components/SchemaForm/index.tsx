@@ -6,7 +6,7 @@ import type { FormField, FormFieldOption } from '@/services/workflow';
 /**
  * SchemaForm —— 由后端下发的字段描述（condition）动态渲染表单。
  *
- * 对齐 ecology「路径设置」的 conditioninfo 机制：字段的增减、标签、必填、
+ * 按「路径设置」的 conditioninfo 机制：字段的增减、标签、必填、
  * 控件类型、选项、校验与提示均由后端决定，前端只做通用渲染。
  *
  * 支持的 control：input / textarea / number / select / switch / formSelect / browser / hidden
@@ -36,7 +36,7 @@ export interface SchemaFormProps {
 /**
  * formSelect 复合控件：表单类型（自定义/系统）+ 表单，值为 { type, id }。
  *
- * 对齐 ecology「对应表单」isBill 联动：切换表单类型时只展示同类型的表单，
+ * 按「对应表单」isBill 联动：切换表单类型时只展示同类型的表单，
  * 并清空已选表单，避免跨类型选中导致流程渲染时取不到表单布局。
  * 自定义表单额外提供「新建」入口，跳转表设计器（formmode/tabledesign）创建新表。
  */
@@ -177,7 +177,7 @@ const FormSelectControl: React.FC<{
 };
 
 /**
- * 浏览框控件（对齐 ecology BrowserBean / 路径类型 wftype）。
+ * 浏览框控件（按BrowserBean / 路径类型 wftype）。
  *
  * 点击弹出选择弹窗（表格 + 关键字搜索），选中后回写 id；编辑场景若已有值则自动
  * 拉取一次列表以解析显示标签。带「+」按钮时由 onAdd 回调（新增功能可在此挂载）。
@@ -365,7 +365,7 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
   const optionsOf = (f: FormField): FormFieldOption[] =>
     f.options || (f.dataSource ? dsOptions[f.dataSource] || [] : []);
 
-  // 解析 ecology 风格 rules 串：required|stringLength:N（与 f.required / f.maxLength 合并）
+  // 解析 既有规范 风格 rules 串：required|stringLength:N（与 f.required / f.maxLength 合并）
   const parseRules = (f: FormField) => {
     const out: { required: boolean; stringLength?: number } = {
       required: !!f.required,

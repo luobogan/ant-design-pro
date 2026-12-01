@@ -18,7 +18,7 @@ type NoticeConfigModalProps = {
 };
 
 /**
- * 流程通知设置（三期 T11.1，对齐 ecology 用户级提醒配置）：
+ * 流程通知设置（三期 T11.1，按用户级提醒配置）：
  *
  * <p>语义"默认全部接收、只存屏蔽记录"——Switch 关 = 屏蔽（写 enabled=0），
  * Switch 开 = 恢复接收（删行）；「全部流程」行（flowKey='*'）作为一键兜底开关，

@@ -64,7 +64,7 @@ const testStatusTag = (s?: number) => {
 /**
  * 流程测试弹窗（设计期校验，真实引擎 + 真实表单 + 测试态标记）。
  *
- * 对齐 ecology「流程测试」：渲染真实表单 → 选定测试发起人 → 真实发起（测试态标记）→
+ * 按「流程测试」：渲染真实表单 → 选定测试发起人 → 真实发起（测试态标记）→
  * 自动跑到归档，基于历史活动统计覆盖率；测试数据可一键清理，不污染正常流程数据。
  * 表单字段值作为流程变量下发引擎，驱动排他网关按真实条件选分支。
  */
@@ -264,7 +264,7 @@ const WorkflowTestModal: React.FC<WorkflowTestModalProps> = ({
 
       <Space align="center" style={{ marginBottom: 12 }}>
         <span>测试发起人</span>
-        {/* 复用项目统一的人员选择控件（E9 浏览框风格），值为 userId 逗号串 */}
+        {/* 复用项目统一的人员选择控件（既有规范 浏览框风格），值为 userId 逗号串 */}
         <PersonOrgField
           browserType={1}
           multiple={false}

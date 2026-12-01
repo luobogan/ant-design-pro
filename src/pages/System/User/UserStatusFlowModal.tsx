@@ -48,7 +48,7 @@ const personStatusColor = (status?: number) => {
 };
 
 /**
- * 办理状态变更弹窗（P3-2，对齐 ecology HrmResourceTryAction/FireAction）
+ * 办理状态变更弹窗（P3-2，按HrmResourceTryAction/FireAction）
  * 命中配置则发起审批流程，未配置流程时后端降级为直接变更。
  */
 const UserStatusFlowModal: React.FC<UserStatusFlowModalProps> = ({

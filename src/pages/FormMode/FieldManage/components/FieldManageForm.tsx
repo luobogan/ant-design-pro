@@ -28,7 +28,7 @@ interface FieldManageFormProps {
 }
 
 /**
- * 字段管理表单组件（对标泛微E9标准）
+ * 字段管理表单组件（对标既有规范标准）
  * 字段属性配置界面分为：基本属性、高级属性、校验规则、选项配置、扩展属性
  */
 const FieldManageForm: React.FC<FieldManageFormProps> = ({
@@ -61,7 +61,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
   const getDbTypeByFieldType = (htmlType: number, type: number): string =>
     getSharedDbTypeByFieldType(htmlType, type);
 
-  // 使用 useMemo 生成初始值（对标泛微E9标准字段）
+  // 使用 useMemo 生成初始值（对标既有规范标准字段）
   const memoizedInitialValues = useMemo(() => {
     return {
       ...initialValues,
@@ -80,7 +80,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
       defaultValue: initialValues?.defaultValue || '',
       sort: initialValues?.sort ?? initialValues?.fieldOrder ?? 0,
       status: initialValues?.status ?? initialValues?.isUsed ?? 1,
-      // 泛微E9标准字段
+      // 既有规范标准字段
       textHeight: initialValues?.textHeight ?? 4,
       isMand: initialValues?.isMand ?? initialValues?.isRequired ?? 0,
       fieldOrder: initialValues?.fieldOrder ?? initialValues?.sort ?? 0,
@@ -115,7 +115,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         if (values.fieldHtmlType !== undefined && values.fieldType !== undefined) {
           values.fieldDbType = getDbTypeByFieldType(values.fieldHtmlType, values.fieldType);
         }
-        // 映射泛微E9标准字段
+        // 映射既有规范标准字段
         if (values.isMand !== undefined) values.isRequired = values.isMand;
         if (values.fieldOrder !== undefined) values.sort = values.fieldOrder;
         if (values.isUsed !== undefined) values.status = values.isUsed;
@@ -140,7 +140,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
       layout="vertical"
       readonly={readonly}
     >
-      {/* ==================== 基本属性（对标泛微E9） ==================== */}
+      {/* ==================== 基本属性（对标既有规范） ==================== */}
 
       <ProFormText
         name="fieldName"
@@ -219,7 +219,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         readonly
       />
 
-      {/* ==================== 字段长度与精度（对标泛微E9） ==================== */}
+      {/* ==================== 字段长度与精度（对标既有规范） ==================== */}
 
       <ProFormDependency name={['fieldHtmlType']}>
         {({ fieldHtmlType }) => {
@@ -256,7 +256,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         }}
       </ProFormDependency>
 
-      {/* ==================== 字段属性（对标泛微E9） ==================== */}
+      {/* ==================== 字段属性（对标既有规范） ==================== */}
 
       <ProFormSwitch
         name="isRequired"
@@ -310,7 +310,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         readonly={readonly}
       />
 
-      {/* ==================== 高级属性（对标泛微E9） ==================== */}
+      {/* ==================== 高级属性（对标既有规范） ==================== */}
 
       <ProFormDependency name={['fieldHtmlType', 'fieldType']}>
         {({ fieldHtmlType, fieldType }) => {
@@ -355,7 +355,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         readonly={readonly}
       />
 
-      {/* ==================== 校验规则（对标泛微E9） ==================== */}
+      {/* ==================== 校验规则（对标既有规范） ==================== */}
 
       <ProFormSelect
         name="impCheck"
@@ -382,7 +382,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         readonly={readonly}
       />
 
-      {/* ==================== 选项配置（对标泛微E9 selectItem 表） ==================== */}
+      {/* ==================== 选项配置（对标既有规范 selectItem 表） ==================== */}
 
       <ProFormDependency name={['fieldHtmlType']}>
         {({ fieldHtmlType }) => {
@@ -402,7 +402,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         }}
       </ProFormDependency>
 
-      {/* ==================== 扩展属性配置（对标泛微E9 expendattr 字段） ==================== */}
+      {/* ==================== 扩展属性配置（对标既有规范 expendattr 字段） ==================== */}
 
       <FieldExtendConfig
         fieldId={initialValues?.id}

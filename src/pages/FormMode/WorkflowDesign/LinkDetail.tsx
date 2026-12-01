@@ -22,7 +22,7 @@ export interface LinkDetailProps {
 }
 
 /**
- * 画布右侧「出口信息」详情卡（对齐 ecology 点连线后的出口属性面板）。
+ * 画布右侧「出口信息」详情卡（按点连线后的出口属性面板）。
  *
  * 与 `LinkInfoPanel` 的「当前出口」卡片同源：只渲染单条出口的详情 + 流转条件编辑，
  * 供「图形编辑」页签右侧栏在选中连线时即改即存，无需切换到「出口信息」页签。
@@ -151,7 +151,7 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
           </Descriptions.Item>
         </Descriptions>
 
-        <Divider orientation="left" style={{ margin: '10px 0 6px' }}>更多设置（E9 MoreMenu）</Divider>
+        <Divider orientation="left" style={{ margin: '10px 0 6px' }}>更多设置（既有规范 MoreMenu）</Divider>
         <Space direction="vertical" style={{ width: '100%' }} size={6}>
           <Input
             size="small"

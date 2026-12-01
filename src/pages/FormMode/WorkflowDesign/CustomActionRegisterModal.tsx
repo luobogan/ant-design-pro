@@ -19,7 +19,7 @@ export interface CustomActionRegisterModalProps {
   onClose: () => void;
 }
 
-/** 交付给后端执行器实现的接口（对齐 E9 的「接口动作类必须实现接口方法」说明） */
+/** 交付给后端执行器实现的接口（按的「接口动作类必须实现接口方法」说明） */
 const CODE_TEMPLATE = `// 1) 类必须是「类全名」，并实现本接口
 package com.yourcompany.workflow.action;
 
@@ -63,14 +63,14 @@ const SectionTitle: React.FC<{ title: string; extra?: React.ReactNode }> = ({ ti
 );
 
 /**
- * 「注册自定义接口」弹窗（对齐 ecology E9 的注册自定义接口）。
+ * 「注册自定义接口」弹窗（按的注册自定义接口）。
  *
  * 节点「前/后附加操作 → 外部接口 → 自定义接口动作」即选用这里登记的动作：
  * · 基本信息：接口动作名称 / 接口动作标识（唯一）/ 接口动作类文件（类全名）；
  * · 参数设置：参数名称 / 参数值 / 是否数据源（「是」= 参数值按表单字段名在运行时取值）；
  * · 说明：接口动作标识不能重复；类文件必须实现 IWfCustomAction。
  *
- * ⚠️ 与 E9 的差异：E9 的「在线编辑」会把源码写进平台再编译；本项目不做在线编译，
+ * ⚠️ 与 既有规范 的差异：既有规范 的「在线编辑」会把源码写进平台再编译；本项目不做在线编译，
  * 这里改为「代码模板」（给出接口与示例类），新动作类需由开发同学加入工程并重启服务后再注册。
  */
 const CustomActionRegisterModal: React.FC<CustomActionRegisterModalProps> = ({

@@ -1,5 +1,5 @@
 /**
- * 门户「菜单样式库」（对标泛微 ecology portalmenu menustylelib）
+ * 门户「菜单样式库」（对标既有规范 portalmenu menustylelib）
  *
  * 菜单路由：/portal/menustylelib
  *   → toPascalCase('menustylelib') 推导出 MenustyleLib，故在 app.tsx PAGE_DIR_ALIAS

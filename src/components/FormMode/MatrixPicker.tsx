@@ -6,7 +6,7 @@ import * as matrixApi from '@/pages/System/Matrix/service';
 /**
  * 通用「组织矩阵」选择弹窗。
  *
- * <p>对齐 PersonOrgPicker 的使用方式：value 为 id 逗号串，onOk 返回 ids + items。
+ * <p>按 PersonOrgPicker 的使用方式：value 为 id 逗号串，onOk 返回 ids + items。
  * 供授权对象选择、权限配置等场景统一复用，避免各页面手写矩阵下拉。</p>
  */
 export interface MatrixPickerProps {

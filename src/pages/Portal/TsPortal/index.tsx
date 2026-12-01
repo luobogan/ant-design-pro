@@ -15,9 +15,9 @@ const LAYOUT_TYPES = [
 ];
 
 /**
- * 特色门户（门户网格布局，对标泛微 tsportal §16.2）
+ * 特色门户（门户网格布局，对标既有规范 tsportal §16.2）
  * 后端：/grid-layout/{list,submit,remove,set-use,set-default-entrance,share/list,share/set}
- * 命名澄清：泛微前端标签为「特色门户」，后端实为门户网格布局 hp_grid_layout；
+ * 命名澄清：既有规范前端标签为「特色门户」，后端实为门户网格布局 hp_grid_layout；
  * 无定时切换逻辑（定时只属于登录皮肤）。layout_default_entrance 同类型内唯一。
  */
 const PortalTsPortal: React.FC = () => {

@@ -214,23 +214,23 @@ export const ADVANCED_SETTINGS_FIELDS: FormField[] = [
   json('toData', '流程转数据', 'JSON 对象'),
   json('onlineSign', '在线签批', 'JSON 对象：复用 odoc 签批/签章配置'),
   json('encryptShare', '加密分享', 'JSON 对象'),
-  json('superviseSet', '督办设置', 'JSON 对象：E9 superviseSet'),
-  json('nodeSet', '节点信息', 'JSON 对象：E9 nodeSet'),
-  json('addInOperate', '节点前后附加操作', 'JSON 对象：E9 addInOperate'),
-  json('selectNextflow', '指定流转', 'JSON 对象：E9 selectNextflow'),
-  json('group', '节点操作者批次', 'JSON 对象：E9 group'),
-  json('operatorSet', '操作组设置', 'JSON 对象：E9 operatorSet'),
-  json('formLog', '表单日志', 'JSON 对象：E9 formLog'),
-  json('nodeMore', '节点更多设置', 'JSON 对象：E9 nodeMore'),
-  json('formContent', '表单内容', 'JSON 对象：E9 formContent'),
-  json('newShowTemplate', '新显示模板', 'JSON 对象：E9 newShowTemplate'),
-  json('linkAgeViewAttr', '显示属性联动', 'JSON 对象：E9 linkAgeViewAttr'),
-  json('workflowPlan', '流程计划', 'JSON 对象：E9 WorkflowPlan'),
-  json('workflowToMode', '流程转数据', 'JSON 对象：E9 workflowToMode'),
-  json('workflowToDoc', '流程转文档', 'JSON 对象：E9 workflowToDoc'),
-  json('functionManager', '功能管理', 'JSON 对象：E9 functionManager'),
-  json('numberSet', '流程编号', 'JSON 对象：E9 numberSet'),
-  json('browserData', '浏览数据定义', 'JSON 对象：E9 browserData'),
+  json('superviseSet', '督办设置', 'JSON 对象：既有规范 superviseSet'),
+  json('nodeSet', '节点信息', 'JSON 对象：既有规范 nodeSet'),
+  json('addInOperate', '节点前后附加操作', 'JSON 对象：既有规范 addInOperate'),
+  json('selectNextflow', '指定流转', 'JSON 对象：既有规范 selectNextflow'),
+  json('group', '节点操作者批次', 'JSON 对象：既有规范 group'),
+  json('operatorSet', '操作组设置', 'JSON 对象：既有规范 operatorSet'),
+  json('formLog', '表单日志', 'JSON 对象：既有规范 formLog'),
+  json('nodeMore', '节点更多设置', 'JSON 对象：既有规范 nodeMore'),
+  json('formContent', '表单内容', 'JSON 对象：既有规范 formContent'),
+  json('newShowTemplate', '新显示模板', 'JSON 对象：既有规范 newShowTemplate'),
+  json('linkAgeViewAttr', '显示属性联动', 'JSON 对象：既有规范 linkAgeViewAttr'),
+  json('workflowPlan', '流程计划', 'JSON 对象：既有规范 WorkflowPlan'),
+  json('workflowToMode', '流程转数据', 'JSON 对象：既有规范 workflowToMode'),
+  json('workflowToDoc', '流程转文档', 'JSON 对象：既有规范 workflowToDoc'),
+  json('functionManager', '功能管理', 'JSON 对象：既有规范 functionManager'),
+  json('numberSet', '流程编号', 'JSON 对象：既有规范 numberSet'),
+  json('browserData', '浏览数据定义', 'JSON 对象：既有规范 browserData'),
   json('extras', '扩展配置', 'JSON 对象'),
 ];
 
@@ -239,7 +239,7 @@ export const FORM_MANAGE_SETTINGS_FIELDS: FormField[] = ADVANCED_SETTINGS_FIELDS
   ['fieldGroup', 'fieldShowName', 'rowFieldRule', 'columnFieldRule'].includes(f.key),
 );
 
-/** E9 独立 pathSet 路由：以高级设置中的 JSON 字段承载，避免新建 18 张表。 */
+/** 既有规范 独立 pathSet 路由：以高级设置中的 JSON 字段承载，避免新建 18 张表。 */
 export const PATHSET_SETTINGS_FIELDS: FormField[] = ADVANCED_SETTINGS_FIELDS.filter((f) =>
   [
     'superviseSet', 'nodeSet', 'addInOperate', 'selectNextflow', 'group', 'operatorSet', 'formLog',

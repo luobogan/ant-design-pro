@@ -5,7 +5,7 @@ import React from 'react';
 
 /**
  * 归一化自定义字段值：moment -> YYYY-MM-DD，空值剔除
- * 输出 { fieldId: value }，与后端 User.extData 对齐
+ * 输出 { fieldId: value }，与后端 User.extData 按
  */
 export const normalizeExtData = (raw: any): Record<string, string> => {
   const result: Record<string, string> = {};
@@ -31,7 +31,7 @@ const parseOptions = (extJson?: string): { label: string; value: string }[] => {
   }
 };
 
-/** 按控件类型渲染表单控件（对齐 ecology eleclazzname 反射） */
+/** 按控件类型渲染表单控件（按eleclazzname 反射） */
 const renderControl = (field: FormSchemaGroup['fields'][number]) => {
   switch (field.eleType) {
     case 'textarea':
@@ -58,7 +58,7 @@ interface UserExtFieldsProps {
 }
 
 /**
- * 配置驱动的自定义字段区块（P2，对齐 ecology 外部系统同类字段分组渲染 的字段分组渲染）
+ * 配置驱动的自定义字段区块（P2，按外部系统同类字段分组渲染 的字段分组渲染）
  * 字段名使用 ['extData', fieldId] 嵌套路径，提交时直接作为 extData: {fieldId: value} 传给后端。
  */
 const UserExtFields: React.FC<UserExtFieldsProps> = ({ groups }) => {

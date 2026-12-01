@@ -95,7 +95,7 @@ const toExt = (r: WfNodeTimeout): WfTimeout => ({
 });
 
 /**
- * 节点超时规则编辑器（对齐泛微节点信息「超时设置」）。
+ * 节点超时规则编辑器（按节点信息「超时设置」）。
  *
  * 路线 B：直接读写 BPMN 元素的 `wf:` 扩展（getWfNodeExt/setWfNodeExt），
  * 不再调用 wf_node_timeout 细粒度接口。保存即覆盖该节点扩展里的全部超时规则；

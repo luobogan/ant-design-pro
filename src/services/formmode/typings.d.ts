@@ -197,7 +197,7 @@ export interface FieldDefinition {
   fieldLength?: number;
   /** 小数位数 */
   fieldDecimals?: number;
-  /** 是否必填：0-否，1-是（泛微标准字段 ismand） */
+  /** 是否必填：0-否，1-是（既有规范标准字段 ismand） */
   isRequired: number;
   /** 是否只读：0-否，1-是 */
   isReadOnly: number;
@@ -220,13 +220,13 @@ export interface FieldDefinition {
   /** 选项列表（用于选择框、单选、多选等） */
   options?: FieldOption[];
 
-  // ==================== 泛微E9标准字段 ====================
+  // ==================== 既有规范标准字段 ====================
 
   /** 文本高度（多行文本使用） */
   textHeight?: number;
-  /** 是否必填（泛微标准字段名 ismand） */
+  /** 是否必填（既有规范标准字段名 ismand） */
   isMand?: number;
-  /** 显示顺序（泛微标准字段名 fieldorder） */
+  /** 显示顺序（既有规范标准字段名 fieldorder） */
   fieldOrder?: number;
   /** 是否启用：0-否，1-是 */
   isUsed?: number;
@@ -260,7 +260,7 @@ export interface FieldDefinition {
   selectItem?: string | FieldOption[] | null;
 }
 
-/** 字段选项配置（对标泛微E9 selectItem 表） */
+/** 字段选项配置（对标既有规范 selectItem 表） */
 export interface FieldOption {
   /** 选项ID */
   id?: string;
@@ -320,7 +320,7 @@ export interface FieldDefinitionFormData {
   listDisplay?: number;
   /** 选项列表 */
   options?: FieldOption[];
-  /** 浏览按钮类型（browtype，对齐 ecology 35+ 编号） */
+  /** 浏览按钮类型（browtype，按35+ 编号） */
   browType?: string | number | null;
   /** 浏览框 URL ID（browserurlid） */
   browserUrlId?: number | null;
@@ -331,13 +331,13 @@ export interface FieldDefinitionFormData {
   /** 扩展属性（JSON格式） */
   extend?: FieldExtend;
 
-  // ==================== 泛微E9标准字段 ====================
+  // ==================== 既有规范标准字段 ====================
 
   /** 文本高度（多行文本使用） */
   textHeight?: number;
-  /** 是否必填（泛微标准字段名 ismand） */
+  /** 是否必填（既有规范标准字段名 ismand） */
   isMand?: number;
-  /** 显示顺序（泛微标准字段名 fieldorder） */
+  /** 显示顺序（既有规范标准字段名 fieldorder） */
   fieldOrder?: number;
   /** 是否启用：0-否，1-是 */
   isUsed?: number;
@@ -361,7 +361,7 @@ export interface FieldDefinitionFormData {
   selectItem?: string | FieldOption[] | null;
 }
 
-// ==================== 字段扩展属性（对标泛微E9 ModeFormFieldExtend 表） ====================
+// ==================== 字段扩展属性（对标既有规范 ModeFormFieldExtend 表） ====================
 
 /** 字段扩展属性 */
 export interface FieldExtend {
@@ -383,7 +383,7 @@ export interface FieldExtend {
   modifyTime?: string;
 }
 
-// ==================== 字段选项配置（对标泛微E9 selectItem 表） ====================
+// ==================== 字段选项配置（对标既有规范 selectItem 表） ====================
 
 /** 字段选项配置（修正：与后端 FieldOption.java 实体类一致） */
 export interface FieldOption {

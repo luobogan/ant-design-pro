@@ -1,9 +1,9 @@
 /**
  * Excel 布局公式求值（运行期 / 预览态）。
  *
- * 参考泛微 E9：公式是**前端计算**（`外部系统同类公式实现:319,373-374` 用 eval(formulatxt)、
- * `外部系统同类公式实现:235` 用 eval），后端只做配置持久化与结果入库。本项目同样在
- * 运行期前端求值，但**不使用 eval / new Function**（E9 的 eval 在布局脚本可控时存在注入风险），
+ * 参考既有规范：公式是**前端计算**（`外部系统同类实现,373-374` 用 eval(formulatxt)、
+ * `外部系统同类实现` 用 eval），后端只做配置持久化与结果入库。本项目同样在
+ * 运行期前端求值，但**不使用 eval / new Function**（既有规范 的 eval 在布局脚本可控时存在注入风险），
  * 改为受限的递归下降解析器：仅支持单元格/区域/字段引用 + 白名单函数 + 四则与比较运算。
  *
  * 数据流：设计器把公式表达式写入 cellData[r][c].f（Univer 的 f），预览时本模块按
@@ -34,9 +34,9 @@ type Token =
 
 const FUNCTIONS = new Set([
   'SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'ROUND', 'ABS', 'IF', 'INT', 'LEN', 'AND', 'OR',
-  // E9 自定义函数库的常用等价（外部系统同类公式实现 的 formulaNew 函数表）
+  // 既有规范 自定义函数库的常用等价（外部系统同类公式实现 的 formulaNew 函数表）
   'CONCAT', 'CONCATENATE', 'MOD', 'SQRT', 'POWER', 'CEILING', 'FLOOR', 'TRIM', 'ISBLANK', 'NOT',
-  // 金额大写（E9 numberChangeToChinese）
+  // 金额大写（既有规范 numberChangeToChinese）
   'RMB',
 ]);
 
@@ -135,14 +135,14 @@ const flatten = (args: any[]): any[] =>
 export type CustomFunctionResolver = (name: string) => ((...args: any[]) => any) | undefined;
 
 /**
- * 编译自定义函数的实现代码（对标 E9 workflow_formula.fncode）。
+ * 编译自定义函数的实现代码（对标 既有规范 workflow_formula.fncode）。
  *
  * <p>支持三种写法：`function NAME(a,b){...}` / `function(a,b){...}` / `(a,b)=>...`。
- * 代码由**表单设计者**在「自定义函数」弹框里维护（与 E9 的 eval 同构），因此必须收敛作用域：
+ * 代码由**表单设计者**在「自定义函数」弹框里维护（与 既有规范 的 eval 同构），因此必须收敛作用域：
  * 屏蔽 window / document / fetch / storage 等宿主对象，避免定义体直接触达 DOM 与网络。</p>
  *
  * <p><b>残余风险</b>：JS 无法真正沙箱（仍可经 globalThis / 构造器链绕回宿主对象）。
- * 故自定义函数被限定在「表单设计者为可信配置人」的场景，风险等级与 E9 一致；
+ * 故自定义函数被限定在「表单设计者为可信配置人」的场景，风险等级与 既有规范 一致；
  * 与下方「公式表达式不使用 eval」的策略分属两个面：表达式来自布局、代码来自函数库。</p>
  */
 export const compileCustomFunction = (code: string): ((...args: any[]) => any) | undefined => {
@@ -407,7 +407,7 @@ const applyFunction = (name: string, args: any[]): any => {
       const v = flat[0];
       return v === undefined || v === null || v === '' ? 1 : 0;
     }
-    // 金额大写（E9 numberChangeToChinese）
+    // 金额大写（既有规范 numberChangeToChinese）
     case 'RMB': return numberToChineseCapital(flat[0]);
     default: return ERR.NAME;
   }
@@ -435,24 +435,24 @@ export const isFormulaValue = (v: any): boolean =>
 /**
  * 公式格配置（与布局 JSON 同名落库，字段级）。
  *
- * <p>对齐 E9 `workflow_formula_htmllayout` 的 `destcell`（公式结果写入的目标字段）与
+ * <p>按`workflow_formula_htmllayout` 的 `destcell`（公式结果写入的目标字段）与
  * 「公式触发动作」（焦点/失焦/单击/双击/移入/移出/值改变）：</p>
  * <ul>
- *   <li>{@code destField} 公式结果写入的字段名（E9 destfield）；</li>
+ *   <li>{@code destField} 公式结果写入的字段名（既有规范 destfield）；</li>
  *   <li>{@code trigger} 触发时机；</li>
  *   <li>{@code chinese} 结果是否以金额大写显示。</li>
  * </ul>
  */
 export interface FormulaConfig {
-  /** 公式名称（对齐 E9 workflow_formula_htmllayout.name） */
+  /** 公式名称（按workflow_formula_htmllayout.name） */
   name?: string;
-  /** 公式描述（对齐 E9 formuladesc） */
+  /** 公式描述（按formuladesc） */
   desc?: string;
   destField?: string;
   trigger?: FormulaTrigger;
   chinese?: boolean;
   /**
-   * 本条公式的表达式（E9 一格多公式）。
+   * 本条公式的表达式（既有规范 一格多公式）。
    *
    * <p>主公式（列表第 1 条）的表达式存放在单元格的 {@code cellData.f}（Univer 公式），
    * 这里只在**附加公式**（第 2 条起）里冗余保存表达式，便于一条 Cell 同时承载多条公式。</p>
@@ -461,7 +461,7 @@ export interface FormulaConfig {
 }
 
 /**
- * 读取单元格的公式配置列表（对齐 E9「公式列表」：一格可配多条公式）。
+ * 读取单元格的公式配置列表（按「公式列表」：一格可配多条公式）。
  *
  * <p>兼容两种落库形态：</p>
  * <ul>
@@ -480,14 +480,14 @@ export const getFormulaConfigs = (cell: any): FormulaConfig[] => {
   return [];
 };
 
-/** 函数分类（对齐 E9 workflow_formula_type）：供公式弹框右侧函数面板分类/搜索 */
+/** 函数分类（按workflow_formula_type）：供公式弹框右侧函数面板分类/搜索 */
 export interface FormulaFunctionDef {
   name: string;
   group: string;
   desc: string;
 }
 
-/** 自定义函数（对齐 E9 workflow_formula 表） */
+/** 自定义函数（按workflow_formula 表） */
 export interface CustomFormula {
   id?: number;
   /** 函数名（公式中引用的名称，如 MYFUNC） */
@@ -540,7 +540,7 @@ export const FORMULA_FUNCTION_GROUPS: { group: string; label: string; items: For
   ] },
 ];
 
-/** 公式弹框保存前校验：返回错误文案，null 表示通过（对齐 E9 formulaStores.checkFormula 的核心规则） */
+/** 公式弹框保存前校验：返回错误文案，null 表示通过（按formulaStores.checkFormula 的核心规则） */
 export const validateFormulaExpression = (expr: string): string | null => {
   const src = String(expr || '').trim();
   if (!src) return '公式内容不能为空';
@@ -557,7 +557,7 @@ export const validateFormulaExpression = (expr: string): string | null => {
   return null;
 };
 
-/** 公式触发时机（对齐 E9 的 7 种触发动作 + 载入时） */
+/** 公式触发时机（按的 7 种触发动作 + 载入时） */
 export type FormulaTrigger =
   | 'change' // 值改变 / 载入时（全量重算已覆盖）
   | 'focus'
@@ -635,7 +635,7 @@ export const resolveSheetFormulas = (
   const cache = new Map<string, any>();
   const visiting = new Set<string>();
 
-  // 字段名 → 坐标：让 `${字段名}` 引用能定位到布局中的字段格（E9 公式用字段名引用）
+  // 字段名 → 坐标：让 `${字段名}` 引用能定位到布局中的字段格（既有规范 公式用字段名引用）
   const coordByField = new Map<string, string>();
   Object.entries(cellData || {}).forEach(([rk, row]) => {
     Object.entries(row || {}).forEach(([ck, cell]) => {
@@ -716,9 +716,9 @@ export const evaluateFormulaCell = (
 };
 
 /**
- * 收集「公式结果 → 目标字段」的映射（对齐 E9 `getFormulaNew` 把 destfield 并入可保存字段）。
+ * 收集「公式结果 → 目标字段」的映射（按`getFormulaNew` 把 destfield 并入可保存字段）。
  *
- * <p>E9 的做法：查 `workflow_formula_htmllayout` 的 `destcell`（如 `["main.34403"]`），
+ * <p>既有规范 的做法：查 `workflow_formula_htmllayout` 的 `destcell`（如 `["main.34403"]`），
  * 把 destcell 里的字段 id 并入「可保存字段清单」，再由后端把公式结果写进该字段。
  * 本项目等价物：布局 `cellData[r][c].formulaCfg.destField`（字段名），
  * 计算结果按字段名写入提交载荷 / 业务表列。</p>
@@ -819,7 +819,7 @@ export const collectFormulaResults = (
     // 明细表：按第 1 行（r0）取值，与 collectFieldValues「首个非空行生效」口径一致
     scan(sub, `dt${idx}__r0__`, `dt${idx}__`);
   });
-  // 页签内容表（E9 etables.tab_N → layout.tabTables[tabId]）：
+  // 页签内容表（既有规范 etables.tab_N → layout.tabTables[tabId]）：
   // 页签复用主表字段 → 目标字段名同样不加前缀；值命名空间用页签前缀隔离。
   const tabTables = layoutData?.tabTables || {};
   Object.keys(tabTables).forEach((tabId) => {

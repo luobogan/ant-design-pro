@@ -63,7 +63,7 @@ export interface LinkInfoPanelProps {
 /**
  * 出口信息（当前出口详情 + 全量出口列表）。
  *
- * 上半部分对齐 ecology：在流程图上点中某条连线后，呈现**该条出口**的信息与操作；
+ * 上半部分按：在流程图上点中某条连线后，呈现**该条出口**的信息与操作；
  * 下半部分保留全量出口列表（一行一条，行内可改目标节点 / 退回 / 必经 / 排序），
  * 便于浏览与批量维护。两者共用 WorkflowDesign 的 `links`，不各自持副本。
  */
@@ -114,7 +114,7 @@ const LinkInfoPanel: React.FC<LinkInfoPanelProps> = ({
     locked,
   });
 
-  /** 出口名称：E9 也是自动生成「源节点 至 目标节点」，本地不落库派生展示 */
+  /** 出口名称：既有规范 也是自动生成「源节点 至 目标节点」，本地不落库派生展示 */
   const linkName = (l: WfNodeLink) =>
     l.toNodeKey ? `${nodeName(l.fromNodeKey)} 至 ${nodeName(l.toNodeKey)}` : '待选择目标节点';
 

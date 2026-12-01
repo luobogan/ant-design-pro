@@ -40,7 +40,7 @@ export interface NodeOperatorModalProps {
 }
 
 /**
- * 节点操作者编辑弹窗 —— 对齐 ecology 的「添加操作组」交互（E9 风格）。
+ * 节点操作者编辑弹窗 —— 按的「添加操作组」交互（既有规范 风格）。
  *
  * 路线 B：直接读写 BPMN 元素的 `wf:` 扩展（getWfNodeExt/setWfNodeExt），
  * 不再调用 wf_node_operator 细粒度接口。保存即覆盖该节点扩展里的全部操作者；
@@ -54,7 +54,7 @@ export interface NodeOperatorModalProps {
  * · 协办/征询意见人：勾选后本组操作者作为非阻塞知会对象（生成协办待办，不门禁流转）。
  */
 
-/** 条件规则：字段 + 运算符 + 值（可视化条件，对齐 ecology 条件设置） */
+/** 条件规则：字段 + 运算符 + 值（可视化条件，按条件设置） */
 interface CondRule {
   field: string;
   op: 'eq' | 'ne' | 'gt' | 'lt' | 'in' | 'contains';
@@ -140,7 +140,7 @@ type OpKind =
   | 'creatorLeader'
   | 'selfDept';
 
-/** 类型单选项（前 6 项对齐 E9 截图，后 3 项为引擎已支持的无对象类型） */
+/** 类型单选项（前 6 项按截图，后 3 项为引擎已支持的无对象类型） */
 const KIND_OPTIONS: { value: OpKind; label: string }[] = [
   { value: 'user', label: '指定人' },
   { value: 'dept', label: '指定部门' },
@@ -153,7 +153,7 @@ const KIND_OPTIONS: { value: OpKind; label: string }[] = [
   { value: 'selfDept', label: '本部门' },
 ];
 
-/** 类型 → wf_node_operator.op_type（对齐 OperatorDBType） */
+/** 类型 → wf_node_operator.op_type（按 OperatorDBType） */
 const KIND_OP: Record<OpKind, number> = {
   user: 3,
   dept: 1,
@@ -185,7 +185,7 @@ const TYPE_LABELS: Record<number, string> = {
   99: '组织矩阵',
 };
 
-/** 矩阵条件来源（对齐后端 WfOperatorResolver.resolveConditionValue 的 wfField 语义） */
+/** 矩阵条件来源（按后端 WfOperatorResolver.resolveConditionValue 的 wfField 语义） */
 type CondSource = 'form' | 'creatorDept' | 'creatorDivision' | 'fixedDept' | 'fixedBranch';
 const COND_SOURCE_OPTIONS: { value: CondSource; label: string }[] = [
   { value: 'form', label: '表单字段' },
@@ -194,7 +194,7 @@ const COND_SOURCE_OPTIONS: { value: CondSource; label: string }[] = [
   { value: 'fixedDept', label: '指定部门' },
   { value: 'fixedBranch', label: '指定分部' },
 ];
-/** 矩阵条件范围（对齐后端 bhxj / E9 workflow_matrixdetail.WORKFLOW_BHXJ） */
+/** 矩阵条件范围（按后端 bhxj / 既有规范 workflow_matrixdetail.WORKFLOW_BHXJ） */
 const MATRIX_SCOPE_OPTIONS = [
   { value: 0, label: '本部' },
   { value: 1, label: '含下级' },
@@ -208,14 +208,14 @@ interface MatrixCondRow {
   fixedId?: string;
   bhxj?: number;
 }
-/** 落 BPMN 的 matrixJson 结构（与后端 WfOperatorResolver.MatrixCfg 对齐） */
+/** 落 BPMN 的 matrixJson 结构（与后端 WfOperatorResolver.MatrixCfg 按） */
 interface MatrixCfgJson {
   matrixId: string;
   valueField: string;
   conditions: { condField: string; wfField: string; objId?: string; bhxj?: number }[];
 }
 const condRowToCond = (r: MatrixCondRow): { condField: string; wfField: string; objId?: string; bhxj?: number } => {
-  // 编码对齐 E9：-12 创建人部门 / -13 创建人分部 / -2 指定部门 / -1 指定分部
+  // 编码按：-12 创建人部门 / -13 创建人分部 / -2 指定部门 / -1 指定分部
   switch (r.source) {
     case 'creatorDept':
       return { condField: r.condField, wfField: '-12', bhxj: r.bhxj ?? 0 };
@@ -310,7 +310,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
 
-  // ── 添加表单（E9「添加操作组」上半区） ──────────────────────────
+  // ── 添加表单（既有规范「添加操作组」上半区） ──────────────────────────
   const [groupName, setGroupName] = useState('');
   const [canView, setCanView] = useState(1);
   const [kind, setKind] = useState<OpKind>('dept');
@@ -375,7 +375,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       setValueField(cfg.valueField);
       setCondRows(
         (cfg.conditions || []).map((c) => {
-          // 编码对齐 E9：-12 创建人部门 / -13 创建人分部 / -2 指定部门 / -1 指定分部
+          // 编码按：-12 创建人部门 / -13 创建人分部 / -2 指定部门 / -1 指定分部
           let source: CondSource = 'form';
           if (c.wfField === '-12') source = 'creatorDept';
           else if (c.wfField === '-13') source = 'creatorDivision';

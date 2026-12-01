@@ -128,7 +128,7 @@ const toUniverBorderStyle = (value: any): number => {
 /**
  * 将保存的单元格样式（IStyleData）应用到 range。
  * 逐个属性还原，单属性失败不影响整表加载。覆盖：字体(ff/fs/cl)、粗体/斜体/下划线/删除线(bl/it/ul/st)、
- * 背景(bg)、水平/垂直对齐(ht/vt)、自动换行(tb)、四边框(bd)。
+ * 背景(bg)、水平/垂直按(ht/vt)、自动换行(tb)、四边框(bd)。
  */
 const applyCellStyle = (range: any, style: any) => {
   if (!range || !style || typeof style !== 'object') return;
@@ -154,9 +154,9 @@ const applyCellStyle = (range: any, style: any) => {
   if (style.cl && style.cl.rgb) safe(() => range.setFontColor(style.cl.rgb));
   if (style.bg && style.bg.rgb) safe(() => range.setBackgroundColor(style.bg.rgb));
   // Univer 的 HorizontalAlign/VerticalAlign 是「数字枚举」（0=未指定/left 1=left 2=center 3=right…；
-  // VT: 1=top 2=middle 3=bottom）。但 Facade 的 setHorizontalAlignment 只接受字符串，且右对齐叫 'normal'
+  // VT: 1=top 2=middle 3=bottom）。但 Facade 的 setHorizontalAlignment 只接受字符串，且右按叫 'normal'
   // （见 facade.js 的 transformFacadeHorizontalAlignment：left/center/normal 三分支，default 抛错）。
-  // 保存的 s.ht 是数字，若原样传入会被 transform 抛错并被 safe() 静默吞掉 → 刷新加载后对齐丢失。
+  // 保存的 s.ht 是数字，若原样传入会被 transform 抛错并被 safe() 静默吞掉 → 刷新加载后按丢失。
   // 因此此处必须把数字枚举映射为 Facade 接受的字符串。
   if (style.ht) {
     const htMap: Record<number, string> = { 1: 'left', 2: 'center', 3: 'normal', 4: 'normal', 5: 'normal', 6: 'normal' };
@@ -224,9 +224,9 @@ interface FieldMeta {
   cellType?: 'label' | 'field' | 'detailTableMarker' | 'element';
   /** 所属明细表索引（>0）：明细字段归属的明细表序号；detailTableMarker 用它定位打开哪个明细画布 */
   detailTable?: number;
-  /** 元素格类型（≈ E9 etype）：image/text/link/multilang/iframe/tab/note/barcode/portal 等 */
+  /** 元素格类型（≈ 既有规范 etype）：image/text/link/multilang/iframe/tab/note/barcode/portal 等 */
   elementType?: string;
-  /** 元素格配置（≈ E9 jsonparam）：各元素类型的专属属性集合 */
+  /** 元素格配置（≈ 既有规范 jsonparam）：各元素类型的专属属性集合 */
   elementConfig?: Record<string, any>;
   /** 后端字段类型（fieldHtmlType）：1文本 2多行文本 3浏览按钮 4选择框 5附件 6复选框 7特殊字段 8布局组件 */
   fieldHtmlType?: number;
@@ -236,7 +236,7 @@ interface FieldMeta {
   browserType?: number;
   required: boolean;
   readonly: boolean;
-  /** 字段属性：0=不显示 1=只读 2=可编辑 3=必填（参照 ecology fieldAttrMap） */
+  /** 字段属性：0=不显示 1=只读 2=可编辑 3=必填（参照 既有规范 fieldAttrMap） */
   fieldAttr?: number;
   /** 禁止手工编辑（onlyShow）：显示但不可手动修改；仅 可编辑(2)/必填(3) 有效 */
   onlyShow?: boolean;
@@ -291,8 +291,8 @@ interface FieldMeta {
     const LOCKED_CELL_FONT = '#8c8c8c';
 
     /**
-     * 特殊字段属性归一化（参照 ecology setFieldPro 的特例分支）。
-     * ecology 约定字段ID：-1 标题 / -4 签字意见 / -9 打印次数 / -10 密级。
+     * 特殊字段属性归一化（参照 既有规范 setFieldPro 的特例分支）。
+     * 既有规范 约定字段ID：-1 标题 / -4 签字意见 / -9 打印次数 / -10 密级。
      * 这些负数为约定值，普通字段不会命中；命中时按规则改写，未命中原样返回（前向兼容）。
      */
     const SPECIAL_FIELD_ID = { TITLE: -1, SIGN: -4, PRINT_COUNT: -9, SECRECY: -10 };
@@ -305,7 +305,7 @@ interface FieldMeta {
     };
 
     /**
-     * 字段单元格视觉样式（唯一决策点，参照 ecology getCellFieldImage）
+     * 字段单元格视觉样式（唯一决策点，参照 既有规范 getCellFieldImage）
      * 背景色由 fieldAttr 唯一决定，label 标签格不应用背景色：
      *   1=只读 → 灰底灰字   2=可编辑 → 无底色黑字（透出网格线）   3=必填 → 浅红底黑字
      *   setCellField 与 setFieldAttr 共用此函数，避免两处上色逻辑不一致导致"切不回去"。
@@ -385,7 +385,7 @@ interface FieldMeta {
     if (meta.cellType === 'label') {
       return meta.fieldLabel || meta.fieldName || '';
     }
-    // 元素格（「插入」类，≈ ecology 扩展控件）：显示「图标 名称」或「图标 名称：内容摘要」。
+    // 元素格（「插入」类，≈ 既有规范 扩展控件）：显示「图标 名称」或「图标 名称：内容摘要」。
     // 插入 / 加载还原 / 防篡改自愈 / 保存校验都必须用同一份 elementDisplayValue，
     // 否则 loadLayoutData 按 fieldMeta 重建时会丢图标或丢内容。
     // 内容取自 elementConfig（可在单元格上直接编辑，保存时回写）。
@@ -396,7 +396,7 @@ interface FieldMeta {
       );
     }
     const typeIcon = FIELD_ICON_MAP[meta.fieldType] ?? '📝';
-    // 字段属性图标（参照 ecology viewAttr）：0=不显示🚫 1=只读🔒 3=必填⚠️；2=可编辑不额外加图标
+    // 字段属性图标（参照 既有规范 viewAttr）：0=不显示🚫 1=只读🔒 3=必填⚠️；2=可编辑不额外加图标
     const attrIcon = meta.fieldAttr === 1 ? '🔒' : meta.fieldAttr === 3 ? '⚠️' : meta.fieldAttr === 0 ? '🚫' : '';
     const iconPart = [attrIcon, typeIcon].filter(Boolean).join(' ');
     const placeholder = `\${${meta.fieldName}}`;
@@ -457,7 +457,7 @@ interface CellDataItem {
   v: string | number | boolean | null;  // 单元格显示值
   m?: string;                            // 原始值（SpreadJS 兼容）
   t?: number;                            // 单元格类型标记
-  s?: any;                               // 单元格样式（IStyleData，含字体/背景/对齐/边框等）
+  s?: any;                               // 单元格样式（IStyleData，含字体/背景/按/边框等）
   styleSource?: StyleSource;             // 样式来源标记（可选，旧布局无此字段）
   fieldMeta?: FieldMeta;                 // 字段元数据
   tag?: string;                          // 自定义标签
@@ -496,7 +496,7 @@ interface WorkbookLayoutData {
 }
 
 /**
- * 主表 → 明细表「标记」模型（对齐 ecology formmode/exceldesign）：
+ * 主表 → 明细表「标记」模型（按formmode/exceldesign）：
  *  - 主表画布插入一颗「明细表标记」格（cellType=detailTableMarker，携带 detailTable 序号）；
  *  - 点击该标记 → 打开该明细表的独立 Excel 画布（由父组件用单独的 UniverExcelGrid 实例承载）；
  *  - 各明细表有自己的 layoutData，随主布局的 detailTables[idx] 一并持久化；
@@ -525,9 +525,9 @@ interface UniverExcelGridProps {
   /** 悬停字段（从 FieldPalette hover）→ 高亮对应单元格 */
   hoveredField?: any;
   /**
-   * 布局模板类型（参照 ecology layouttype）：
+   * 布局模板类型（参照 既有规范 layouttype）：
    *   1=新建 / 2=编辑 → 可编辑模板（字段属性按字段设置生效）
-   *   0=显示 / 3=监控 / 4=打印 → 只读模板（加载时所有字段强制只读，对应 ecology resumeSheetData:808）
+   *   0=显示 / 3=监控 / 4=打印 → 只读模板（加载时所有字段强制只读，对应 既有规范 resumeSheetData:808）
    * 不传则回退读 data.layoutType，再无则视为可编辑模板。
    */
   layoutType?: number | string;
@@ -553,7 +553,7 @@ interface UniverExcelGridProps {
   detailTableFilterIdx?: number;
   /**
    * 双击主表中「标签页」元素格时触发（参数为该格坐标 row/col），
-   * 由父组件打开对应标签页的独立子画布（对齐 E9 `CellDoubleClick`：spread.bind）。
+   * 由父组件打开对应标签页的独立子画布（按`CellDoubleClick`：spread.bind）。
    * 父组件的 handleCellDoubleClick 内部仅对标签页格生效，其余格 no-op，故可安全全局回调。
    */
   onCellDoubleClick?: (row: number, col: number) => void;
@@ -758,7 +758,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   const workbookRef = useRef<any>(null);
   // 本实例在「激活实例栈」中的记录：由 workbook 就绪的 useEffect 写入、init 的 cleanup 读取
   const activeInstRef = useRef<any>(null);
-  // 公式格配置（对齐 E9 workflow_formula_htmllayout）：按 row_col 存**公式列表**（一条 Cell 可配多条公式），
+  // 公式格配置（按workflow_formula_htmllayout）：按 row_col 存**公式列表**（一条 Cell 可配多条公式），
   // 随 saveLayoutData 写入 cellData[r][c].formulaCfgs（全量数组）+ cellData[r][c].formulaCfg（首条，兼容旧读取方）
   const formulaCfgMapRef = useRef<Record<string, FormulaConfig[]>>({});
   // 用户显式配置过样式的格子（含空白格）：保存时不能因无值而跳过
@@ -1001,12 +1001,12 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       style.color = '#999';
     }
 
-    // 文本类字段 - 左对齐
+    // 文本类字段 - 左按
     if (fieldType === 'text' || fieldType === 'textarea' || fieldType === 'richtext') {
       style.horizontalAlignment = 0; // LEFT
     }
 
-    // 数字/整数/日期/日期时间 - 右对齐
+    // 数字/整数/日期/日期时间 - 右按
     if (fieldType === 'number' || fieldType === 'wholeNumber' || fieldType === 'date' || fieldType === 'datetime') {
       style.horizontalAlignment = 1; // RIGHT
     }
@@ -1256,7 +1256,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   };
 
   /**
-   * 内容驱动的自愈：把 cellFieldMetaMap 重新对齐到「单元格实际内容」。
+   * 内容驱动的自愈：把 cellFieldMetaMap 重新按到「单元格实际内容」。
    * 不再依赖命令顺序/标志位去预测 Univer 内部平移（易错、易双重平移），
    * 而是直接扫描单元格，按 `${字段名}` 占位符找到每个字段真实所在坐标，把错位的 meta 搬回去。
    *  - 字段格：找到本字段内容 → 搬回（绝不覆盖别人）；找不到 → 当前格若是别的字段占位符则释放本 meta(陈旧孤儿)，
@@ -1425,7 +1425,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   };
 
   /**
-   * 解析某坐标对应的字段 ID —— 字段属性按 fieldId 关联（参照 ecology：属性按字段ID存储，非按坐标）。
+   * 解析某坐标对应的字段 ID —— 字段属性按 fieldId 关联（参照 既有规范：属性按字段ID存储，非按坐标）。
    * 优先取本格；若本格无元数据（如右键/选中落在「标签格」，而元数据挂在「字段输入格」），
    * 则回退到相邻格（上/下/左/右），覆盖「标签在字段左侧」的常规布局，确保总能定位到字段。
    */
@@ -1759,7 +1759,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       const range = sheet.getRange(row, col);
 
       // 1. 设置显示值（字段标签 + 字段名，带图标）
-      // 根据字段类型添加图标前缀（参考 ecology excel 设计器）
+      // 根据字段类型添加图标前缀（参考 既有规范 excel 设计器）
       // 区分标签与字段：
       // - 标签(cellType=label)：写入标签文字，作为静态说明文本
       // - 字段(cellType=field)：写入 ${字段名} 占位符，标记数据绑定
@@ -1837,7 +1837,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
 
     // 标记正在加载：期间的批量写入是程序自身行为，不应触发保护回滚与自动保存
     isLoadingRef.current = true;
-    // 模板类型覆盖只读（参照 ecology resumeSheetData:808：显示/监控/打印布局统一置灰只读）
+    // 模板类型覆盖只读（参照 既有规范 resumeSheetData:808：显示/监控/打印布局统一置灰只读）
     // layoutType 取值：1=新建 2=编辑（可编辑模板）；0=显示 3=监控 4=打印（只读模板）
     const lt = layoutTypeArg ?? data?.layoutType ?? layoutType;
     const isReadOnlyTemplate = !!readOnly || [0, 3, 4].includes(Number(lt));
@@ -1919,7 +1919,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           }
 
           if (loadedMeta) {
-            // 只读模板（显示/监控/打印）→ 强制 fieldAttr=1，对应 ecology resumeSheetData:808 + getCellFieldImage:3745
+            // 只读模板（显示/监控/打印）→ 强制 fieldAttr=1，对应 既有规范 resumeSheetData:808 + getCellFieldImage:3745
             if (isReadOnlyTemplate) {
               loadedMeta.fieldAttr = 1;
             }
@@ -1940,7 +1940,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             else sheet.getRange(row, col).setValue((cell as any).v);
           }
 
-          // 还原 Excel 单元格样式（字体/对齐/颜色/背景/边框等）
+          // 还原 Excel 单元格样式（字体/按/颜色/背景/边框等）
           // ⚠️ 字段占位符格的「背景色」默认由 fieldAttr 唯一决定；但如果用户显式配置过背景
           // （styleSource.bg === 'user'），必须保留用户配色，否则设置区域样式后重载会失效。
           const styleSource = (cell as any).styleSource as StyleSource | undefined;
@@ -2163,7 +2163,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           // 跳过空值单元格；公式格和用户显式设置过样式的空白格必须保留
           if ((value === null || value === undefined || value === '') && !hasFormula && !hasUserStyle) continue;
 
-          // 捕获单元格样式（composed，含字体/背景/对齐等，用于保存后还原 Excel 样式）
+          // 捕获单元格样式（composed，含字体/背景/按等，用于保存后还原 Excel 样式）
           // 仅对非空格或用户显式设置过样式的格子解析，避免保存阶段全量取样式
           try {
             cellStyle = sheet.getRange(row, col).getCellStyleData();
@@ -2263,7 +2263,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
 
           cellData[row][col] = {
             v: value,
-            // 公式表达式（对齐 E9 formulatxt）：写回布局供预览端 formulaUtils 计算
+            // 公式表达式（按formulatxt）：写回布局供预览端 formulaUtils 计算
             ...(cellFormula ? { f: cellFormula } : {}),
             s: cellStyle || undefined,
             ...(styleSource ? { styleSource: { ...styleSource } } : {}),
@@ -2750,7 +2750,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   const mapToFieldType = (field: any): FieldType => {
     // 后端字段定义（带 fieldHtmlType）：按统一编码映射。
     // ⚠️ 本系统 fieldHtmlType=3 是「浏览按钮」（人力资源 / 多人力资源 / 部门 …），
-    //    旧实现按 ecology 原生编码把 3 当「选择框」、2 当「浏览按钮」，
+    //    旧实现按 既有规范 原生编码把 3 当「选择框」、2 当「浏览按钮」，
     //    导致浏览按钮字段被渲染成无选项的空 Select（预览里看不到任何类型信息）。
     const htmlType = Number(field?.fieldHtmlType ?? field?.fieldhtmltype ?? 0);
     if (htmlType > 0) {
@@ -2764,7 +2764,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
 
   // ──────────────────────────────────────
   // 在主表画布插入「明细表标记」格（cellType=detailTableMarker）。
-  // 对齐 ecology doInsertDetail：在活动单元格写入带样式的标记，标记携带 detailTable 序号；
+  // 按doInsertDetail：在活动单元格写入带样式的标记，标记携带 detailTable 序号；
   // 点击该标记由父组件 onDetailMarkerOpen 打开对应明细表的独立 Excel 画布。同一明细表只插入一个标记。
   // ──────────────────────────────────────
   const insertDetailMarker = (
@@ -2997,7 +2997,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             : (actualField.type as FieldType));
 
       // 预置字段属性（属性面板可设）：优先 fieldAttr(0-3)，其次 required/readonly 推导，最后初始可编辑(2)。
-      // 标签不参与字段属性。特殊字段（标题/签字/密级等）按 ecology 规则归一化。
+      // 标签不参与字段属性。特殊字段（标题/签字/密级等）按 既有规范 规则归一化。
       const presetAttrRaw = Number((actualField as any).fieldAttr);
       const presetAttr = Number.isFinite(presetAttrRaw) && presetAttrRaw >= 0 && presetAttrRaw <= 3
         ? presetAttrRaw
@@ -3040,7 +3040,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       });
 
       // ── 明细表字段（detailTable>0）在主画布中的处理 ──
-      // 对齐 ecology：主表画布不直接摆放明细字段，而是插入「明细表标记」并打开该明细表的
+      // 按：主表画布不直接摆放明细字段，而是插入「明细表标记」并打开该明细表的
       // 独立 Excel 画布；字段的实际摆放发生在子画布（isDetailCanvas=true 时走普通落位）。
       const dtIdxDetail = Number(actualField?.detailTable ?? 0);
       const autoInitActive = (window as any).__autoInitFieldsActive === true;
@@ -3126,7 +3126,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       layoutShape: layoutDataRef.current ? Object.keys(layoutDataRef.current) : [],
     });
     if (!defs.length) return undefined;
-    // E9 主表按「每行两组标签+字段」排布，至少 4 个物理列
+    // 既有规范 主表按「每行两组标签+字段」排布，至少 4 个物理列
     const columns = Math.max(4, Number(autoInitConfig?.columns) || 4);
     const sig = `${formId || ''}|${columns}|${JSON.stringify(fieldAttrs)}|${defs.map((f) => keyOf(f)).join(',')}`;
     if (autoInitSigRef.current === sig) return undefined;
@@ -3163,7 +3163,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     autoInitStartedRef.current = true;
     (window as any).__autoInitFieldsActive = true;
 
-    // E9 风格：首行合并显示模板标题，18pt 居中，无边框
+    // 既有规范 风格：首行合并显示模板标题，18pt 居中，无边框
     console.log('[AutoInitFields] title config =', autoInitConfig?.title);
     if (autoInitConfig?.title) {
       autoInitTimersRef.current.push(
@@ -4107,7 +4107,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
               const endCol = cur?.endColumn ?? cur?.actualColumn ?? col;
               const isSingleCell = startRow === endRow && startCol === endCol;
 
-              // 命中「明细表标记」格 → 打开对应的明细表独立画布（对齐 ecology 双击标记开窗）。
+              // 命中「明细表标记」格 → 打开对应的明细表独立画布（按双击标记开窗）。
               // 合并单元格被选中时，Univer 选区是整块矩形（startRow..endRow 跨多行/列），
               // isSingleCell 恒为 false，导致此前「合并后打不开明细表」。
               // 修复：当该范围恰为某个合并区域（与 getMergeData 吻合）时，同样视为可点击对象，
@@ -4139,7 +4139,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
               // 按字段 ID 定位（标签格回退到相邻字段格，与右键菜单逻辑一致）
               const hasField = !!resolveCellFieldId(row, col);
               const meta = hasField ? resolveCellMeta(row, col) : null;
-              // 广播选中状态：无字段元数据 → 父组件禁用属性按钮（参照 ecology controlOperLimits 的禁用行为，不弹提示）
+              // 广播选中状态：无字段元数据 → 父组件禁用属性按钮（参照 既有规范 controlOperLimits 的禁用行为，不弹提示）
               window.dispatchEvent(new CustomEvent('univer-cell-selected', {
                 detail: { row, col, hasField, fieldAttr: meta?.fieldAttr ?? null, onlyShow: meta?.onlyShow ?? false },
               }));
@@ -4760,7 +4760,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   // ──────────────────────────────────────
   useEffect(() => {
     if (workbook) {
-      // ── 字段属性（参照 ecology excel 设计器）：0不显示/1只读/2可编辑/3必填 + 禁止手工编辑(onlyShow) ──
+      // ── 字段属性（参照 既有规范 excel 设计器）：0不显示/1只读/2可编辑/3必填 + 禁止手工编辑(onlyShow) ──
 
       // 解析某坐标（含左右邻格）对应的字段名：标签格右侧即为字段占位符 ${name}
       const resolveFieldNameAt = (row: number, col: number): string | null => {
@@ -4890,7 +4890,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       const setFieldAttr = (row: number, col: number, attrValue: number) => {
         const sheet = sheetRef.current;
         if (!sheet) return;
-        try { reconcileMetaWithContent(sheet); } catch (e) { /* 对齐失败不阻断属性写入 */ }
+        try { reconcileMetaWithContent(sheet); } catch (e) { /* 按失败不阻断属性写入 */ }
         const name = resolveFieldNameAt(row, col);
         if (!name) {
           console.warn('[setFieldAttr] 未找到字段（单元格无占位符），row=' + row + ', col=' + col);
@@ -4904,7 +4904,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       const setFieldOnlyShow = (row: number, col: number, on: boolean) => {
         const sheet = sheetRef.current;
         if (!sheet) return;
-        try { reconcileMetaWithContent(sheet); } catch (e) { /* 对齐失败不阻断 */ }
+        try { reconcileMetaWithContent(sheet); } catch (e) { /* 按失败不阻断 */ }
         const name = resolveFieldNameAt(row, col);
         if (!name) { console.warn('[setFieldOnlyShow] 未找到字段'); return; }
         const cur = findBaseMetaByName(name)?.fieldAttr;
@@ -5057,7 +5057,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             case 'underline': range.setUnderline?.(value ? 1 : 0); break;
             case 'align': {
               // Facade 的 setHorizontalAlignment 只接受 'left' | 'center' | 'normal'
-              // （Univer 怪异命名：右对齐字符串是 'normal'），UI 侧习惯用 'right'，此处归一化。
+              // （Univer 怪异命名：右按字符串是 'normal'），UI 侧习惯用 'right'，此处归一化。
               const alignMap: Record<string, string> = { left: 'left', center: 'center', right: 'normal' };
               range.setHorizontalAlignment?.(alignMap[String(value)] ?? value);
               break;
@@ -5132,7 +5132,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           return false;
         }
 
-        // 字体 / 颜色 / 对齐：逐项应用，未提供的项保持原样
+        // 字体 / 颜色 / 按：逐项应用，未提供的项保持原样
         if (config.backgroundColor !== undefined) {
           safe(() => range.setBackgroundColor(config.backgroundColor || '#ffffff'));
         }
@@ -5290,7 +5290,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       };
 
       // ── 插入「元素」格 ──
-      // 对齐 ecology 扩展控件模型：dataobj.ecs[cellid] = { etype, jsonparam }
+      // 按扩展控件模型：dataobj.ecs[cellid] = { etype, jsonparam }
       // 这里以单元格元数据落位：cellType='element' + elementType（≈etype）+ elementConfig（≈jsonparam）
       // 注：代码块已是「布局级」能力（整份表单一份可执行脚本，存 layout_config），不再作为单元格元素插入。
       // 图标/名称统一取模块顶部 import 的 ELEMENT_META（elementSchema 单一来源），不再本地复制。
@@ -5351,7 +5351,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         }
       };
 
-      // ── 公式格 API（对齐 E9 插入公式弹框）─────────────────────────────
+      // ── 公式格 API（按插入公式弹框）─────────────────────────────
       // 统一走 CustomEvent 桥接：由 ExcelDesign 承载弹框，网格只负责读写数据。
       const getFormulaCellPos = (): { row: number; col: number } => {
         const { row, col } = getActiveCellPos();
@@ -5413,7 +5413,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       };
 
       /**
-       * 保存公式列表（一格多公式，对齐 E9 workflow_formula_htmllayout）：
+       * 保存公式列表（一格多公式，按workflow_formula_htmllayout）：
        * 首条为主公式 → 写入 Univer 公式（cell.f）；其余条表达式冗余在配置里（formulaCfgs[i].expr）。
        */
       const setCellFormulaList = (row: number, col: number, list: FormulaConfig[]): boolean => {
@@ -5508,7 +5508,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         return out;
       };
 
-      /** 插入公式：不再直接写 '='，改为请求打开 E9 风格公式弹框 */
+      /** 插入公式：不再直接写 '='，改为请求打开 既有规范 风格公式弹框 */
       const insertFormula = (): boolean => {
         try {
           const { row, col } = getFormulaCellPos();
@@ -6232,7 +6232,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   }, [workbook, handleFieldDrop, getCellFromMouseEvent, containerRef.current]);
 
   // ─────────────────────────────────────────────────────────────────
-  // ★★★ 单元格双击 → 打开「标签页」独立子画布（对齐 E9 CellDoubleClick）★★★
+  // ★★★ 单元格双击 → 打开「标签页」独立子画布（按CellDoubleClick）★★★
   // Univer 未暴露单元格双击事件，且画布是 canvas 渲染；双击时该格已被选中，
   // 故在 container 上挂原生 dblclick，取当前选中格坐标回调 onCellDoubleClick。
   // 父组件 handleCellDoubleClick 内部仅对标签页格生效，其余格 no-op，全局回调安全。

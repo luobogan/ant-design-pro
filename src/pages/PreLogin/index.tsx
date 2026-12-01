@@ -12,7 +12,7 @@ const { Title, Text } = Typography;
  * 登录前门户（免鉴权公开页 /prelogin）
  * 渲染 page_type=0 的门户内容（公告/链接/富文本/图表等公共元素）；
  * 用户相关元素(todo/message)在未登录下为空。数据来自免鉴权 /pre-login/portal + /pre-login/element-data/batch。
- * 支持 ?code= 精确访问指定登录前门户（对标 E-cology 门户标识 portal-9-5）。
+ * 支持 ?code= 精确访问指定登录前门户（对标 既有规范 门户标识 portal-9-5）。
  */
 const PreLogin: React.FC = () => {
   const [portal, setPortal] = useState<MyPortal | undefined>(undefined);

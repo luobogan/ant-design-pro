@@ -107,7 +107,7 @@ const MonitorDetailDrawer: React.FC<MonitorDetailDrawerProps> = ({
       return;
     }
     // ⚠️ assignee 是 19 位雪花 ID：必须按字符串下发（后端 Long 可正确反序列化数字串），
-    //    切勿 Number() 转换 —— JS Number 仅 16 位有效精度，会转办给错误的人（对齐 InstanceFlow）。
+    //    切勿 Number() 转换 —— JS Number 仅 16 位有效精度，会转办给错误的人（按 InstanceFlow）。
     await forwardTask(currentTaskId, { opinion: forwardOpinion || undefined, assignee: forwardAssignee });
     message.success('已转办');
     setForwardOpen(false);

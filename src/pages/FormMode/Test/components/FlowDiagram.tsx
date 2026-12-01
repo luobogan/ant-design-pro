@@ -26,7 +26,7 @@ import './flowDiagram.css';
  *   （四套 marker 互斥：生产实例不传 nodeStatus，测试态不传 activityColors）
  *
  *  公共：
- *   - 节点标签正下方叠加「已操作」办理人姓名（谁批的，一格一行，对齐 ecology）
+ *   - 节点标签正下方叠加「已操作」办理人姓名（谁批的，一格一行，按）
  *   - 悬浮节点弹出「操作者」分组面板：未操作 / 已查看 / 已操作
  *   - 鼠标悬停图上滚动齿轮直接缩放（无需 Ctrl），按住拖动画布平移
  * 点击节点回调 onSelectNode，与左侧节点列表 / 表单页签联动。
@@ -110,7 +110,7 @@ const stripStartEvents = (xml: string): string => {
   }
 };
 
-/** 单个节点的操作者分组（对齐 ecology 流程图节点悬浮「操作者」面板） */
+/** 单个节点的操作者分组（按流程图节点悬浮「操作者」面板） */
 export interface WfNodeOperators {
   /** 已操作（已办/办结/协办/有审批记录，开始节点为发起人） */
   handled?: Array<string | number>;
@@ -259,9 +259,9 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
   };
 
   /**
-   * 节点叠加「已操作」办理人姓名（对齐 ecology：节点名称下面紧跟一行办理人）。
+   * 节点叠加「已操作」办理人姓名（按：节点名称下面紧跟一行办理人）。
    *
-   * 只有「已操作」才显示——未操作/已查看的人不进节点标签（与 ecology 一致，
+   * 只有「已操作」才显示——未操作/已查看的人不进节点标签（与 既有规范 一致，
    * 悬浮面板里才看得到）。用签名对比避免每次渲染重建 overlay 造成闪烁。
    *
    * 定位要点：
@@ -269,7 +269,7 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
    *    （`left = -right + width`），结果会把文字甩到节点右边缘之外。故这里只给 left/top，
    *    宽度用行内 style 显式指定为节点宽度，配合 CSS text-align:center 居中。
    *  - top 按节点类型直接算：审批等 activity 取框内中线下方一行（节点名正下方，
-   *    两行排布形如 ecology）；事件取其标签行之后；网关菱形内部放不下，落到菱形下方。
+   *    两行排布形如 既有规范）；事件取其标签行之后；网关菱形内部放不下，落到菱形下方。
    */
   const overlaySigRef = useRef('');
   const applyOverlays = () => {
@@ -376,7 +376,7 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
         /* 拿不到服务时保留原生行为，不打断页面 */
       }
       onWheel = (e: WheelEvent) => {
-        // 尊重画布内可能存在自身滚动区域（对齐 ZoomScroll 原生判据）
+        // 尊重画布内可能存在自身滚动区域（按 ZoomScroll 原生判据）
         if ((e.target as Element | null)?.closest?.('.djs-scrollable')) return;
         e.preventDefault();
         const rect = container.getBoundingClientRect();

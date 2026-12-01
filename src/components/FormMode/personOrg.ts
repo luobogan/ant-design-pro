@@ -24,10 +24,10 @@ import { resolveDocNames } from './OdocDocPicker';
 // ==================== 公文密级字段名（可配置） ====================
 /**
  * 发文/收文表单中「密级」字段的字段名，用于在发文选主送/抄送单位时按密级过滤候选。
- * 默认值 'mj'（泛微公文密级 browseType=260 的约定字段名）；后端 /odoc/config 可经 Nacos
+ * 默认值 'mj'（既有规范公文密级 browseType=260 的约定字段名）；后端 /odoc/config 可经 Nacos
  * 覆盖（blade.workflow.odoc.secret-level-field），无需改前端代码。若贵司表单把密级放在别的
  * 字段，也可给 PersonOrgField 传 secretLevelFieldName 属性逐字段覆盖。
- * 注意：该字段的值必须是密级**名**（公开/秘密/机密/绝密），与后端 OdocSecretLevel.levelOf 对齐。
+ * 注意：该字段的值必须是密级**名**（公开/秘密/机密/绝密），与后端 OdocSecretLevel.levelOf 按。
  */
 export const OdocPersonOrgConfig = {
   secretLevelFieldName: 'mj',
@@ -57,7 +57,7 @@ export function resolveOdocPersonOrgConfig(): void {
 resolveOdocPersonOrgConfig();
 
 /**
- * 统一「人员与组织」浏览框数据层（对齐 ecology BrowserBean）。
+ * 统一「人员与组织」浏览框数据层（按BrowserBean）。
  *
  * 覆盖 6 类业务字段：操作者 / 指定人（人员）、指定部门、指定分部、指定角色、指定岗位。
  *
@@ -68,7 +68,7 @@ resolveOdocPersonOrgConfig();
  *  · 岗位：GET /api/blade-system/post/list
  *  · 分部：blade 无独立分部体系 → 取部门树根节点（与流程设计器操作者一致）
  *
- * 值格式与 E9 完全一致：**id 逗号串**（隐藏域存值），显示时按 id → name 反查；
+ * 值格式与 既有规范 完全一致：**id 逗号串**（隐藏域存值），显示时按 id → name 反查；
  * 反查不到时原样回退（兼容历史存的是名称串的数据）。
  */
 
@@ -107,7 +107,7 @@ export interface PersonOrgItem {
 }
 
 export interface BrowserTypeMeta {
-  /** 浏览按钮类型（对齐 ecology 35+ 类型编号） */
+  /** 浏览按钮类型（按35+ 类型编号） */
   browserType: number;
   label: string;
   /** 人员/组织类别；字典/文号类（browse=dict/number）无此类别 */
@@ -123,7 +123,7 @@ export interface BrowserTypeMeta {
 }
 
 /**
- * 支持的浏览按钮类型表（对齐 BrowserButtonPreview 的编号；未列出的类型视为暂未实现）
+ * 支持的浏览按钮类型表（按 BrowserButtonPreview 的编号；未列出的类型视为暂未实现）
  *
  * ⚠️ multiple 语义：只有带「多」的类型才是多选（多人力资源 / 多部门 / 多分部 / 多角色 …），
  *    基础类型（人力资源 1 / 部门 2 / 分部 18 / 角色 3 / 岗位 4）为**单选**。
@@ -160,16 +160,16 @@ export const BROWSER_TYPE_META: Record<number, BrowserTypeMeta> = {
   263: { browserType: 263, label: '主题分类', multiple: false, tree: false, browse: 'dict', dictType: 'topic_type' },
   // 发文字号（odoc，走 DictNumberField：取文号规则）
   264: { browserType: 264, label: '发文字号', multiple: false, tree: false, browse: 'number' },
-  // 相关流程（对齐 ecology 30/31/32）：候选 = 流程实例，走实例检索接口（可复用 /instance/mine 口径）
+  // 相关流程（按30/31/32）：候选 = 流程实例，走实例检索接口（可复用 /instance/mine 口径）
   30: { browserType: 30, label: '流程', category: 'wf', multiple: false, tree: false },
   31: { browserType: 31, label: '多流程', category: 'wf', multiple: true, tree: false },
   32: { browserType: 32, label: '归档流程', category: 'wf', multiple: false, tree: false },
   // 项目（取本地 prj_projectinfo 数据源）
   8: { browserType: 8, label: '项目', category: 'project', multiple: false, tree: false },
-  // 相关文档（对齐参考实现 24/26）
+  // 相关文档（按参考实现 24/26）
   24: { browserType: 24, label: '文档', category: 'doc', multiple: false, tree: false },
   26: { browserType: 26, label: '多文档', category: 'doc', multiple: true, tree: false },
-  // 附件（对齐 ecology 57）
+  // 附件（按57）
   57: { browserType: 57, label: '附件', category: 'file', multiple: true, tree: false },
 };
 
@@ -212,7 +212,7 @@ export function resolveBrowserMeta(fieldType?: any, browType?: any): BrowserType
   return mapped ? BROWSER_TYPE_META[mapped] : undefined;
 }
 
-// ==================== 值工具（E9 数据格式：id 逗号串） ====================
+// ==================== 值工具（既有规范 数据格式：id 逗号串） ====================
 
 /** 归一化字段值 → id 数组（兼容 逗号串 / 数组 / 数字） */
 export function splitIds(value: any): string[] {
@@ -689,7 +689,7 @@ export function clearPersonOrgCache() {
  * 后端 {@code WfOdocSecretRuleServiceImpl.allowedUnitIds} 已按 wf_odoc_secret_rule
  * （单位规则 / 公共组规则从严）算出允许集合；此处仅做前端缓存 + 容错（失败返回 null=不过滤）。
  *
- * ⚠️ 密级名必须与后端 {@code OdocSecretLevel.levelOf} 对齐，否则后端返回全部（不限制）。
+ * ⚠️ 密级名必须与后端 {@code OdocSecretLevel.levelOf} 按，否则后端返回全部（不限制）。
  */
 const allowedUnitIdsCache: Record<string, string[]> = {};
 

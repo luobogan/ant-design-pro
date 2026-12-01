@@ -7,7 +7,7 @@ import type { PortalLog } from '@/services/portal';
 
 const { Text } = Typography;
 
-/** 审计操作类型选项（与后端 PortalConstant 对齐） */
+/** 审计操作类型选项（与后端 PortalConstant 按） */
 const LOG_TYPES = [
   { value: '', label: '全部类型' },
   { value: 'PAGE_CREATE', label: '新建页面' },
@@ -37,7 +37,7 @@ const pretty = (json?: string) => {
 };
 
 /**
- * 门户审计日志（对标泛微 PortalLogInfo §13.4）
+ * 门户审计日志（对标既有规范 PortalLogInfo §13.4）
  * 后端：GET /log/list（分页 + logType/bizKey 过滤）
  */
 const PortalLogPage: React.FC = () => {

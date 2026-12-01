@@ -1,7 +1,7 @@
 import { request } from '@umijs/max';
 
 /**
- * 明细表组属性API（对齐泛微 E9 modeformgroup）
+ * 明细表组属性API（按modeformgroup）
  *
  * <p>承载明细表的**设计期开关**：</p>
  * <ul>

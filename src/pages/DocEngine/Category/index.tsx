@@ -10,7 +10,7 @@ import {
 } from '@/services/doc';
 
 /**
- * 内容引擎 - 目录管理页（对齐《落地规范》§4）。
+ * 内容引擎 - 目录管理页（按《落地规范》§4）。
  *
  * 菜单：blade_menu code=docengine_category, path=/docengine/category（category=1 普通菜单）。
  * 权限：菜单/按钮级由 access.ts 按钮树控制；后端 @PreAuth + DataScope 兜底。

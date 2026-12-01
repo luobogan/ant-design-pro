@@ -115,14 +115,14 @@ const UserPage: React.FC = () => {
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
 
   const { initialState } = useModel('@@initialState');
-  // 管理员（角色含 admin / administrator / 超级管理员，对齐后端 SecureUtil.isAdministrator）可跨租户查看
+  // 管理员（角色含 admin / administrator / 超级管理员，按后端 SecureUtil.isAdministrator）可跨租户查看
   const { canAdmin } = useAccess();
 
   // 获取页面按钮权限（自动从路由提取菜单 code）
   const { buttons: pageButtons, loading: buttonsLoading } = usePageButtons();
 
   // 超管可跨租户查看：拉全部租户 + 各租户部门树，拼成「全部租户 → 租户 → 部门」两级层级；
-  // 普通用户仅本租户部门树，根节点为「公司：{租户名}」（对齐现状）。
+  // 普通用户仅本租户部门树，根节点为「公司：{租户名}」（按现状）。
   // 全程容错：任一租户部门树或租户列表失败，都不会让整棵树变空（降级为仅本租户公司树）。
   const currentTenantId = (initialState?.currentUser as any)?.tenantId as
     | string
@@ -338,7 +338,7 @@ const UserPage: React.FC = () => {
   };
 
   // 默认展开：超管仅展开「全部租户」根 + 各租户节点（部门层级默认收起，避免一次性展开过多）；
-  // 普通用户展开整棵部门树（对齐现状）
+  // 普通用户展开整棵部门树（按现状）
   React.useEffect(() => {
     if (deptTree.length > 0) {
       if (isSuperViewer) {

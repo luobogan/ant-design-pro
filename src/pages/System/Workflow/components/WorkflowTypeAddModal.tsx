@@ -4,7 +4,7 @@ import { pickPayload } from '@/utils/utils';
 import { createWorkflowType, FormFieldOption } from '@/services/workflow';
 
 /**
- * 新增路径类型弹窗 —— 浏览框 wftype「+」触发（对齐 ecology 浏览框新增）。
+ * 新增路径类型弹窗 —— 浏览框 wftype「+」触发（按浏览框新增）。
  *
  * 提交经 POST /definition/browser/wftype 落库 wf_workflow_type，
  * 成功后回写新选项（含自增主键），由父级直接选中。

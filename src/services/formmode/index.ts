@@ -551,7 +551,7 @@ export const fieldDefinitionApi = {
 };
 
 /**
- * 字段扩展属性 API（对标泛微E9 ModeFormFieldExtend 表）
+ * 字段扩展属性 API（对标既有规范 ModeFormFieldExtend 表）
  */
 export const fieldExtendApi = {
   /**
@@ -605,7 +605,7 @@ export const fieldExtendApi = {
 };
 
 /**
- * 字段选项配置 API（对标泛微E9 selectItem 表）
+ * 字段选项配置 API（对标既有规范 selectItem 表）
  */
 export const fieldOptionApi = {
   /**
@@ -667,7 +667,7 @@ export const formDataApi = {
    * 获取表单数据列表
    */
   getList: async (formId: string, params: PageParams & Record<string, any>) => {
-    // 后端契约对齐：列表走 POST /form-data/page/{formId}（pageFormData，按 workflow_bill.table_name
+    // 后端契约按：列表走 POST /form-data/page/{formId}（pageFormData，按 workflow_bill.table_name
     // 解析真实表名，可传 formId）。current/size 走查询参数，过滤条件走请求体。
     // 返回 Spring IPage 原生形态：{ records, total, size, current, pages }。
     const { current = 1, pageSize = 20, ...filters } = params || {};
@@ -727,7 +727,7 @@ export const formDataApi = {
    * 删除表单数据
    */
   delete: async (formId: string, id: string) => {
-    // 后端契约对齐：按「表单ID + 数据ID」删除（不依赖模块），对应后端 DELETE /by-form
+    // 后端契约按：按「表单ID + 数据ID」删除（不依赖模块），对应后端 DELETE /by-form
     return request(`${FORM_DATA_BASE_URL}/by-form?formId=${formId}&dataId=${id}`, {
       method: 'DELETE',
     });
@@ -747,7 +747,7 @@ export const formDataApi = {
    * 获取表单字段定义
    */
   getFieldDefinitions: async (formId: string) => {
-    // 后端契约对齐：改用字段管理已验证可用的 by-form 端点（按 workflow_billfield.billid 查字段），
+    // 后端契约按：改用字段管理已验证可用的 by-form 端点（按 workflow_billfield.billid 查字段），
     // 避免 form-data/{formId}/fields 把 formId 误当 modeId 查询导致永远返回空的问题；
     // 同时兼容无模块的迁移表单。
     return fieldDefinitionApi.getByFormId(formId);
@@ -757,7 +757,7 @@ export const formDataApi = {
 /**
  * 表单模块 API（真实后端：FormModeController @ /api/blade-formmode/mode）
  *
- * 可创建「表单 + 模块 + 物理表」（对应 ecology 的 FormmodeFormAction）。
+ * 可创建「表单 + 模块 + 物理表」（对应 既有规范 的 FormmodeFormAction）。
  */
 export const formModeApi = {
   /**
@@ -946,31 +946,31 @@ export const browserApi = {
 };
 
 /**
- * 泛微 ecology 表单导入 API
- * 对应后端 EcologyFormImportController（/form-definition/ecology）
+ * 既有规范 表单导入 API
+ * 对应后端 LegacyFormImportController（/form-definition/既有规范）
  */
-export const ecologyImportApi = {
+export const legacyImportApi = {
   /**
-   * 列出 ecology 中可导入的自定义表单
+   * 列出 既有规范 中可导入的自定义表单
    */
   listForms: async () => {
     const response = await request<BladeResponse<Array<Record<string, any>>>>(
-      `${FORM_DEFINITION_BASE_URL}/ecology/forms`,
+      `${FORM_DEFINITION_BASE_URL}/既有规范/forms`,
       { method: 'GET' },
     );
     return response.data;
   },
 
   /**
-   * 导入指定 ecology 表单（按 ecology 表单ID）
-   * @param ecologyFormIds ecology 表单ID列表
+   * 导入指定 既有规范 表单（按 既有规范 表单ID）
+   * @param legacyFormIds 既有规范 表单ID列表
    */
-  importForms: async (ecologyFormIds: number[]) => {
+  importForms: async (legacyFormIds: number[]) => {
     const response = await request<BladeResponse<Array<Record<string, any>>>>(
-      `${FORM_DEFINITION_BASE_URL}/ecology/import`,
+      `${FORM_DEFINITION_BASE_URL}/既有规范/import`,
       {
         method: 'POST',
-        data: { ecologyFormIds },
+        data: { legacyFormIds },
       },
     );
     return response.data;
@@ -985,7 +985,7 @@ export {
 };
 
 /**
- * 自定义函数 API（对标泛微E9 workflow_formula 表）
+ * 自定义函数 API（对标既有规范 workflow_formula 表）
  * 对应后端 WorkflowFormulaController（/api/blade-formmode/formula）
  */
 export const customFormulaApi = {

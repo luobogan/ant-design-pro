@@ -8,7 +8,7 @@ import type { PortalElementRegister } from '@/services/portal';
 
 const { Text } = Typography;
 
-/** manifest.json 模板（对标泛微 hpElTemplate.zip 开发模板 §15.3 B6，本地化为文本模板下载） */
+/** manifest.json 模板（对标既有规范 hpElTemplate.zip 开发模板 §15.3 B6，本地化为文本模板下载） */
 const MANIFEST_TEMPLATE = {
   elementType: 'myElement',
   elementName: '我的自定义元素',
@@ -35,7 +35,7 @@ const fmtSize = (v?: number) => {
 };
 
 /**
- * 元素注册（对标泛微 elementregister §15.3 B5 + developguide §15.3 B6）
+ * 元素注册（对标既有规范 elementregister §15.3 B5 + developguide §15.3 B6）
  * 后端：/element-register/{upload,list,remove}
  * 语义：上传 zip 元素开发包（含 manifest.json）→ 校验（命名规范/租户唯一/不与内置 6 类冲突）
  * → 登记。注册类型经 /element-types 下发；设计器按「后端已注册 ∩ 前端渲染器」呈现，

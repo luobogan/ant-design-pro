@@ -15,7 +15,7 @@ export const EXCEL_PREVIEW_DATA_KEY = 'excelPreviewData';
 /**
  * 表单预览独立页面
  *
- * 对齐 ecology 的 excelPreView：预览以独立页面承载（新标签页打开），按 Excel 网格还原布局。
+ * 按的 excelPreView：预览以独立页面承载（新标签页打开），按 Excel 网格还原布局。
  *
  * 双模式：
  * 1. **设计态预览**（默认）：布局由设计器「预览」按钮写入 localStorage，本页读取渲染。

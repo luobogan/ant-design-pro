@@ -12,7 +12,7 @@ interface Props {
 }
 
 /**
- * 主题使用查询面板（对标泛微 themesearch §15.5 A4）
+ * 主题使用查询面板（对标既有规范 themesearch §15.5 A4）
  * - 反查主题使用人员：某主题被哪些人显式偏好（对标 getAllHrmOfTheme）
  * - 查人员当前主题：显式偏好 + 生效主题（对标 getAllThemesOfUserId）
  * 与「批量指定」构成 指定 → 批量 → 反查 闭环。

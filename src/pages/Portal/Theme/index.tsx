@@ -49,7 +49,7 @@ const toHex = (c: any): string | undefined => {
 };
 
 /**
- * 门户主题中心（对标泛微 themestyle / themeappoint / themesearch 三件套，§15.5 A1/A3/A4）
+ * 门户主题中心（对标既有规范 themestyle / themeappoint / themesearch 三件套，§15.5 A1/A3/A4）
  *
  * 三个页签：
  * - 主题库：维护主题（配色/Logo/背景/定时），页面可绑定主题；
@@ -267,7 +267,7 @@ const PortalThemeManage: React.FC = () => {
           <Typography.Title level={4} style={{ margin: 0 }}>
             门户主题
           </Typography.Title>
-          <Text type="secondary">主题库 + 批量指定 + 使用查询（对标泛微 themestyle/themeappoint/themesearch）</Text>
+          <Text type="secondary">主题库 + 批量指定 + 使用查询（对标既有规范 themestyle/themeappoint/themesearch）</Text>
         </Space>
         <Space>
           <Button icon={<ReloadOutlined />} onClick={load}>

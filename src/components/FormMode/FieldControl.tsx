@@ -33,7 +33,7 @@ import { FIELD_COLOR, resolveVariant, useIsMobileViewport } from './fieldTokens'
  *   · `variant='mobile'`：触控友好控件（40px 高、16px 字号、开关化、纵向单选）
  *   · `variant='auto'`：按视口宽度（≤768px）自动切换，窗口缩放/旋屏实时响应
  *
- * 行为基准：对齐 `ExcelPreview.FieldCell`（原主运行态渲染器），保证改造不回归。
+ * 行为基准：按 `ExcelPreview.FieldCell`（原主运行态渲染器），保证改造不回归。
  * 页面层退化为「容器适配层」：
  *  · ExcelPreview  → 负责 <td> 布局 + Excel 单元格样式 + 节点权限
  *  · FieldRenderer → 负责 Form.Item 包裹 + 只读降级
@@ -201,7 +201,7 @@ export const FieldControl: React.FC<FieldControlProps> = (props) => {
       );
 
     case 'checkbox':
-      // 统一语义：**单个布尔**（对齐 ecology 复选框字段 htmlType=6，值 1/0）
+      // 统一语义：**单个布尔**（按复选框字段 htmlType=6，值 1/0）
       // 手机端会把本类型渲染为 Switch 开关（见 MobileFieldControl）
       return (
         <Checkbox

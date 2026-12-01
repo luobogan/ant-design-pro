@@ -4,7 +4,7 @@ import { getFieldPermByForm, type FieldPerm } from '@/services/formmode/fieldPer
 /**
  * 字段权限解析器类型。
  *
- * 与 `ExcelDesign/components/ExcelPreview.tsx` 导出的 `NodePermissionResolver`
+ * 与 `ExcelDesign/components/外部系统同类实现x` 导出的 `NodePermissionResolver`
  * **签名一致**，因此流程侧（审批渲染包 fieldPerms）与非流程侧（本 hook）可共用
  * 同一份渲染逻辑，无需为两套来源写两套解析。
  */

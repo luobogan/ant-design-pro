@@ -15,7 +15,7 @@ import {
 
 /**
  * 批量新增字段页面
- * 参考泛微 外部系统同类建模界面 中的 batchSetExcelField() 功能
+ * 参考既有规范 外部系统同类建模界面 中的 batchSetExcelField() 功能
  * 允许用户在一个界面中同时配置多个字段
  */
 const FieldBatchAdd: React.FC = () => {

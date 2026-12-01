@@ -338,7 +338,7 @@ const Workflow: React.FC = () => {
         ]}
       />
 
-      {/* 新增 / 编辑路径（对齐 ecology「添加路径」） */}
+      {/* 新增 / 编辑路径（按「添加路径」） */}
       <WorkflowDefFormModal
         open={addVisible}
         mode="add"

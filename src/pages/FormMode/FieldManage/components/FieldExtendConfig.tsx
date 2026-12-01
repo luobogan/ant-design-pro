@@ -22,7 +22,7 @@ interface FieldExtendConfigProps {
 
 /**
  * 字段扩展属性配置组件
- * 对标泛微E9的 expendattr 字段
+ * 对标既有规范的 expendattr 字段
  * 支持 SQL 计算、浏览框配置、树形配置等
  */
 const FieldExtendConfig: React.FC<FieldExtendConfigProps> = ({

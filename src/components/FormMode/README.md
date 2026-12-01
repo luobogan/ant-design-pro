@@ -58,7 +58,7 @@
 | `readOnly` | `boolean` | - | 只读（预览态/打印态），与 `disabled` 等价 |
 | `placeholder` | `string` | - | 占位符 |
 | `status` | `'' \| 'error'` | - | 校验失败红框 |
-| `browserType` | `number` | - | 仅 `browser`：E9 浏览按钮类型编号 |
+| `browserType` | `number` | - | 仅 `browser`：既有规范 浏览按钮类型编号 |
 | `multiple` | `boolean` | - | 仅 `browser`；不传按 `isBrowserTypeMultiple()` 推导 |
 | `maxLength` | `number` | `200` | 文本最大长度 |
 | `rows` | `number` | `3`(桌面)/`4`(手机) | textarea 行数 |
@@ -70,8 +70,8 @@
 
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
-| `browserType` | `number` | E9 编号（1 人力资源 / 2 部门 / 3 角色 / 4 岗位 / 18 分部 …） |
-| `value` / `onChange` | `any` / fn | 值（E9 为 id 逗号串） |
+| `browserType` | `number` | 既有规范 编号（1 人力资源 / 2 部门 / 3 角色 / 4 岗位 / 18 分部 …） |
+| `value` / `onChange` | `any` / fn | 值（既有规范 为 id 逗号串） |
 | `disabled` / `readOnly` | `boolean` | 禁用 / 只读 |
 | `multiple` | `boolean` | 覆盖单/多选（默认按类型语义） |
 | `showTypeTag` | `boolean` | 是否显示「人力资源/部门…」类型标签，默认 `true` |
@@ -105,13 +105,13 @@
 
 **值语义不变**（重要）：`checkbox` 仍是单布尔；`browser` 仍是 id 逗号串；`date` 仍是 `YYYY-MM-DD`、`datetime` 仍是 `YYYY-MM-DD HH:mm:ss`。换组件库不会导致已存数据读取不到。
 
-### 4.1 antd-mobile 主题对齐
+### 4.1 antd-mobile 主题按
 
 antd-mobile 通过 CSS 变量定制主题，`MobileFieldControl` 首次渲染时注入一次（`data-fm-adm-field` 标记，全局只注入一次）：
 
 ```css
 :root {
-  --adm-color-primary: #1677ff;   /* 对齐 antd 主色，否则手机端是 adm 默认蓝 */
+  --adm-color-primary: #1677ff;   /* 按 antd 主色，否则手机端是 adm 默认蓝 */
   --adm-color-text: #333333;
   --adm-color-border: #d9d9d9;
   ...

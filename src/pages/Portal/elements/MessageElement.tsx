@@ -11,7 +11,7 @@ export interface MessageElementProps {
   perPage?: number;
 }
 
-/** 消息分类（对齐 blade_message.category）：1 普通消息 / 2 流程通知 / 3 系统通知 */
+/** 消息分类（按 blade_message.category）：1 普通消息 / 2 流程通知 / 3 系统通知 */
 const CATEGORY_LABEL: Record<string, string> = {
   '1': '消息',
   '2': '流程通知',

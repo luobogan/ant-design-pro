@@ -16,7 +16,7 @@ export interface TodoElementProps {
   perPage?: number;
 }
 
-/** 紧急程度 → 颜色（对齐流程紧急度 0普通 1较急 2紧急） */
+/** 紧急程度 → 颜色（按流程紧急度 0普通 1较急 2紧急） */
 const urgencyColor: Record<number, string> = { 0: '#86909C', 1: '#FF7D00', 2: '#F53F3F' };
 
 /**

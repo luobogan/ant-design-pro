@@ -30,7 +30,7 @@ interface FieldRendererProps {
   /**
    * 字段级权限解析器（**非流程场景**运行期消费）。
    *
-   * <p>签名与 `ExcelDesign/components/ExcelPreview.tsx` 的 `NodePermissionResolver` 完全一致，
+   * <p>签名与 `ExcelDesign/components/外部系统同类实现x` 的 `NodePermissionResolver` 完全一致，
    * 因此流程侧（blade-workflow 渲染包）与非流程侧（本页面 + formmode 字段权限接口）
    * 可共用同一解析结果，无需两套逻辑。</p>
    *
@@ -54,12 +54,12 @@ interface FieldRendererProps {
  *
  * ⚠️ 编码修正（本组件此前按另一套编码解读字段，导致同一字段在不同页面渲染成不同控件）：
  *   后端 `FieldDefinition.fieldHtmlType` 返回的是编码 A（与 TableDesign 下拉项、
- *   EcologyFormImportServiceImpl 的 HTML_* 常量一致）：
+ *   LegacyFormImportServiceImpl 的 HTML_* 常量一致）：
  *     1文本 2多行文本 3浏览按钮 4选择框 5附件上传 6复选框 7特殊字段 8布局组件
  *   此前本组件误按 2浏览/3选择/4附件/5特殊/8下拉/9树形 解读，
  *   结果「人力资源/部门」等浏览按钮字段被渲染成空下拉框 —— 与 Excel 预览页表现不一致。
  *
- * 行为变化（因编码对齐所致，属修正）：
+ * 行为变化（因编码按所致，属修正）：
  *   · 选择框 type=3（复选框）由 `Checkbox.Group`（数组）统一为 `checkbox`（单布尔），与 Excel 预览一致
  *   · 时间由 `TimePicker`（HH:mm:ss）统一为 `datetime`（YYYY-MM-DD HH:mm:ss）
  *   · 整数/小数、保密字段此前退化成普通 Input，现已按类型正确渲染

@@ -449,7 +449,7 @@ const Dept: React.FC = () => {
     }
   };
 
-  // 封存/解封组织（对齐 ecology canceled 机制：封存可解封，删除前置校验由后端承担）
+  // 封存/解封组织（按canceled 机制：封存可解封，删除前置校验由后端承担）
   const handleToggleCanceled = async (record: Dept) => {
     const toCanceled = record.canceled === 1;
     try {

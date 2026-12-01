@@ -3,7 +3,7 @@ import { request } from '@umijs/max';
 const API_BASE_PATH = '/api/blade-formmode';
 
 /**
- * 字段权限项（与后端 `blade-formmode-api` 的 `FieldPermVO` 字段对齐）。
+ * 字段权限项（与后端 `blade-formmode-api` 的 `FieldPermVO` 字段按）。
  *
  * ⚠️ blade-workflow 侧有一个**同构** VO（`org.springblade.workflow.vo.FieldPermVO`），
  * 字段名与语义完全一致——因此前端解析器可无差别消费「流程渲染包」与「本接口」两侧数据。
@@ -11,7 +11,7 @@ const API_BASE_PATH = '/api/blade-formmode';
 export interface FieldPerm {
   /** 作用域：非流程场景固定 'main' */
   scope?: string;
-  /** 字段名（与 formData 的 key 对齐） */
+  /** 字段名（与 formData 的 key 按） */
   fieldName: string;
   /** 是否显示 */
   visible?: boolean;

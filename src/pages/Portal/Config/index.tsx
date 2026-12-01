@@ -18,7 +18,7 @@ const BOOLEAN_CODES = new Set([
 type DraftMap = Record<string, string>;
 
 /**
- * 门户配置项管理（对标泛微 portalconfig §16.6）
+ * 门户配置项管理（对标既有规范 portalconfig §16.6）
  * 后端：/config/list、/config/set、/config/value
  * 种子配置项均有真实消费点：isOpenMenuCache（菜单树缓存）、
  * canPageMaintainerSettingInViewpage（查看页编辑布局总开关）、portalStatEnabled（访问统计）。
@@ -150,7 +150,7 @@ const PortalConfigPage: React.FC = () => {
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        message="配置项为门户级键值开关（对标泛微 portalconfig）；保存后立即生效（后端进程内缓存同步刷新）。"
+        message="配置项为门户级键值开关（对标既有规范 portalconfig）；保存后立即生效（后端进程内缓存同步刷新）。"
         description="isOpenMenuCache：菜单树进程内缓存；canPageMaintainerSettingInViewpage：页面维护者查看页编辑布局总开关；portalStatEnabled：访问统计(PV/UV)记录。"
       />
       <Space style={{ marginBottom: 12 }}>

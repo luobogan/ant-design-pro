@@ -234,7 +234,7 @@ const WorkflowDesignPage: React.FC = () => {
   const [links, setLinks] = useState<WfNodeLink[]>([]);
   const [bpmn, setBpmn] = useState<string>('');
   const [activeTab, setActiveTab] = useState<string>('processCard');
-  // E9 functionSet 右键菜单：导入/导出/模板/日志/基础数据
+  // 既有规范 functionSet 右键菜单：导入/导出/模板/日志/基础数据
   const importFileRef = useRef<HTMLInputElement>(null);
   const [baseDataOpen, setBaseDataOpen] = useState(false);
   const [importHistoryOpen, setImportHistoryOpen] = useState(false);
@@ -762,7 +762,7 @@ const WorkflowDesignPage: React.FC = () => {
    * 打开「生成表单布局」设计器前，已发布流程先弹确认（不强制禁止）。
    *
    * 表单布局按 formId+layoutType+nodeKey 实时查表、无版本隔离，改了会**立即影响所有在途单据**
-   * （E9 也是这个口径）；BPMN 侧的版本/激活机制只隔离流程定义，不隔离布局。
+   * （既有规范 也是这个口径）；BPMN 侧的版本/激活机制只隔离流程定义，不隔离布局。
    * 若希望只影响新发起的流程，应「另存为新版本」后在新版本里改。
    */
   const openExcelDesign = (
@@ -1350,7 +1350,7 @@ const WorkflowDesignPage: React.FC = () => {
   );
 
   // 「图形编辑」页签：左画布 + 右信息栏。点画布节点 / 连线即在右侧栏显示其
-  // 节点操作信息 / 出口信息（对齐 ecology 的画布属性面板），无需切换页签。
+  // 节点操作信息 / 出口信息（按的画布属性面板），无需切换页签。
   const renderCanvasTab = () => {
     const currentNode = nodes.find((n) => n.nodeKey === selectedNodeKey);
     const currentLink =
@@ -1794,7 +1794,7 @@ const WorkflowDesignPage: React.FC = () => {
         ) : null}
       </Modal>
 
-      {/* 「表单内容 → 设计」弹框（核心版，仿 ecology 设置表单内容）：显示模式 + 显示模板设置 */}
+      {/* 「表单内容 → 设计」弹框（核心版，仿 既有规范 设置表单内容）：显示模式 + 显示模板设置 */}
       <FormContentDesignModal
         open={formContentOpen}
         defId={current?.id}
@@ -1826,7 +1826,7 @@ const WorkflowDesignPage: React.FC = () => {
         onSynced={refreshNodes}
       />
 
-      {/* 显示模板 → 初始化：仿 E9 的四步向导（模式 / 样式模板 / 字段属性 / 完成） */}
+      {/* 显示模板 → 初始化：仿 既有规范 的四步向导（模式 / 样式模板 / 字段属性 / 完成） */}
       <InitTemplateWizard
         open={initWizardOpen}
         formId={current?.formId ? String(current.formId) : undefined}

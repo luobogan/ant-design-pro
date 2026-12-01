@@ -5,7 +5,7 @@ import { statOverview, statCount, type StatRow } from '@/services/doc';
 /**
  * 内容引擎 - 统计页（菜单 path=/docengine/stat）。
  *
- * 对齐 E9「阅读量/著作/目录/部门/分部」5 类统计，但按「维度」参数化收口为一套
+ * 按「阅读量/著作/目录/部门/分部」5 类统计，但按「维度」参数化收口为一套
  * （原 5 套结构完全重复，此处避免重复维护）。
  */
 const dimLabel: Record<string, string> = {

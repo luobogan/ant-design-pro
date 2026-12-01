@@ -142,7 +142,7 @@ const requiredTip = (msg?: string | null): string => {
 
 const WorkflowTestPage: React.FC = () => {
   const [defs, setDefs] = useState<any[]>([]);
-  /** 路径类型（流程分类）字典：value=类型id，label=类型名称（对齐 ecology path_type） */
+  /** 路径类型（流程分类）字典：value=类型id，label=类型名称（按path_type） */
   const [wfTypes, setWfTypes] = useState<any[]>([]);
   /**
    * 支持 URL 直达：?defId=xxx&testUserId=yyy
@@ -179,7 +179,7 @@ const WorkflowTestPage: React.FC = () => {
   const viewNodes = result?.nodes || designNodes;
   const viewLinks = result?.links || designLinks;
 
-  // 默认查看节点＝「开始节点（申请人）」表单：对齐真实「发起流程」——先填申请人表单，再点「提交」推进。
+  // 默认查看节点＝「开始节点（申请人）」表单：按真实「发起流程」——先填申请人表单，再点「提交」推进。
   // 注意：开始节点在 instanceService.start 时已被引擎自动完成、不生成待办，所以它不是「当前(待办)节点」，
   // 但它是测试的起点表单；在此填值提交，后端 step() 会以提交值做开始节点必填校验并推进实例。
   // 用户用「查看节点」下拉手动选过之后（viewNodeKey 非空）不再自动切换。
@@ -207,7 +207,7 @@ const WorkflowTestPage: React.FC = () => {
   /** 必填阻塞提示文案（带具体字段名，与 ExcelPreview 同口径） */
   const blockTip = useMemo(() => requiredTip(startBlockMsg), [startBlockMsg]);
 
-  // ── 交互式测试（对齐 ecology 流程测试页：开始测试 → 自动测试 / 暂停，或手动提交）──
+  // ── 交互式测试（按流程测试页：开始测试 → 自动测试 / 暂停，或手动提交）──
   /** 自动测试循环是否在跑（点「暂停」置 false 后循环自然退出） */
   const [autoRunning, setAutoRunning] = useState(false);
   const autoRef = useRef(false);
@@ -474,7 +474,7 @@ const WorkflowTestPage: React.FC = () => {
       followRef.current = true;
       setResult(data);
       // 发起/重新发起后回到「开始节点（申请人）」表单（defaultNodeKey），不直接跳到当前待办节点：
-      // 对齐真实发起流程——先从申请人表单开始填写，提交后再自动跟随到新的当前节点。
+      // 按真实发起流程——先从申请人表单开始填写，提交后再自动跟随到新的当前节点。
       setViewNodeKey(undefined);
       loadHistory();
       if (isRealInstId(data?.instId)) {
@@ -626,7 +626,7 @@ const WorkflowTestPage: React.FC = () => {
         } catch (e: any) {
           const msg = e?.msg || e?.message || '自动测试中断';
           // 开始节点（或权限矩阵）必填未填 → 暂停并提示补填，用户手动提交后自动继续
-          // （对齐 ecology「必填阻塞」：提示补填而不是直接报错中断）
+          // （按「必填阻塞」：提示补填而不是直接报错中断）
           if (/必填/.test(msg)) {
             resumeAutoRef.current = true;
             setStartBlockMsg(msg);
@@ -1149,7 +1149,7 @@ const WorkflowTestPage: React.FC = () => {
         </Card>
       )}
 
-      {/* 对齐 ecology「自动测试」页：左 = 节点/出口/场景 + 测试日志 + 测试历史，右 = 节点审批情况（流程表单 / 流程图 / 流程状态） */}
+      {/* 按「自动测试」页：左 = 节点/出口/场景 + 测试日志 + 测试历史，右 = 节点审批情况（流程表单 / 流程图 / 流程状态） */}
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={24} lg={10} xl={9}>
           <Card size="small" title="节点与出口" style={{ marginBottom: 12 }}>

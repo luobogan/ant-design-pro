@@ -1,5 +1,5 @@
 /**
- * 门户「个人通用设置菜单」（对标泛微 ecology portalmenu accountmore）
+ * 门户「个人通用设置菜单」（对标既有规范 portalmenu accountmore）
  *
  * 菜单路由：/portal/accountmore → 组件 ./pages/Portal/AccountMore/index.tsx
  *   （path 末段 accountmore 经 toPascalCase → Accountmore，目录名一致）
@@ -14,7 +14,7 @@ import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { portalApi } from '@/services/portal';
 import type { AccountMoreSaveData, AccountMoreVO } from '@/services/portal';
 
-/** 字体大小（对齐 blade_portal_setting.font_size 注释：1大 2中 3默认） */
+/** 字体大小（按 blade_portal_setting.font_size 注释：1大 2中 3默认） */
 const FONT_SIZE_OPTIONS = [
   { value: 1, label: '大' },
   { value: 2, label: '中' },
@@ -101,7 +101,7 @@ const AccountMore: React.FC = () => {
             个人通用设置菜单
           </Typography.Title>
           <Typography.Text type="secondary">
-            对标泛微 portalmenu accountmore（ACCOUNTMOREMENUINFO + HrmUserSetting 个人字体/布局）
+            对标既有规范 portalmenu accountmore（ACCOUNTMOREMENUINFO + HrmUserSetting 个人字体/布局）
           </Typography.Text>
         </Space>
         <Space>

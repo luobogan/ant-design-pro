@@ -25,9 +25,9 @@ import { OdocDocField } from './OdocDocPicker';
  * `fieldTypes.ts` 的 BROWSER_TYPE_LABEL_MAP，本组件自动支持。
  */
 export interface BrowserControlProps {
-  /** 浏览按钮类型（ecology 35+ 编号空间） */
+  /** 浏览按钮类型（既有规范 35+ 编号空间） */
   browserType?: number;
-  /** 值：id 逗号串（E9 数据格式） */
+  /** 值：id 逗号串（既有规范 数据格式） */
   value?: any;
   onChange?: (value: any) => void;
   disabled?: boolean;

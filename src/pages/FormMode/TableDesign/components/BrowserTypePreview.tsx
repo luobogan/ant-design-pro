@@ -6,7 +6,7 @@ import { getBrowserTypeLabel, mapFieldToControlType } from '@/components/FormMod
 export interface BrowserTypePreviewProps {
   open: boolean;
   fieldLabel?: string;
-  /** 浏览按钮类型（ecology 35+ 编号空间） */
+  /** 浏览按钮类型（既有规范 35+ 编号空间） */
   browserType?: number;
   onClose: () => void;
 }

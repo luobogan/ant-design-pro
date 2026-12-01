@@ -23,7 +23,7 @@ interface Props {
 
 /**
  * 门户授权编辑器（页面/菜单可见范围共用）
- * 对标泛微 commonshareinfo / elementshareinfo（§14.3）：全员开关 + 部门树选择 + 人员搜索 + 角色选择，
+ * 对标既有规范 commonshareinfo / elementshareinfo（§14.3）：全员开关 + 部门树选择 + 人员搜索 + 角色选择，
  * 已选项以标签展示（部门名/人员名/角色名反显），可移除。未配置授权 = 全员可见（由后端口径决定）。
  */
 const PortalShareEditor: React.FC<Props> = ({ all, onAllChange, items, onItemsChange }) => {

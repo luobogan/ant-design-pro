@@ -58,7 +58,7 @@ import FlowDiagram from '@/pages/FormMode/Test/components/FlowDiagram';
 /**
  * 流程测试页右侧「节点审批情况」面板
  *
- * 对齐 ecology 自动测试页右侧：顶部是「节点审批情况：{nodeName}」+ 操作按钮，
+ * 按自动测试页右侧：顶部是「节点审批情况：{nodeName}」+ 操作按钮，
  * 其下是节点徽标 + 三个页签：
  *   1. 流程表单：嵌套完整的流程表单（ApprovalFormRender）+ 签字意见；
  *   2. 流程图  ：只读 BPMN 画布（FlowDiagram），按测试结果标记走通/走不通/当前节点；
@@ -151,7 +151,7 @@ const menuLabel = (code: string) => MENUS_OPTIONS.find((o) => o.value === code)?
  */
 const MAX_USER_NAME_RETRY = 5;
 
-/** 流转动作（wf_approval_log.log_type，对齐 WfApprovalLog 常量）→ 展示文案 */
+/** 流转动作（wf_approval_log.log_type，按 WfApprovalLog 常量）→ 展示文案 */
 const LOG_ACTION: Record<string, string> = {
   '0': '通过',
   '2': '提交',
@@ -533,7 +533,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const [rejectCandidates, setRejectCandidates] = useState<any>(null);
   /** 用户在弹窗里选中的退回目标节点 key */
   const [rejectTargetKey, setRejectTargetKey] = useState<string | undefined>(undefined);
-  /** 退回后再提交的处理方式：1=逐级审批（缺省） 2=直达本节点（对齐 ecology 退回设置弹窗） */
+  /** 退回后再提交的处理方式：1=逐级审批（缺省） 2=直达本节点（按退回设置弹窗） */
   const [rejectResubmitMode, setRejectResubmitMode] = useState<number>(1);
   /** 附件（仅本地暂存；后端持久化接口待接入，与正式办理页同口径） */
   const [fileList, setFileList] = useState<any[]>([]);
@@ -734,7 +734,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const formEditable = !preview && (testMode ? !!hasPending : !!taskId);
 
   /**
-   * 签字意见是否必填（对齐 ecology「意见必填」三态，与「正式办理页」同口径）：
+   * 签字意见是否必填（按「意见必填」三态，与「正式办理页」同口径）：
    *  never=从不要求 / all=所有操作均必填 / byOperation=仅指定操作必填（如只「退回」必填）。
    *  未配置时回退旧字段 `opinionRequired`（等价于 all）。
    */
@@ -767,7 +767,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     let allowed = (
       menusUnset ? all : all.filter((c) => (pkg.allowMenus || []).map(String).includes(c))
     ).filter((c) => c !== 'custom');
-    // 创建节点(nodeType=0)：对齐「正式发起页」开始节点的操作集 —— 仅 提交/保存/打印/填写意见/附件。
+    // 创建节点(nodeType=0)：按「正式发起页」开始节点的操作集 —— 仅 提交/保存/打印/填写意见/附件。
     // 退回/转发/转办/加签/传阅/征询/催办等在第一个节点无意义（无上游可退回，且发起页本就不给这些），
     // 测试页与正式页在开始节点保持菜单完全一致，避免出现「开始节点却显示退回」的差异。
     const atStartNode = (nodes || []).some(
@@ -1225,7 +1225,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     );
   };
 
-  // 前 3 个外露，其余收进「⋯」更多菜单（对齐 ecology 表单右上角的紧凑按钮栏）
+  // 前 3 个外露，其余收进「⋯」更多菜单（按表单右上角的紧凑按钮栏）
   const inlineMenus = menus.slice(0, 3);
   const moreMenus = menus.slice(3);
 
@@ -1456,7 +1456,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                       run('submit');
                     }}
                   />
-                  {/* 签字意见固定在流程表单最下方（对齐 ecology 流程处理页） */}
+                  {/* 签字意见固定在流程表单最下方（按流程处理页） */}
                   {/* 签字意见：受节点「签字意见设置」约束 ——
                       hideArea=整块不显示；hideInput=仅隐藏输入框（历史意见仍见下方「流转意见」） */}
                   {!preview &&
@@ -1483,7 +1483,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                       </div>
                     )}
                   {/* 流转意见：本实例全部节点的审批/流转记录。
-                      切到下一节点（或归档节点）后即能看到上一节点的流转意见（对齐 ecology 处理页）。 */}
+                      切到下一节点（或归档节点）后即能看到上一节点的流转意见（按处理页）。 */}
                   {/* 意见显示范围：none=整块不展示 */}
                   {pkg?.opinionViewMode !== 'none' && (
                     <div style={{ marginTop: 14 }}>
@@ -1536,7 +1536,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                                         <RichTextView html={l.opinion} style={{ fontSize: 12 }} />
                                       </div>
                                     ) : null}
-                                    {/* 第三行：时间 + [节点名 / 动作]（对齐参照系统） */}
+                                    {/* 第三行：时间 + [节点名 / 动作]（按参照系统） */}
                                     <Space size={6} wrap>
                                       <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
                                         {l.operateTime || ''}
@@ -1646,7 +1646,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                 </div>
               ),
             },
-            // 相关资源：**实例存在才显示**（对齐 ecology requestid>0 才渲染该页签）。
+            // 相关资源：**实例存在才显示**（按requestid>0 才渲染该页签）。
             // 内容由后端按「资源类表单字段」从业务数据抽取（相关流程/相关文档/附件），只读汇总。
             ...(instanceId
               ? [
@@ -1672,7 +1672,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
       >
         {modalType === 'reject' ? (
           <>
-            {/* 请选择退回节点：radio 表格（节点名称 / 操作者），对齐 ecology「退回设置」弹窗。
+            {/* 请选择退回节点：radio 表格（节点名称 / 操作者），按「退回设置」弹窗。
                 未点选时生效选中 = 后端默认退回节点（defaultNodeKey），与展示态保持一致。 */}
             <div style={{ marginBottom: 8 }}>请选择退回节点</div>
             {(rejectCandidates?.nodes?.length || 0) > 0 ? (
@@ -1724,7 +1724,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                 确认退回？流程将回退到上一节点（或节点配置的默认退回节点），并保持流程继续运行。
               </div>
             )}
-            {/* 退回后再提交的处理方式（对齐 ecology）：逐级审批=重新按顺序经过各节点；
+            {/* 退回后再提交的处理方式（按）：逐级审批=重新按顺序经过各节点；
                 直达本节点=重新提交时跳过中间节点，直接回到本次执行退回的节点 */}
             <div style={{ margin: '16px 0 8px' }}>退回后再提交的处理方式</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

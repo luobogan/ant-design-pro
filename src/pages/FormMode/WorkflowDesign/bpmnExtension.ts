@@ -13,11 +13,11 @@
  * 设计要点：
  * - 只动 `extensionElements.values` 中 `$type === 'wf:node' / 'wf:link' / 'wf:processMeta'`，
  *   不影响 camunda 等其它扩展。
- * - 标量属性一律以字符串落扩展（与后端 String 类型对齐），面板按需 parse。
+ * - 标量属性一律以字符串落扩展（与后端 String 类型按），面板按需 parse。
  * - `extJson` / `extraOperations` 走文本体（`isBody`），可承载任意 JSON / 多行文本。
  */
 
-/** 操作者（对齐 wf_node_operator，含操作组名/可见性/生效条件/协办等全部字段） */
+/** 操作者（按 wf_node_operator，含操作组名/可见性/生效条件/协办等全部字段） */
 export interface WfOperator {
   groupNo?: string;
   opType?: string;
@@ -43,7 +43,7 @@ export interface WfFieldPerm {
   scope?: string;
   field: string;
   perm: string; // 0隐藏 1只读 2可编辑 3必填
-  /** 三维度：1=是 0=否（后端 WfFieldPermExt 对齐；perm 为聚合口径，三维度为细粒度口径） */
+  /** 三维度：1=是 0=否（后端 WfFieldPermExt 按；perm 为聚合口径，三维度为细粒度口径） */
   visible?: string;
   editable?: string;
   required?: string;
@@ -59,7 +59,7 @@ export interface WfDetailPerm {
   required?: string;
 }
 
-/** 明细表字段过滤（wf:detailFilter，对齐后端 WfDetailFilterExt：逐字段比较规则） */
+/** 明细表字段过滤（wf:detailFilter，按后端 WfDetailFilterExt：逐字段比较规则） */
 export interface WfDetailFilter {
   dtIndex?: string; // 明细表序号（1 起）
   modeType?: string;
@@ -69,7 +69,7 @@ export interface WfDetailFilter {
   isRequired?: string;
 }
 
-/** 节点级明细表整表权限（wf:detailTablePerm，对齐后端 WfDetailTablePermExt） */
+/** 节点级明细表整表权限（wf:detailTablePerm，按后端 WfDetailTablePermExt） */
 export interface WfDetailTablePerm {
   dtIndex?: string;
   canAdd?: string;
@@ -83,7 +83,7 @@ export interface WfDetailTablePerm {
   openPaging?: string;
 }
 
-/** 超时规则（wf:timeout，对齐 wf_node_timeout） */
+/** 超时规则（wf:timeout，按 wf_node_timeout） */
 export interface WfTimeout {
   seq?: string;
   enabled?: string;
@@ -116,7 +116,7 @@ export interface WfRight {
   rightValue?: string;
 }
 
-/** 操作菜单（wf:operation，对齐 wf_custom_operation + right） */
+/** 操作菜单（wf:operation，按 wf_custom_operation + right） */
 export interface WfOperation {
   btnName?: string;
   btnOrder?: string;
@@ -170,7 +170,7 @@ export interface WfLinkExt {
   viaGatewayKey?: string;
   /** 出口附加操作（多行文本，原 wf_node_link.extra_operations） */
   extraOperations?: string;
-  /** E9 MoreMenu：出口名称/生成编号/出口提示/导出条件 */
+  /** 既有规范 MoreMenu：出口名称/生成编号/出口提示/导出条件 */
   linkName?: string;
   numberRule?: string;
   tip?: string;

@@ -52,8 +52,8 @@ export const focusRichText = (containerId: string) => {
   container?.scrollIntoView({ block: 'center' });
 };
 
-// 完整工具栏（对齐 FluentEditor 官方能力）：撤销/清除、字体、标题、字号、BISU、
-// 颜色、上下标、列表、缩进、对齐、引用代码块、链接图片、表格、公式、emoji、@提醒、全屏
+// 完整工具栏（按 FluentEditor 官方能力）：撤销/清除、字体、标题、字号、BISU、
+// 颜色、上下标、列表、缩进、按、引用代码块、链接图片、表格、公式、emoji、@提醒、全屏
 const FULL_TOOLBAR: any[] = [
   ['undo', 'redo', 'clean'],
   [{ font: ['simsun', 'simhei', 'yahei', 'kaiti', 'fangsong', 'arial', 'times-new-roman', false] }], // 字体(含中文)
@@ -64,7 +64,7 @@ const FULL_TOOLBAR: any[] = [
   [{ script: 'sub' }, { script: 'super' }],                    // 下标 / 上标
   [{ list: 'ordered' }, { list: 'bullet' }],                   // 有序 / 无序列表
   [{ indent: '-1' }, { indent: '+1' }],                        // 减少 / 增加缩进
-  [{ align: [] }],                                             // 对齐
+  [{ align: [] }],                                             // 按
   [{ 'line-height': ['1', '1.5', '1.75', '2', '2.5', '3', false] }], // 行高
   ['blockquote', 'code-block'],                                // 引用 / 代码块
   ['link', 'image', 'file'],                                   // 链接 / 图片 / 上传文件
@@ -375,7 +375,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       'ql-blockquote': '引用', 'ql-code-block': '代码块',
       'ql-header': '标题', 'ql-font': '字体', 'ql-size': '字号',
       'ql-color': '文字颜色', 'ql-background': '背景色',
-      'ql-script': '上标/下标', 'ql-list': '列表', 'ql-indent': '缩进', 'ql-align': '对齐',
+      'ql-script': '上标/下标', 'ql-list': '列表', 'ql-indent': '缩进', 'ql-align': '按',
       'ql-link': '插入链接', 'ql-image': '插入图片', 'ql-file': '上传文件',
       'ql-table': '插入表格', 'ql-formula': '插入公式', 'ql-emoji': '插入表情',
       'ql-reminder': '@提醒', 'ql-fullscreen': '全屏', 'ql-direction': '文字方向',

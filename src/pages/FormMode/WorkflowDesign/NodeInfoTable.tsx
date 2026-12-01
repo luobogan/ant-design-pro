@@ -102,7 +102,7 @@ const emptyExtJson = () =>
 /**
  * 节点信息列表（可编辑）。
  *
- * 对齐 ecology「流转设置 → 节点信息」的字段：节点名称 / 节点类型 / 操作者 / 表单内容 /
+ * 按「流转设置 → 节点信息」的字段：节点名称 / 节点类型 / 操作者 / 表单内容 /
  * 操作菜单 / 节点前附加操作 / 节点后附加操作 / 子流程设置 / 标题显示设置 / 签字意见设置 /
  * 流程异常处理 / 表单日志查看范围 / 指定流转。
  * 一行一个节点，即改即存（画布自动保存 saveBpmn 持久化 `wf:` 扩展）：
@@ -142,10 +142,10 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
   const [settingCell, setSettingCell] = useState<{ nodeKey: string; key: string } | undefined>();
   /** 正在编辑设置项的草稿行下标（draftMode） */
   const [settingDraftIndex, setSettingDraftIndex] = useState<number | undefined>();
-  /** 正在编辑「操作菜单」的真实节点 key / 草稿行下标（E9 形态：独立弹窗承载） */
+  /** 正在编辑「操作菜单」的真实节点 key / 草稿行下标（既有规范 形态：独立弹窗承载） */
   const [menuNodeKey, setMenuNodeKey] = useState<string | undefined>();
   const [menuDraftIndex, setMenuDraftIndex] = useState<number | undefined>();
-  /** 正在编辑「前/后附加操作」的目标（E9 形态：独立弹窗承载） */
+  /** 正在编辑「前/后附加操作」的目标（既有规范 形态：独立弹窗承载） */
   const [extraCell, setExtraCell] = useState<
     { nodeKey?: string; draftIndex?: number; field: 'preOperate' | 'postOperate' } | undefined
   >();
@@ -409,7 +409,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
 
   /**
    * 前/后附加操作单元格：摘要 + 「设置」。
-   * 对齐 E9——附加操作是独立弹窗（选类型 / 填目标内容 / 写脚本 / 失败处理），
+   * 按——附加操作是独立弹窗（选类型 / 填目标内容 / 写脚本 / 失败处理），
    * 行内单行输入框既装不下也无法表达类型与失败策略。
    */
   const renderExtraCell = (r: any, field: 'preOperate' | 'postOperate') => {
@@ -645,7 +645,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
     {
       title: '操作菜单',
       width: 170,
-      // 对齐 E9：点「设置」打开独立弹窗配置（改显示名 / 启停 / 顺序 / 默认），
+      // 按：点「设置」打开独立弹窗配置（改显示名 / 启停 / 顺序 / 默认），
       // 格子内只显示摘要，避免行内多选塞不下且无法配名称与顺序。
       render: (_: any, r: WfProcessNode) => {
         /**
@@ -933,7 +933,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
         onClose={() => setCustomNode(null)}
       />
 
-      {/* 操作菜单：独立弹窗（E9 形态），格子内点「设置」打开 */}
+      {/* 操作菜单：独立弹窗（既有规范 形态），格子内点「设置」打开 */}
       <NodeOperateMenuModal
         open={menuNodeKey != null || menuDraftIndex != null}
         draftMode={menuDraftIndex != null}
@@ -956,7 +956,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
         }}
       />
 
-      {/* 节点前/后附加操作：独立弹窗（E9 形态），格子内点「设置」打开 */}
+      {/* 节点前/后附加操作：独立弹窗（既有规范 形态），格子内点「设置」打开 */}
       <NodeExtraOperateModal
         open={!!extraCell}
         field={extraCell?.field ?? 'preOperate'}

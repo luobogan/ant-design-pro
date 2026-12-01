@@ -11,7 +11,7 @@ import {
 /**
  * 「归档与撤回」配置面板（流程级）。
  *
- * <p>对标 E9（`workflow_base`）：{@code isoverrb}（归档可强制收回）、{@code isoveriv}（归档可干预）、
+ * <p>对标 既有规范（`workflow_base`）：{@code isoverrb}（归档可强制收回）、{@code isoveriv}（归档可干预）、
  * {@code isrejectremind}（退回是否提醒）等流程级开关；节点级退回配置（允许被撤回的节点 / 排除选择 /
  * 节点前附加操作）在「流转设置 → 节点信息 → 退回设置」中配置。</p>
  *
@@ -59,7 +59,7 @@ const DEFAULT_STATE: FormState = {
   recallTargetNodeKeys: [],
 };
 
-/** 强制收回落点范围选项（与后端 WfArchiveRecallPolicy.SCOPE_* 对齐） */
+/** 强制收回落点范围选项（与后端 WfArchiveRecallPolicy.SCOPE_* 按） */
 const SCOPE_OPTIONS = [
   { label: '仅创建节点', value: 'create' },
   { label: '已办节点 + 创建节点', value: 'history' },
@@ -199,7 +199,7 @@ const ArchiveRecallPanel: React.FC<ArchiveRecallPanelProps> = ({
 
       <Card size="small" title="归档管理（流程级）">
         <Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          对标 E9「归档可强制收回 / 归档可干预」。配置在<strong>流程设计</strong>侧录入，
+          对标 既有规范「归档可强制收回 / 归档可干预」。配置在<strong>流程设计</strong>侧录入，
           <strong>流程监控</strong>按同一份配置决定「强制归档 / 强制收回 / 回退」的可用性，
           后端接口亦按同一份配置强校验（隐藏的按钮无法越权调用）。
         </Paragraph>
@@ -241,7 +241,7 @@ const ArchiveRecallPanel: React.FC<ArchiveRecallPanelProps> = ({
                 onChange={(v) => set('recallFromArchiveEnabled', v)}
               />
               <Text type="secondary" style={{ fontSize: 12 }}>
-                对标 E9 <Text code>isoverrb</Text>：已归档实例可被强制收回并重新办理。
+                对标 既有规范 <Text code>isoverrb</Text>：已归档实例可被强制收回并重新办理。
               </Text>
             </Space>
           </Col>
@@ -253,7 +253,7 @@ const ArchiveRecallPanel: React.FC<ArchiveRecallPanelProps> = ({
                 onChange={(v) => set('interveneFromArchiveEnabled', v)}
               />
               <Text type="secondary" style={{ fontSize: 12 }}>
-                对标 E9 <Text code>isoveriv</Text>：已归档实例可被回退 / 流转到指定节点。
+                对标 既有规范 <Text code>isoveriv</Text>：已归档实例可被回退 / 流转到指定节点。
               </Text>
             </Space>
           </Col>
@@ -286,7 +286,7 @@ const ArchiveRecallPanel: React.FC<ArchiveRecallPanelProps> = ({
           </Col>
           <Col span={12}>
             <Space direction="vertical" size={4}>
-              <Tooltip title="对齐 E9 workflow_base.isrejectremind：总闸关闭时，节点级「提醒已走过节点」不生效">
+              <Tooltip title="按workflow_base.isrejectremind：总闸关闭时，节点级「提醒已走过节点」不生效">
                 <Text strong>允许前端用户选择是否提醒</Text>
               </Tooltip>
               <Switch checked={form.remindSelect} onChange={(v) => set('remindSelect', v)} />

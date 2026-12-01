@@ -9,7 +9,7 @@ import PortalShareEditor, { type ShareItem } from '../components/PortalShareEdit
 const { Text } = Typography;
 
 /**
- * 快捷搜索管理（对标泛微 quicksearchmanage §14.2 H）
+ * 快捷搜索管理（对标既有规范 quicksearchmanage §14.2 H）
  * 后端：/quick-search/list、/quick-search/submit、/quick-search/remove、
  *       /quick-search/share/list、/quick-search/share/set
  * 总开关在「门户应用设置 → quickSearchEnabled」（blade_portal_setting）。

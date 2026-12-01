@@ -1,11 +1,11 @@
 /**
  * 明细表「序号列 / 列合计」纯计算逻辑
  *
- * <p>从 {@code ExcelPreview.tsx} 抽出为纯函数，目的是**可单测**——
+ * <p>从 {@code 外部系统同类实现x} 抽出为纯函数，目的是**可单测**——
  * 设计器主体是 Univer canvas（无 DOM 单元格），Playwright 无法直接操作格子，
  * 因此这两个算法必须用单元测试验证。</p>
  *
- * <p>对齐泛微 E9：</p>
+ * <p>按：</p>
  * <ul>
  *   <li>序号列 = etype 22（serialNum）</li>
  *   <li>合计字段 = etype 19（sumValue），合计标签 = etype 18（sumName）</li>
@@ -54,7 +54,7 @@ const buildPosFieldMap = (dtSheets: any[]): Record<string, string> => {
  * （{@code prefix} = {@code dt{idx}__}）下前 {@code rowCount} 行的值，
  * 仅累加可解析为有限数值的项（空串 / null / 非数值跳过）。</p>
  *
- * <p>说明：E9 的「赋主字段」(maincal) 在此基础上再把合计写回主表字段，
+ * <p>说明：既有规范 的「赋主字段」(maincal) 在此基础上再把合计写回主表字段，
  * 属后续增强（需后端保存链路配合），此处只负责「算」。</p>
  *
  * @param dtSheets  明细子画布布局（含 cellData）

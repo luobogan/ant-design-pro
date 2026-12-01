@@ -12,7 +12,7 @@ import {
 
 const { Text } = Typography;
 
-/** 公式弹框「数据」面板的字段项：scope 用于按主表/明细表/标签页分组（对齐 E9 WeaTransferList） */
+/** 公式弹框「数据」面板的字段项：scope 用于按主表/明细表/标签页分组（按WeaTransferList） */
 export interface FormulaDataField {
   label: string;
   value: string;
@@ -51,7 +51,7 @@ interface FormulaDialogProps {
   onManageCustomFunctions?: () => void;
 }
 
-/** E9 计算符：+ - > ≥ = × ÷ < ≤ ≠ ( ) % 空格 + 退格 */
+/** 既有规范 计算符：+ - > ≥ = × ÷ < ≤ ≠ ( ) % 空格 + 退格 */
 const OPERATORS = ['+', '-', '*', '/', '>', '>=', '=', '<', '<=', '<>', '(', ')', ',', ' '];
 
 const HELP = [
@@ -69,9 +69,9 @@ const splitFormulaCfg = (item: any): { expr: string; cfg: FormulaConfig } => {
 };
 
 /**
- * E9 风格「插入公式」弹框（轻量版）。
+ * 既有规范 风格「插入公式」弹框（轻量版）。
  *
- * 对齐 `FormularDialog.js`(830×690 WeaDialog) 的布局：
+ * 按 `FormularDialog.js`(830×690 WeaDialog) 的布局：
  *  - 顶部：公式名称 / 目标字段 / 触发动作 / 金额大写
  *  - 中部：多行表达式编辑区 + 14 个计算符按钮 + 语法帮助 + 选择单元格
  *  - 底部左「数据」面板（按主表/明细表/标签页分组 + 搜索 + 双击插入字段引用）
@@ -96,7 +96,7 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
 }) => {
   const [expr, setExpr] = useState('');
   const [cfg, setCfg] = useState<FormulaConfig>({});
-  // 公式列表（一格多公式，对齐 E9 workflow_formula_htmllayout）：index 0 = 主公式
+  // 公式列表（一格多公式，按workflow_formula_htmllayout）：index 0 = 主公式
   const [list, setList] = useState<FormulaConfig[]>([]);
   // 当前正在编辑的公式在列表中的下标
   const [activeIdx, setActiveIdx] = useState(0);
@@ -321,7 +321,7 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
-        {/* ── 公式列表（一格多公式，对齐 E9 workflow_formula_htmllayout） ── */}
+        {/* ── 公式列表（一格多公式，按workflow_formula_htmllayout） ── */}
         <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text strong style={{ fontSize: 12 }}>

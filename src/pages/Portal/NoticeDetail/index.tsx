@@ -7,7 +7,7 @@ import { portalApi } from '@/services/portal';
 
 const { Title, Paragraph } = Typography;
 
-/** 公告分类（对齐 blade_notice.category） */
+/** 公告分类（按 blade_notice.category） */
 const CATEGORY_LABEL: Record<string, string> = {
   '1': '通知',
   '2': '公告',

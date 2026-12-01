@@ -15,7 +15,7 @@ import {
   CopyOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
-// 布局级代码块（可执行脚本）：对齐 ecology 表单加载时 loadScript() 注入执行脚本的行为
+// 布局级代码块（可执行脚本）：按表单加载时 loadScript() 注入执行脚本的行为
 import { LAYOUT_SCRIPT_HOST_ID, getLayoutScript, runLayoutScript } from '../utils/runLayoutScript';
 // 字段 / 表头 DOM id 方案：让代码块中的 JS 能按 id 直接访问与操作字段
 import {
@@ -44,7 +44,7 @@ import {
   useCustomFunctionContext,
   useCustomFunctionResolver,
 } from '../utils/customFunctionRuntime';
-// 金额大写（E9 numberChangeToChinese）
+// 金额大写（既有规范 numberChangeToChinese）
 import { numberToChineseCapital } from '../utils/amountChinese';
 import {
   findTabCellPos,
@@ -90,7 +90,7 @@ interface FieldMeta {
    *  detailTableMarker=主表「明细表标记」格（对应 detailTable 序号），
    *  element=「插入」类非字段元素（运行期由 ElementNodes 单独渲染，不参与字段值收集/必填校验） */
   cellType?: 'label' | 'field' | 'detailTableMarker' | 'element';
-  /** element 格：元素类型与配置（≈ E9 etype / jsonparam），见 elementSchema.ts */
+  /** element 格：元素类型与配置（≈ 既有规范 etype / jsonparam），见 elementSchema.ts */
   elementType?: string;
   elementConfig?: Record<string, any>;
   /** 明细表标记格对应的明细表序号 */
@@ -103,7 +103,7 @@ interface FieldMeta {
   browserType?: number;
   required: boolean;
   readonly: boolean;
-  /** 字段属性：0=不显示 1=只读 2=可编辑 3=必填（参照 ecology viewAttr） */
+  /** 字段属性：0=不显示 1=只读 2=可编辑 3=必填（参照 既有规范 viewAttr） */
   fieldAttr?: number;
   /** 禁止手工编辑（onlyShow）：显示但不可手动修改；仅 可编辑(2)/必填(3) 有效 */
   onlyShow?: boolean;
@@ -117,7 +117,7 @@ interface FieldMeta {
 
 interface CellDataItem {
   v: string | number | boolean | null;
-  /** 公式表达式（Univer 的 f；对齐 E9 外部系统同类设计器实现:296-298 的 formula 标记） */
+  /** 公式表达式（Univer 的 f；按外部系统同类实现 的 formula 标记） */
   f?: string;
   /** 公式格配置（目标字段 / 触发时机 / 金额大写） */
   formulaCfg?: FormulaConfig;
@@ -142,7 +142,7 @@ interface SheetLayoutData {
   columnData?: Record<string, { w: number }>;
   /** 合并单元格信息：保留 Excel 网格布局（预览还原合并单元格） */
   mergedCells?: { row: number; col: number; rowSpan: number; colSpan: number }[];
-  /** 整表背景图（sheet 级，对齐 E9 ss.backgroundImage） */
+  /** 整表背景图（sheet 级，按ss.backgroundImage） */
   backgroundImage?: string;
 }
 
@@ -152,7 +152,7 @@ interface WorkbookLayoutData {
   sheetOrder: string[];
   sheets: Record<string, SheetLayoutData>;
   version: string;
-  /** 整表背景图（对齐 E9 datajson 顶层 backgroundImage） */
+  /** 整表背景图（按datajson 顶层 backgroundImage） */
   backgroundImage?: string;
 }
 
@@ -161,7 +161,7 @@ const cellKey = (sheetId: string, row: number, col: number) => `${sheetId}__${ro
 
 /**
  * 按字段名定位字段格坐标 key（`${sheetId}__${row}__${col}`）。
- * 用于公式「结果写入字段」（E9 destfield）：把公式结果落到目标字段所在的表单值 key 上。
+ * 用于公式「结果写入字段」（既有规范 destfield）：把公式结果落到目标字段所在的表单值 key 上。
  */
 const findFieldCellKey = (sheet: SheetLayoutData, fieldName: string): string | null => {
   if (!fieldName) return null;
@@ -180,7 +180,7 @@ const findFieldCellKey = (sheet: SheetLayoutData, fieldName: string): string | n
 
 // ──────────────────────────────────────────────
 // 设备识别：PC / 手机 双模式并存，默认按设备自动切换
-// （ecology 的 exceldesign 无独立移动端布局文件 → 移动端是在渲染层对同一份布局重排）
+// （既有规范 的 exceldesign 无独立移动端布局文件 → 移动端是在渲染层对同一份布局重排）
 // ──────────────────────────────────────────────
 const detectMobile = (): boolean => {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
@@ -409,7 +409,7 @@ const extractSheets = (layout: any): SheetLayoutData[] => {
   return [];
 };
 
-// 判断必填项是否为空（参照 ecology：required 字段提交时校验非空）
+// 判断必填项是否为空（参照 既有规范：required 字段提交时校验非空）
 const isEmptyValue = (fieldType: string | undefined, v: any): boolean => {
   if (fieldType === 'checkbox') return !v; // 必填复选框必须勾选
   return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -474,10 +474,10 @@ const cellStyleToCss = (s: any): React.CSSProperties => {
   if (s.ul && s.ul.s && s.st && s.st.s) css.textDecoration = 'underline line-through';
   else if (s.ul && s.ul.s) css.textDecoration = 'underline';
   else if (s.st && s.st.s) css.textDecoration = 'line-through';
-  // Univer 的对齐是「数字枚举」(HorizontalAlign / VerticalAlign)，需映射为 CSS 合法值：
+  // Univer 的按是「数字枚举」(HorizontalAlign / VerticalAlign)，需映射为 CSS 合法值：
   //   HorizontalAlign: 0=未指定/left 1=left 2=center 3=right 4+=justify
   //   VerticalAlign:   0=未指定/top  1=top   2=middle 3=bottom
-  // 若直接 String(s.ht) 会得到 "2" 之类非法值，导致 text-align 失效（居中等对齐丢失）。
+  // 若直接 String(s.ht) 会得到 "2" 之类非法值，导致 text-align 失效（居中等按丢失）。
   // 同时兼容历史数据可能直接存字符串（'center'/'left'…）的情况。
   if (s.ht !== undefined && s.ht !== null) {
     const htMap: Record<number, string> = { 0: 'left', 1: 'left', 2: 'center', 3: 'right', 4: 'justify', 5: 'justify', 6: 'justify' };
@@ -609,7 +609,7 @@ const FieldCell: React.FC<{
   value: any;
   onChange: (v: any) => void;
   error?: boolean;
-  /** 预览态只读：对应 ecology 显示/监控/打印布局（layouttype 0/3/4）强制只读 */
+  /** 预览态只读：对应 既有规范 显示/监控/打印布局（layouttype 0/3/4）强制只读 */
   readOnly?: boolean;
   /** 单元格样式（Univer IStyleData），用于让控件沿用 Excel 的字体/颜色/背景 */
   cellStyle?: any;
@@ -651,11 +651,11 @@ const FieldCell: React.FC<{
     return <span>{meta.fieldLabel || displayValue || '\u00A0'}</span>;
   }
 
-  // 字段属性以 fieldAttr 为权威（参照 ecology：0不显示 1只读 2可编辑 3必填），兼容旧 readonly/required 布尔
+  // 字段属性以 fieldAttr 为权威（参照 既有规范：0不显示 1只读 2可编辑 3必填），兼容旧 readonly/required 布尔
   const fieldAttr = meta?.fieldAttr;
   // 0=不显示：运行时不渲染该字段（标签格仍显示，保持版式）
   if (fieldAttr === 0) return null;
-  // 预览态（readOnly）整体只读：对应 ecology 显示/监控/打印布局（layouttype 0/3/4）强制只读
+  // 预览态（readOnly）整体只读：对应 既有规范 显示/监控/打印布局（layouttype 0/3/4）强制只读
   // 节点权限基线：节点权限 > fieldAttr > Excel 样式 > 默认（文档 §3.3-4）
   const disabled = !!readOnly || fieldAttr === 1 || meta?.readonly === true || meta?.onlyShow === true || !!nodePerm?.readonly;
   // 必填校验未通过 → 控件红色边框（必填 * 与错误文案由外层 Form.Item 统一渲染）
@@ -720,17 +720,17 @@ const FieldCell: React.FC<{
 };
 
 // ──────────────────────────────────────────────
-// Sheet 预览「表单」组件 — 对齐泛微 E9 ExcelDesign 预览格式
+// Sheet 预览「表单」组件 — 按ExcelDesign 预览格式
 //
-// 参照 ecology：外部系统同类实现
-// E9 以 <table className="excelMainTable"> 渲染 Excel 布局：
+// 参照 既有规范：外部系统同类实现
+// 既有规范 以 <table className="excelMainTable"> 渲染 Excel 布局：
 //   - <colgroup> 列宽 + <tbody> 每行 <tr>（高度=行高）
 //   - 每格 <td>（携带 rowSpan/colSpan 还原合并单元格）
 //   - 单元格内容：标签(etype=2)→文本；字段(etype=3)→控件；静态文本→文本
 // 本组件等比还原该网格结构（保留 Excel 行列与合并单元格），而非把字段拍平成横向表单。
 // ──────────────────────────────────────────────
 
-// 渲染「插入」类元素格：按 elementType 还原展示形态（elementConfig ≈ ecology 的 jsonparam）。
+// 渲染「插入」类元素格：按 elementType 还原展示形态（elementConfig ≈ 既有规范 的 jsonparam）。
 // 未配置关键参数时退化为占位提示，避免预览出现空白难以排查。
 const renderElementNode = (
   meta: any,
@@ -739,7 +739,7 @@ const renderElementNode = (
   const cfg = (meta && meta.elementConfig) || {};
   const placeholder = (text: string) => <span style={{ color: '#bbb', fontSize: 12 }}>{text}</span>;
   switch (meta?.elementType) {
-    // 9 类主元素：各自的渲染组件见 ./ElementNodes.tsx（对齐 E9 外部系统同类单元格组件 / ParseExcelLayout.java）
+    // 9 类主元素：各自的渲染组件见 ./ElementNodes.tsx（按外部系统同类单元格组件 / 外部系统同类实现）
     case 'image':
       return <ImageElement cfg={cfg} />;
     case 'link':
@@ -758,7 +758,7 @@ const renderElementNode = (
       return <PortalElement cfg={cfg} />;
     case 'text':
       return <TextElement cfg={cfg} fallback={displayValue} />;
-    // E9 etype 8/9/10、18~22 明细周边元素：由明细表渲染链消费，这里给出可识别的标签占位
+    // 既有规范 etype 8/9/10、18~22 明细周边元素：由明细表渲染链消费，这里给出可识别的标签占位
     case 'detailTitle':
     case 'detailTail':
     case 'detailButtons':
@@ -829,13 +829,13 @@ const renderCellNode = (
   // 错误值（#CYCLE! / #DIV/0! / #VALUE! / #NAME? / #ERROR!）也如实呈现，便于定位。
   if (cell.f || /^\s*=/.test(rawValue)) {
     const cfg = getFormulaConfig(cell);
-    // 金额大写显示（E9 numberChangeToChinese）：仅影响显示，写入目标字段的仍是数值
+    // 金额大写显示（既有规范 numberChangeToChinese）：仅影响显示，写入目标字段的仍是数值
     let display = rawValue;
     if (cfg.chinese === true) {
       const num = Number(cell.v);
       if (Number.isFinite(num)) display = numberToChineseCapital(num);
     }
-    // 触发时机（E9 的 7 种触发动作）：'change' 已由全量重算覆盖，其余按事件即时算一次
+    // 触发时机（既有规范 的 7 种触发动作）：'change' 已由全量重算覆盖，其余按事件即时算一次
     const trigger = cfg.trigger && cfg.trigger !== 'change' ? cfg.trigger : null;
     const fire = () => {
       if (cellRow != null && cellCol != null) onFormulaTrigger?.(cell, cellRow, cellCol);
@@ -939,10 +939,10 @@ const renderCellNode = (
 // ──────────────────────────────────────────────
 // 标签页：配置解析 + 受控切换（PC / 手机端共用）
 //
-// E9 模型（对齐 ecology）：
+// 既有规范 模型（按）：
 //   主表某单元格挂 `tab` 容器（name/style/defshow/areaheight/order_N="tab_1,页签A"），
 //   **每个页签的内容是一张独立表** `etables['tab_1']`（本项目落为 layout.tabTables[tabId]）。
-//   → 切换页签 = 换一张独立表的内容，与 E9「一次性渲染各页容器 + 按 tabid 显隐」等价。
+//   → 切换页签 = 换一张独立表的内容，与 既有规范「一次性渲染各页容器 + 按 tabid 显隐」等价。
 //
 // 兼容：历史布局用「行区间划分同一张表」（elementConfig.tabs/tabRows），
 //   该模式仍按行过滤渲染（page 模型），两套模型由 parseTabGroup 是否返回结果区分。
@@ -964,7 +964,7 @@ const useTabbedSheet = (
   const tabRow = tabCell?.row ?? null;
   // 页签元素所在列：预览只替换这一个单元格，避免整行覆盖同行其它字段（如 B6/D6）
   const tabCol = tabCell?.col ?? null;
-  // E9 风格页签容器（order_N + 独立表）；无 order_N → null（走旧行区间方案）
+  // 既有规范 风格页签容器（order_N + 独立表）；无 order_N → null（走旧行区间方案）
   const group = useMemo(() => parseTabGroup(tabCell?.raw || {}), [tabCell?.raw]);
   const tabCount = group ? group.tabs.length : (tabCfg?.pages.length ?? 0);
   const [activeTab, setActiveTab] = useState<number>(group ? group.defShow : (tabCfg?.defaultIndex ?? 0));
@@ -974,7 +974,7 @@ const useTabbedSheet = (
     setActiveTab((prev) => Math.max(0, Math.min(max, Number.isFinite(prev) ? prev : 0)));
   }, [tabCount]);
   const effectiveSheet = useMemo(() => {
-    // ① 先在**完整布局**上求值（对齐 E9：所有标签页内容一次性渲染、值都在，只是容器 display:none）。
+    // ① 先在**完整布局**上求值（按：所有标签页内容一次性渲染、值都在，只是容器 display:none）。
     //    若先按页过滤再求值，引用其它页单元格的公式会取到 0（此前 SUM(A2:A3) 恒为 0 的根因）。
     //    依赖 formValues：字段值一变即整表重算；公式引用公式由 DFS 收敛，循环返回 #CYCLE!。
     const resolved: any = {
@@ -988,7 +988,7 @@ const useTabbedSheet = (
       ),
     };
     // ② 旧方案：按当前页的行区间过滤渲染范围；页签所在行【始终保留】。
-    //    E9 方案（group）：主表整表渲染，页签内容是独立表，不做行过滤。
+    //    既有规范 方案（group）：主表整表渲染，页签内容是独立表，不做行过滤。
     if (group || !tabCfg?.pages.length || tabRow == null) return resolved;
     const page = tabCfg.pages[Math.max(0, Math.min(activeTab, tabCfg.pages.length - 1))];
     if (!page) return resolved;
@@ -999,7 +999,7 @@ const useTabbedSheet = (
     });
     return { ...resolved, cellData };
   }, [sheet, tabCfg, group, tabRow, activeTab, formValues, keyPrefix, customFns]);
-  // E9 方案：当前页签对应的独立表布局
+  // 既有规范 方案：当前页签对应的独立表布局
   const activeTabLayout = useMemo(() => {
     if (!group || !tabTables) return null;
     const item = group.tabs[Math.max(0, Math.min(activeTab, group.tabs.length - 1))];
@@ -1011,7 +1011,7 @@ const useTabbedSheet = (
 
 /**
  * 标签头（PC / 手机端共用）。
- * 样式由样式 id 决定：-1~-6 为 E9 内置 6 套（CSS 渐变等价实现），0 为自定义（对齐 E9 workflow_tabstyle）。
+ * 样式由样式 id 决定：-1~-6 为 既有规范 内置 6 套（CSS 渐变等价实现），0 为自定义（按workflow_tabstyle）。
  */
 const TabHeader: React.FC<{
   tabCfg: TabConfig | null;
@@ -1095,7 +1095,7 @@ const SheetPreviewForm: React.FC<{
   /** 明细表内嵌表格：列宽按容器自适应，只有压到最小列宽仍放不下时才滚动 */
   adaptiveWidth?: boolean;
   /** 内联嵌套明细表：idx → 子画布布局；传入后，主表中含 detailTableMarker 标记的行会在其下方
-   *  直接渲染对应明细表块（数据关联位置可见，对齐 ecology 明细表紧贴标记渲染的行为）。
+   *  直接渲染对应明细表块（数据关联位置可见，按明细表紧贴标记渲染的行为）。
    *  仅主表画布传入；明细表子画布自身不再二次内联。 */
   inlineDetailTables?: Record<number, any>;
   /** 各明细表当前行数（内联明细表多行） */
@@ -1116,7 +1116,7 @@ const SheetPreviewForm: React.FC<{
   instanceId?: any;
   /** 流程定义ID */
   defId?: any;
-  /** 页签容器内容表（E9 etables.tab_N → layout.tabTables[tabId]）：每个页签一张独立 Excel */
+  /** 页签容器内容表（既有规范 etables.tab_N → layout.tabTables[tabId]）：每个页签一张独立 Excel */
   tabTables?: Record<string, any>;
 }> = ({
   sheet,
@@ -1143,7 +1143,7 @@ const SheetPreviewForm: React.FC<{
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
   const customFns = useCustomFunctionContext();
-  // ── 标签页区域（E9 etype 12，外部系统同类标签页组件:92-159 的等价实现）──
+  // ── 标签页区域（既有规范 etype 12，外部系统同类实现 的等价实现）──
   // 标签配置解析 + 受控选中态 + 行区间过滤统一放在 useTabbedSheet（PC/手机端共用），
   // 保证两端口径一致、选中态唯一。
   const { tabCfg, tabGroup, tabRow, tabCol, activeTab, setActiveTab, effectiveSheet, activeTabLayout } = useTabbedSheet(
@@ -1157,7 +1157,7 @@ const SheetPreviewForm: React.FC<{
   // 仍基于原始 sheet（而非 effectiveSheet），保证切换标签页前后 DOM id 稳定，布局代码块不失效。
   const domIdMap = useMemo(() => buildDomIdMap(sheet, keyPrefix), [sheet, keyPrefix]);
 
-  // 公式格「触发动作」：立即算一次并把结果写入目标字段（对齐 E9 destfield 赋值语义）
+  // 公式格「触发动作」：立即算一次并把结果写入目标字段（按destfield 赋值语义）
   const handleFormulaTrigger = useCallback(
     (cell: CellDataItem, row: number, col: number) => {
       const cfg = getFormulaConfig(cell);
@@ -1235,7 +1235,7 @@ const SheetPreviewForm: React.FC<{
     const c0 = isFinite(minCol) ? minCol : 0;
     const c1 = maxCol >= minCol ? maxCol : (effectiveSheet.colCount || 1) - 1;
 
-    // 必填标签集合：必填字段左侧相邻（标签格）追加红色 *（E9 风格 * 在标签后）
+    // 必填标签集合：必填字段左侧相邻（标签格）追加红色 *（既有规范 风格 * 在标签后）
     const reqLabels = new Set<string>();
     Object.entries(localGrid).forEach(([rk, rowData]) => {
       const r = parseInt(rk, 10);
@@ -1297,7 +1297,7 @@ const SheetPreviewForm: React.FC<{
     0,
   );
   const adaptiveMinWidth = Math.min(tableWidth, model.colCount * 72);
-  // 整表背景图（对齐 E9 ss.backgroundImage）：铺在表格容器上；
+  // 整表背景图（按ss.backgroundImage）：铺在表格容器上；
   // table 背景需透明才能透出，单元格自带 s.bg 的背景色仍按 Excel 语义盖在其上。
   const sheetBg = String(sheet.backgroundImage || '').trim();
   const tableStyle: React.CSSProperties = {
@@ -1411,7 +1411,7 @@ const SheetPreviewForm: React.FC<{
                   }
 
                   // 标记行：同一行可放多个明细表标记（最多 5 个），预览中横向并排渲染各明细表块
-                  // （对齐 ecology 一行多明细表；数据关联位置可见，明细表标题由 DetailBlock 统一控制）
+                  // （按一行多明细表；数据关联位置可见，明细表标题由 DetailBlock 统一控制）
                   const markerCols: number[] = [];
                   const rowCellsForMarkers = model.grid[r];
                   if (rowCellsForMarkers) {
@@ -1468,7 +1468,7 @@ const SheetPreviewForm: React.FC<{
                   const isField = cell?.fieldMeta?.cellType === 'field';
                   const cellAttr = isField ? cell?.fieldMeta?.fieldAttr : undefined;
                   const isBig = !!merge && (merge.colSpan > 1 || merge.rowSpan > 1);
-                  // 文本对齐：标签右对齐（贴近字段）；跨列静态文本居中（标题/分组）；其余左对齐
+                  // 文本按：标签右按（贴近字段）；跨列静态文本居中（标题/分组）；其余左按
                   let align: 'left' | 'right' | 'center' = 'left';
                   if (isLabel) align = 'right';
                   else if (!isField && isBig) align = 'center';
@@ -1535,11 +1535,11 @@ const SheetPreviewForm: React.FC<{
 };
 
 // ──────────────────────────────────────────────
-// 页签内容区（对齐 E9 etables[tab_N]）
-//   E9：每个标签页是一张**独立表**，与主表同级存放在 etables；
+// 页签内容区（按etables[tab_N]）
+//   既有规范：每个标签页是一张**独立表**，与主表同级存放在 etables；
 //   本项目落在 layout.tabTables[tabId]，此处按当前页签渲染该独立表。
 //   值的命名空间用 tabId 前缀隔离（与明细表 dt{idx}__ 同思路），
-//   页签内字段名沿用主表字段（E9 语义：页签复用主表字段，不新建业务字段）。
+//   页签内字段名沿用主表字段（既有规范 语义：页签复用主表字段，不新建业务字段）。
 // ──────────────────────────────────────────────
 const TabContentBlock: React.FC<{
   layout: any;
@@ -1613,7 +1613,7 @@ const MobileSheetForm: React.FC<{
   instanceId?: any;
   /** 流程定义ID */
   defId?: any;
-  /** 页签容器内容表（E9 etables.tab_N → layout.tabTables[tabId]） */
+  /** 页签容器内容表（既有规范 etables.tab_N → layout.tabTables[tabId]） */
   tabTables?: Record<string, any>;
   showGridlines?: boolean;
 }> = ({
@@ -1697,7 +1697,7 @@ const MobileSheetForm: React.FC<{
                 onChange={setActiveTab}
                 mobile
               />
-              {/* E9 方案：页签内容是独立 Excel 布局 */}
+              {/* 既有规范 方案：页签内容是独立 Excel 布局 */}
               {tabGroup && activeTabLayout && (
                 <div style={{ borderTop: EXCEL_PREVIEW_TOKENS.border.divider }}>
                   <TabContentBlock
@@ -1851,7 +1851,7 @@ const MobileSheetForm: React.FC<{
 };
 
 // 明细表嵌套块：渲染单个明细表子画布布局，支持多行。
-// 行操作对齐 ecology detailOperate（parseLayout_wev8.js）：
+// 行操作按detailOperate（parseLayout_wev8.js）：
 //   addRow → 末尾追加空行；delRow → 删除并重排行号；copyRow → 先 addRow 再把源行值赋到新行。
 // 主表标记格内联嵌套、主表底部兜底（孤儿明细表）共用；mobile=true 时行内按手机端列表化渲染。
 const DetailBlock: React.FC<{
@@ -1870,7 +1870,7 @@ const DetailBlock: React.FC<{
   onAddRow: () => void;
   onCopyRow: (rowIdx: number) => void;
   onDeleteRow: (rowIdx: number) => void;
-  /** 已选中的行号（批量删除，对齐 ecology check_mode_{groupid}） */
+  /** 已选中的行号（批量删除，按check_mode_{groupid}） */
   selectedRows?: number[];
   onToggleSelect?: (rowIdx: number, checked: boolean) => void;
   onToggleSelectAll?: (checked: boolean) => void;
@@ -2008,7 +2008,7 @@ const DetailBlock: React.FC<{
           </div>
         );
       })}
-      {/* 批量操作条：全选 + 删除选中（对齐 ecology check_all_record / delRowFun）+ 新增行 */}
+      {/* 批量操作条：全选 + 删除选中（按check_all_record / delRowFun）+ 新增行 */}
       <div
         style={{
           display: 'flex',
@@ -2075,7 +2075,7 @@ interface ExcelPreviewProps {
   onRefresh?: () => void;
   /** 预览标题 */
   title?: string;
-  /** 预览态只读：true 时所有字段控件禁用，对应 ecology 显示/监控/打印布局（layouttype 0/3/4） */
+  /** 预览态只读：true 时所有字段控件禁用，对应 既有规范 显示/监控/打印布局（layouttype 0/3/4） */
   readOnly?: boolean;
   /** 审批节点 Key（审批态渲染时由调用方注入，仅用于 data-excelp-node 标记，便于按节点检索） */
   nodeId?: string;
@@ -2095,7 +2095,7 @@ interface ExcelPreviewProps {
   nodePermission?: NodePermissionResolver;
   /**
    * 独立页面模式：true 时不套 Modal，直接全屏渲染表单内容。
-   * 用于「新标签页预览」，对齐 ecology excelPreView 打开独立预览页的行为。
+   * 用于「新标签页预览」，按excelPreView 打开独立预览页的行为。
    */
   standalone?: boolean;
   /**
@@ -2138,7 +2138,7 @@ interface ExcelPreviewProps {
  * 使用 Ant Design 原生组件（Input、Select、DatePicker 等）直接渲染布局数据，
  * 不生成 HTML 字符串，保持与设计器一致的 React 技术栈。
  *
- * 对应 Ecology 外部系统同类预览界面 的功能，并作为真实表单呈现：
+ * 对应 既有规范 外部系统同类预览界面 的功能，并作为真实表单呈现：
  *   - readonly（fieldAttr=1）字段禁用输入
  *   - required（fieldAttr=3）字段显示红色 * 并在提交时校验非空
  *   - editable（fieldAttr=2）字段正常可输入
@@ -2219,7 +2219,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   const sheets = useMemo(() => {
     if (!layoutData?.sheets) return [];
     const order = layoutData.sheetOrder || Object.keys(layoutData.sheets);
-    // 兼容只写在顶层（E9 datajson 形状）的 backgroundImage，补到各 sheet 供表格容器读取
+    // 兼容只写在顶层（既有规范 datajson 形状）的 backgroundImage，补到各 sheet 供表格容器读取
     const topBg = String(layoutData.backgroundImage || '').trim();
     return order
       .map((id) => {
@@ -2230,7 +2230,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
       .filter(Boolean) as SheetLayoutData[];
   }, [layoutData]);
 
-  // 页签容器内容表（E9 etables.tab_N → layout.tabTables[tabId]）：
+  // 页签容器内容表（既有规范 etables.tab_N → layout.tabTables[tabId]）：
   // 每个标签页一张独立 Excel 布局，供预览按当前页签渲染。
   const tabTables = useMemo(() => {
     const tt = (layoutData as any)?.tabTables;
@@ -2288,7 +2288,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // ── 明细表多行：各明细表当前行数（>=1），每行值命名空间 dt{idx}__r{n}__ ──
   const [detailRowCounts, setDetailRowCounts] = useState<Record<number, number>>({});
   const rowCountOf = (idx: number) => detailRowCounts[idx] ?? 1;
-  // 行选中集合（批量删除）：对齐 ecology delRowFun 的 check_mode_{groupid} 行选择框 + check_all_record 全选
+  // 行选中集合（批量删除）：按delRowFun 的 check_mode_{groupid} 行选择框 + check_all_record 全选
   const [detailSelectedRows, setDetailSelectedRows] = useState<Record<number, number[]>>({});
 
   // 表单受控值 & 必填校验错误（审批态以 initialValues 注入已提交数据）
@@ -2334,7 +2334,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   }, [initialValues]);
 
   // ── 布局级代码块：表单 DOM 渲染完成后注入并执行脚本 ──
-  // 对齐 ecology loadScript()：清空宿主容器后把脚本内容 append 进去执行。
+  // 按loadScript()：清空宿主容器后把脚本内容 append 进去执行。
   // 用 setTimeout 保证在 React 提交（宿主容器挂载到 DOM）之后再执行，否则取不到容器。
   const layoutScript = useMemo(() => getLayoutScript(layoutData), [layoutData]);
   useEffect(() => {
@@ -2345,13 +2345,13 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     return () => clearTimeout(timer);
   }, [interactive, layoutScript, open, standalone]);
 
-  // ── 明细表行操作（对齐 ecology detailOperate：addRow / copyRow / delRow）──
+  // ── 明细表行操作（按detailOperate：addRow / copyRow / delRow）──
   // 新增行：末尾追加空行
   const handleAddDetailRow = useCallback((idx: number) => {
     setDetailRowCounts((prev) => ({ ...prev, [idx]: (prev[idx] ?? 1) + 1 }));
   }, []);
 
-  // 复制行：先追加新行，再把源行的值赋到新行（ecology copyRow 语义）
+  // 复制行：先追加新行，再把源行的值赋到新行（既有规范 copyRow 语义）
   const handleCopyDetailRow = useCallback(
     (idx: number, rowIdx: number) => {
       const base = `dt${idx}__`;
@@ -2370,7 +2370,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     [detailRowCounts],
   );
 
-  // 删除行：删除该行并把后续行前移、重排行号（ecology delRow 语义）；至少保留 1 行
+  // 删除行：删除该行并把后续行前移、重排行号（既有规范 delRow 语义）；至少保留 1 行
   const handleDeleteDetailRow = useCallback((idx: number, rowIdx: number) => {
     const base = `dt${idx}__`;
     const rowRe = new RegExp(`^${base}r(\\d+)__(.*)$`);
@@ -2414,7 +2414,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     });
   }, []);
 
-  // 全选 / 取消全选（对齐 ecology check_all_record）
+  // 全选 / 取消全选（按check_all_record）
   const handleToggleAllDetailRows = useCallback(
     (idx: number, checked: boolean) => {
       setDetailSelectedRows((prev) => ({
@@ -2425,7 +2425,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     [detailRowCounts],
   );
 
-  // 批量删除选中行（对齐 ecology delRowFun）：一次删除多行，剩余行按原顺序重排行号
+  // 批量删除选中行（按delRowFun）：一次删除多行，剩余行按原顺序重排行号
   const handleDeleteSelectedDetailRows = useCallback(
     (idx: number) => {
       const selected = detailSelectedRows[idx] ?? [];
@@ -2684,7 +2684,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
       </div>
     );
 
-  // 末尾挂「布局级代码块」宿主容器（等价于 ecology 的 #customScriptDiv）：
+  // 末尾挂「布局级代码块」宿主容器（等价于 既有规范 的 #customScriptDiv）：
   // 容器由 React 渲染为空 div，脚本内容以操作 DOM 的方式 append 进去执行；
   // 放在内容之后，避免注入的 HTML 把表单整体挤下去。
   const watermarkEnabled =

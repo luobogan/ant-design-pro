@@ -9,7 +9,7 @@ import {
 } from './elementSchema';
 
 /**
- * 标签页配置测试（对齐 E9 外部系统同类标签页实现 的 sysStyle style-1~style-6 与标签页增删排序）
+ * 标签页配置测试（按外部系统同类标签页实现 的 sysStyle style-1~style-6 与标签页增删排序）
  */
 describe('parseTabConfig（标签页配置解析）', () => {
   it('解析名称 / 行区间 / 默认页 / 样式', () => {
@@ -68,8 +68,8 @@ describe('行区间读写（增删排序随页搬移）', () => {
   });
 });
 
-describe('tabStyleToCss（E9 内置 6 套样式 + 自定义）', () => {
-  it('内置样式 6 套且 id 与 E9 一致（-1 ~ -6）', () => {
+describe('tabStyleToCss（既有规范 内置 6 套样式 + 自定义）', () => {
+  it('内置样式 6 套且 id 与 既有规范 一致（-1 ~ -6）', () => {
     expect(TAB_STYLE_PRESETS.map((p) => p.id)).toEqual([-1, -2, -3, -4, -5, -6]);
   });
 

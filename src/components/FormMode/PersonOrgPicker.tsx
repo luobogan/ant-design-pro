@@ -23,29 +23,29 @@ import {
 } from './personOrg';
 
 /**
- * 统一「人员与组织」选择组件（对齐 ecology 浏览按钮 BrowserBean）。
+ * 统一「人员与组织」选择组件（按浏览按钮 BrowserBean）。
  *
  * 三类导出：
  *  · {@link PersonOrgPicker}       —— 选择弹窗（左侧分类树 + 右侧列表 + 勾选）
- *  · {@link PersonOrgField}        —— 表单字段壳（E9 风格：标签值 + 蓝色浏览按钮）
+ *  · {@link PersonOrgField}        —— 表单字段壳（既有规范 风格：标签值 + 蓝色浏览按钮）
  *  · {@link PersonOrgValueText}    —— 只读展示（id 串 → 名称串）
  *
  * 类型映射（操作者/指定人/指定部门/指定分部/指定角色/指定岗位）：
  *   1/161/167/168 → 人员    2/17/19/20 → 部门    18/21/22/23 → 分部
  *   3/163 → 角色            4 → 岗位
  *
- * 数据格式与 E9 一致：值为 **id 逗号串**（如 "123,456"），显示名由 id 反查。
+ * 数据格式与 既有规范 一致：值为 **id 逗号串**（如 "123,456"），显示名由 id 反查。
  */
 
 // ==================== 选择弹窗 ====================
 
 export interface PersonOrgPickerProps {
   open: boolean;
-  /** 浏览按钮类型（E9 编号，35+ 空间），优先级最高 */
+  /** 浏览按钮类型（既有规范 编号，35+ 空间），优先级最高 */
   browserType?: number;
   /** 或直接指定类别（不传 browserType 时使用） */
   category?: PersonOrgCategory;
-  /** 覆盖多选（默认取类型元信息，E9 浏览按钮默认多选） */
+  /** 覆盖多选（默认取类型元信息，既有规范 浏览按钮默认多选） */
   multiple?: boolean;
   /** 当前值（id 逗号串） */
   value?: string;
@@ -644,7 +644,7 @@ export const PersonOrgPicker: React.FC<PersonOrgPickerProps> = ({
         </div>
       </Spin>
 
-      {/* 已选区域（E9 标签样式） */}
+      {/* 已选区域（既有规范 标签样式） */}
       <div
         style={{
           marginTop: 12,
@@ -688,10 +688,10 @@ export const MobilePersonOrgPicker: React.FC<PersonOrgPickerProps> = (props) => 
   <PersonOrgPicker {...props} variant="mobile" />
 );
 
-// ==================== 表单字段壳（E9 风格） ====================
+// ==================== 表单字段壳（既有规范 风格） ====================
 
 export interface PersonOrgFieldProps {
-  /** 浏览按钮类型（E9 编号） */
+  /** 浏览按钮类型（既有规范 编号） */
   browserType?: number;
   /** 或类别 */
   category?: PersonOrgCategory;

@@ -23,7 +23,7 @@ import type { PortalLayout, PortalPage } from '@/services/portal';
 const { Text } = Typography;
 
 /**
- * 布局模板库（对标泛微 portallayout §12.5 P2）
+ * 布局模板库（对标既有规范 portallayout §12.5 P2）
  * 把页面元素排列存为可复用模板；从模板一键实例化新门户页（复用导入链路）。
  */
 const PortalLayoutLib: React.FC = () => {

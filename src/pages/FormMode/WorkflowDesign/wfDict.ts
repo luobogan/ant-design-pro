@@ -2,7 +2,7 @@
  * 流程设计器共用字典与常量。
  *
  * 节点信息列表化后，NodeInfoPanel / NodeMoreModal / LinkInfoPanel 都会用到这些枚举，
- * 集中在此避免各面板重复定义、取值漂移（语义对齐 ecology 的 workflow 字典）。
+ * 集中在此避免各面板重复定义、取值漂移（语义按的 workflow 字典）。
  */
 
 /** 通用字典项（value 允许数字或字符串：节点类型为数字，操作菜单/表单内容为字符串） */
@@ -45,7 +45,7 @@ export const MERGE_TYPES: DictItem[] = [
   { value: 5, label: '比例合并' },
 ];
 
-/** 操作者对象类型（对齐 ecology OperatorDBType） */
+/** 操作者对象类型（按OperatorDBType） */
 export const OP_TYPES: DictItem[] = [
   { value: 3, label: '人员' },
   { value: 1, label: '部门' },
@@ -66,10 +66,10 @@ export const BHXJ: DictItem[] = [
 ];
 
 /**
- * 节点「操作菜单」可选操作（对齐 ecology 节点操作菜单设置）。
+ * 节点「操作菜单」可选操作（按节点操作菜单设置）。
  *
  * ⚠️ 后端只认 code（字符串），新增操作只需在此登记 + 对应页面实现按钮；
- * 「保存」= 只把表单存下来、不提交不推进（ecology 新建流程的「保存」语义）。
+ * 「保存」= 只把表单存下来、不提交不推进（既有规范 新建流程的「保存」语义）。
  */
 export const MENUS_OPTIONS: DictItem[] = [
   { value: 'submit', label: '提交' },
@@ -106,7 +106,7 @@ export const MENUS_OPTIONS: DictItem[] = [
 /**
  * 节点「操作菜单」的**默认启用项**（新建节点 / 未配置时的预勾选，以及弹窗「恢复默认」）。
  *
- * <p>取值 = 提交 + 保存 + 退回 + 转发：对齐 ecology 新建流程的常规动作集
+ * <p>取值 = 提交 + 保存 + 退回 + 转发：按新建流程的常规动作集
  * （可先保存草稿、可转交他人、可退回、最终提交）。其余操作默认不启用，按需在弹窗里勾选。</p>
  *
  * ⚠️ 顺序即显示顺序（菜单弹窗里可再拖动调整；置顶按钮把选中项移到最前）。
@@ -131,11 +131,11 @@ export const DEFAULT_MENUS: string[] = ['submit', 'save', 'reject', 'forward'];
  */
 export const REQUIRED_MENUS: string[] = ['submit', 'save'];
 
-/** 节点「前/后附加操作」类型（对齐 ecology 节点前后附加操作） */
+/** 节点「前/后附加操作」类型（按节点前后附加操作） */
 export const EXTRA_OPERATE_TYPES: DictItem[] = [
   { value: 'none', label: '无' },
   { value: 'fieldAssign', label: '字段赋值' },
-  // 对齐 E9「外部接口 → 自定义接口动作」：选用「注册自定义接口」里登记的 Java 动作类
+  // 按「外部接口 → 自定义接口动作」：选用「注册自定义接口」里登记的 Java 动作类
   { value: 'customAction', label: '自定义接口动作' },
   { value: 'updateTable', label: '更新业务表' },
   { value: 'callApi', label: '调用接口(HTTP)' },
@@ -143,14 +143,14 @@ export const EXTRA_OPERATE_TYPES: DictItem[] = [
   { value: 'script', label: '自定义脚本' },
 ];
 
-/** 附加操作执行失败时的处理（对齐 ecology 附加操作失败处理） */
+/** 附加操作执行失败时的处理（按附加操作失败处理） */
 export const FAIL_MODES: DictItem[] = [
   { value: 'continue', label: '继续' },
   { value: 'stop', label: '中断' },
 ];
 
 /**
- * 「流程异常处理」的流转兜底方式（对齐 ecology `exceptionHandleWay`）。
+ * 「流程异常处理」的流转兜底方式（按`exceptionHandleWay`）。
  *
  * <p>语义 = <b>下一节点解析不到操作者时怎么办</b>，与「附加操作失败策略」（{@link FAIL_MODES}）
  * 是不同的两件事，二者共存于 `settings.exceptionHandle` 对象内：`way/enabled/targetNodeKey` 管流转兜底，
@@ -163,12 +163,12 @@ export const EXCEPTION_FALLBACK_WAYS: DictItem[] = [
 ];
 
 /**
- * 意见类型选项（对齐 ecology `viewtype_*` 系列）。
+ * 意见类型选项（按`viewtype_*` 系列）。
  *
  * <p>两处复用：① 节点「意见显示类型」开关（`settings.formContent.vt`，见第十三章）；
  * ② 打印「显示类型」（`settings.printSet.viewType`，额外支持 {@link PRINT_VIEW_TYPE_OLD}）。</p>
  *
- * <p>`value` 即 ecology 的键名（去掉 `viewtype_` 前缀前的语义），保持与后端一致。</p>
+ * <p>`value` 即 既有规范 的键名（去掉 `viewtype_` 前缀前的语义），保持与后端一致。</p>
  */
 export const OPINION_TYPE_OPTIONS: DictItem[] = [
   { value: 'approve', label: '提交' },
@@ -191,11 +191,11 @@ export const OPINION_TYPE_OPTIONS: DictItem[] = [
   { value: 'withdraw', label: '撤回' },
 ];
 
-/** 打印显示类型的特殊值（对齐 ecology `printviewtype=oldvalue`：沿用显示模板的显示类型） */
+/** 打印显示类型的特殊值（按`printviewtype=oldvalue`：沿用显示模板的显示类型） */
 export const PRINT_VIEW_TYPE_OLD = 'oldvalue';
 
 /**
- * 打印流转意见（对齐 ecology `printflowcomment`）。
+ * 打印流转意见（按`printflowcomment`）。
  *
  * <p>0 = 始终不打印；1 = 流转意见放入模板时不打印（默认）；2 = 始终打印。</p>
  */
@@ -205,13 +205,13 @@ export const PRINT_FLOW_COMMENTS: DictItem[] = [
   { value: 2, label: '始终打印' },
 ];
 
-/** 打印意见显示方式（对齐 ecology `printshowtype`）：0 只显示最后一次 / 1 显示全部 */
+/** 打印意见显示方式（按`printshowtype`）：0 只显示最后一次 / 1 显示全部 */
 export const PRINT_SHOW_TYPES: DictItem[] = [
   { value: 0, label: '只显示最后一次签字意见' },
   { value: 1, label: '显示全部签字意见' },
 ];
 
-/** 打印意见分栏列数（对齐 ecology `PRINTREMARKCOLUMN`）：1 / 2 / 3 */
+/** 打印意见分栏列数（按`PRINTREMARKCOLUMN`）：1 / 2 / 3 */
 export const PRINT_REMARK_COLUMNS: DictItem[] = [
   { value: 1, label: '1 列' },
   { value: 2, label: '2 列' },
@@ -219,7 +219,7 @@ export const PRINT_REMARK_COLUMNS: DictItem[] = [
 ];
 
 /**
- * 节点「表单内容」显示模式（对齐 ecology 节点表单内容）。
+ * 节点「表单内容」显示模式（按节点表单内容）。
  *
  * ⚠️ 本系统**暂时屏蔽「普通模式」**：仍保留下拉项（否则存量节点存的 `normal` 会回显成
  * 英文原文），但置灰不可选。需要恢复时：把该项 `disabled` 去掉、label 改回「普通模式」即可。
@@ -230,7 +230,7 @@ export const FORM_CONTENT_OPTIONS: DictItem[] = [
 ];
 
 /**
- * 「指定流转」模式位（对齐 ecology `SelectNextFlowMode`）。
+ * 「指定流转」模式位（按`SelectNextFlowMode`）。
  * 1 = 用户指定节点和操作者；2 = 用户指定节点、操作者取节点设置。
  */
 export const SELECT_NEXT_FLOW_MODES: DictItem[] = [
@@ -239,7 +239,7 @@ export const SELECT_NEXT_FLOW_MODES: DictItem[] = [
   { value: 3, label: '多目标（并行扇出）' },
 ];
 
-/** 字段权限：0隐藏 1只读 2可编辑 3必填（对齐 ecology fieldattr） */
+/** 字段权限：0隐藏 1只读 2可编辑 3必填（按fieldattr） */
 export const PERM_OPTIONS: DictItem[] = [
   { value: 0, label: '隐藏' },
   { value: 1, label: '只读' },

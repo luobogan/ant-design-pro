@@ -20,7 +20,7 @@ const NEWS_TEMPLATE_TYPES = [
 ];
 
 /**
- * 门户素材库（对标泛微 materiallib §15.4 C2 + newstemplate §15.4 C1）
+ * 门户素材库（对标既有规范 materiallib §15.4 C2 + newstemplate §15.4 C1）
  * - 图片素材：目录/文件元数据维护（文件本体走资源服务，登记 fileUrl）
  * - 新闻模板：内部/外部两类排版模板，支持默认模板
  */

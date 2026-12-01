@@ -56,7 +56,7 @@ const bool = (v?: number) => v === 1;
 const num = (v: boolean) => (v ? 1 : 0);
 
 /**
- * 门户应用设置（对标泛微 portalsetting §16.3 + accountmore §14.2 I）
+ * 门户应用设置（对标既有规范 portalsetting §16.3 + accountmore §14.2 I）
  *
  * - 全局设置页签：首页自动刷新/RSS/记住上次访问/显示无权限元素/隐藏我的门户/
  *   菜单频率排序/展开左侧菜单/顶部菜单全称/常用菜单/快捷搜索总开关/布局/字体，
@@ -275,7 +275,7 @@ const PortalSettingPage: React.FC = () => {
                   <Form.Item
                     label="导航菜单源"
                     name="menuSource"
-                    extra="系统菜单= blade_menu（按角色授权）；门户私有菜单= blade_portal_menu 的 front/top（在「门户菜单管理」维护，按菜单授权过滤）。对标泛微 portalmenu 自有导航语义。"
+                    extra="系统菜单= blade_menu（按角色授权）；门户私有菜单= blade_portal_menu 的 front/top（在「门户菜单管理」维护，按菜单授权过滤）。对标既有规范 portalmenu 自有导航语义。"
                   >
                     <Radio.Group options={MENU_SOURCE_OPTIONS} optionType="button" />
                   </Form.Item>

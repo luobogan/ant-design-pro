@@ -6,7 +6,7 @@ import { WfProcessDefinition } from '@/services/workflow';
 /**
  * 流程（路径）新增 / 编辑弹窗 —— 仅作为薄壳，表单逻辑下沉到 WorkflowDefForm。
  *
- * 设计页「基础设置」页签已内联复用同一份 WorkflowDefForm（贴近 E9 tab 内编辑体验），
+ * 设计页「基础设置」页签已内联复用同一份 WorkflowDefForm（贴近 既有规范 tab 内编辑体验），
  * 本弹窗保留给「流程列表」页的新增 / 编辑场景。
  */
 export interface WorkflowDefFormModalProps {

@@ -34,7 +34,7 @@ const TEMPLATE_TYPE_OPTIONS = (Object.keys(ELEMENT_TYPE_META) as ElementType[]).
 }));
 
 /**
- * 门户样式库（对标泛微 §14.2 E menustylelib / §15.3 B3 elementstylelib /
+ * 门户样式库（对标既有规范 §14.2 E menustylelib / §15.3 B3 elementstylelib /
  * B4 headlinestyle / B2 elementtemplate 四合一维护台）
  * 后端：/menu-style/*、/element-style/*、/element-template/*
  */

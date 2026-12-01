@@ -67,7 +67,7 @@ const ANOMALY_CARDS = [
   { key: 'testInstances', title: '测试实例', patch: { isTestFilter: 1 } },
 ];
 
-/** 异常类型 → 编码（与后端 MonitorInstanceQuery.anomalyTypes 对齐：1业务行缺失 2requestId未回填 3部署漂移） */
+/** 异常类型 → 编码（与后端 MonitorInstanceQuery.anomalyTypes 按：1业务行缺失 2requestId未回填 3部署漂移） */
 const ANOMALY_OPTIONS = [
   { label: '业务行缺失', value: 1 },
   { label: 'requestId未回填', value: 2 },

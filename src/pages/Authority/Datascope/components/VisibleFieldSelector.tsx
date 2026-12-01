@@ -1084,7 +1084,7 @@ const VisibleFieldSelector: React.FC<VisibleFieldSelectorProps> = ({
         />
       )}
 
-      {/* 表头与行放在同一横向滚动容器内，加列后保持对齐、不互相挤压 */}
+      {/* 表头与行放在同一横向滚动容器内，加列后保持按、不互相挤压 */}
       <div style={{ overflowX: 'auto' }}>
         <div style={{ minWidth: 1030 }}>
           <div

@@ -10,13 +10,13 @@ import {
   type OdocSecretRule,
 } from '@/services/workflow';
 
-/** 密级序数 → 名称（与后端 OdocSecretLevel 对齐） */
+/** 密级序数 → 名称（与后端 OdocSecretLevel 按） */
 const SECRET_LEVEL: Record<number, string> = { 0: '公开', 1: '秘密', 2: '机密', 3: '绝密' };
 const SECRET_OPTIONS = [0, 1, 2, 3].map((v) => ({ value: v, label: SECRET_LEVEL[v] }));
 const TARGET_TYPE: Record<number, string> = { 1: '收文单位', 2: '公共组' };
 
 /**
- * 密级收发限制规则维护（对应 E9 SENDREUNITRESTRICTIONS / CommReceiveGroup）。
+ * 密级收发限制规则维护（对应 既有规范 SENDREUNITRESTRICTIONS / CommReceiveGroup）。
  * 约束某收文单位/公共组可收发的公文密级范围；提交越限由后端拦截。
  */
 const OdocSecretRuleManage: React.FC = () => {

@@ -117,7 +117,7 @@ export const domDataProps = (ids: FieldDomIds): Record<string, any> => ({
 
 /**
  * 为一个 sheet 内所有「字段格 / 表头格」预生成 DOM id。
- * 返回：表单值 key → id 组（renderCellNode 用同一个 key 查询，天然对齐）。
+ * 返回：表单值 key → id 组（renderCellNode 用同一个 key 查询，天然按）。
  * 同一「作用域 + 类型 + 名称」重复出现时追加 _2、_3 … 保证 id 全局唯一。
  */
 export const buildDomIdMap = (sheet: any, keyPrefix?: string): Record<string, FieldDomIds> => {

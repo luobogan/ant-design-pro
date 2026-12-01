@@ -60,7 +60,7 @@ const PortalPage: React.FC = () => {
   const canManagePortal = pageButtons.some((b: any) => b.code === 'portal_page_manage');
 
   const [searchParams] = useSearchParams();
-  /** URL 上的 code = 门户标识（page_code），对标 E-cology 的 portal-9-5；不传则取当前用户可见的默认门户 */
+  /** URL 上的 code = 门户标识（page_code），对标 既有规范 的 portal-9-5；不传则取当前用户可见的默认门户 */
   const portalCode = searchParams.get('code') || undefined;
 
   const [portal, setPortal] = useState<MyPortal | undefined>(undefined);
@@ -75,7 +75,7 @@ const PortalPage: React.FC = () => {
 
   /**
    * 按导航菜单源加载菜单（menuSource：1=系统菜单 blade_menu / 2=门户私有菜单 blade_portal_menu）
-   * <p>泛微为 LEFTMenuInfo/MAINMenuInfo 两物理表；本项目同表分型 + 源可配置（方案一），
+   * <p>既有规范为 LEFTMenuInfo/MAINMenuInfo 两物理表；本项目同表分型 + 源可配置（方案一），
    * 由门户应用设置下发 menuSource，首页据此分流 /menu/system-tree 或 /menu/tree。</p>
    */
   const loadMenus = useCallback((menuSource: number) => {
@@ -635,7 +635,7 @@ const PortalPage: React.FC = () => {
               {portal.pageName} · {dayjs().format('YYYY年MM月DD日 dddd')}
             </Text>
             {portal.pageCode ? (
-              <Tag color="geekblue" title="门户标识，地址可带 ?code= 精确访问（对标泛微 portal-9-5）">
+              <Tag color="geekblue" title="门户标识，地址可带 ?code= 精确访问（对标既有规范 portal-9-5）">
                 门户标识：{portal.pageCode}
               </Tag>
             ) : null}

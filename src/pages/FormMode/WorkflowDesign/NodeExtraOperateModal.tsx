@@ -54,9 +54,9 @@ export interface NodeExtraOperateModalProps {
   onClose: () => void;
 }
 
-/** 「外部接口」页签的动作类型（对齐 E9：自定义接口动作 / 其它接口类动作） */
+/** 「外部接口」页签的动作类型（按：自定义接口动作 / 其它接口类动作） */
 const API_TYPES = [
-  // 对齐 E9「外部接口 → 自定义接口动作」：选用「注册自定义接口」登记的 Java 动作类
+  // 按「外部接口 → 自定义接口动作」：选用「注册自定义接口」登记的 Java 动作类
   { value: 'customAction', label: '自定义接口动作' },
   { value: 'callApi', label: 'HTTP 接口(GET)' },
   { value: 'updateTable', label: '更新业务表' },
@@ -98,7 +98,7 @@ const API_TARGET_META: Record<string, { field: 'target' | 'payload' | 'script'; 
   },
 };
 
-/** 详情编辑弹窗（高级字段：脚本 / 执行失败时 / 备注 / 启用）——等价 E9 的「更多 »」 */
+/** 详情编辑弹窗（高级字段：脚本 / 执行失败时 / 备注 / 启用）——等价 既有规范 的「更多 »」 */
 const DETAIL_TYPE_LABELS: Record<string, { target: string; payload: string; targetPh?: string; payloadPh?: string }> = {
   fieldAssign: { target: '目标字段', payload: '赋值表达式', targetPh: '如：amount', payloadPh: '如：${price} * ${qty}' },
   customAction: { target: '接口动作标识', payload: '（该类型不使用）', targetPh: '如：demo_log_field' },
@@ -112,9 +112,9 @@ let itemKeySeq = 0;
 const newItemKey = () => `op_${Date.now().toString(36)}${itemKeySeq++}`;
 
 /**
- * 节点「前 / 后附加操作」配置弹窗（对齐 ecology E9 的「节点前/后附加操作」对话框）。
+ * 节点「前 / 后附加操作」配置弹窗（按的「节点前/后附加操作」对话框）。
  *
- * E9 形态（见设计稿）：
+ * 既有规范 形态（见设计稿）：
  * · 顶部两个页签：**字段赋值** / **外部接口** —— 切换「新增工具条」；
  * · 工具条就地新增：字段赋值 = 字段 + 值 + 确定；外部接口 = 动作类型 + 动作名称* + 接口来源* + 确定；
  * · 下方「节点…附加操作列表」：勾选框 + 拖柄名称 + **是否启用** + **退回时触发**；支持拖动排序、批量删除；
@@ -725,7 +725,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
         )}
       </Modal>
 
-      {/* 注册自定义接口（对齐 E9）：登记 Java 动作类供「自定义接口动作」选用 */}
+      {/* 注册自定义接口（按）：登记 Java 动作类供「自定义接口动作」选用 */}
       <CustomActionRegisterModal
         open={registerOpen}
         onClose={() => setRegisterOpen(false)}

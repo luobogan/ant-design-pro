@@ -1504,7 +1504,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldDbType',
       key: 'fieldDbType',
       width: 110,
-      // 泛微E9标准：数据库类型根据字段类型自动确定，只读显示
+      // 既有规范标准：数据库类型根据字段类型自动确定，只读显示
       render: (value: string | undefined) => (
         <span style={{ padding: '0 8px' }}>{value || '-'}</span>
       ),
@@ -1531,7 +1531,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldLength',
       key: 'fieldLength',
       width: 90,
-      // 泛微E9标准：仅文本字段（htmlType=1）可设置文本长度
+      // 既有规范标准：仅文本字段（htmlType=1）可设置文本长度
       render: (value: number | undefined, record: any, index: number) => (
         <InputNumber
           value={value}
@@ -1551,7 +1551,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldDecimals',
       key: 'fieldDecimals',
       width: 90,
-      // 泛微E9标准：仅浮点数（htmlType=1, type=5）可设置小数位数
+      // 既有规范标准：仅浮点数（htmlType=1, type=5）可设置小数位数
       render: (value: number | undefined, record: any, index: number) => (
         <InputNumber
           value={value}
@@ -1701,7 +1701,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldDbType',
       key: 'fieldDbType',
       width: 110,
-      // 泛微E9标准：数据库类型根据字段类型自动确定，只读显示
+      // 既有规范标准：数据库类型根据字段类型自动确定，只读显示
       render: (value: string | undefined) => (
         <span style={{ padding: '0 8px' }}>{value || '-'}</span>
       ),
@@ -1728,7 +1728,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldLength',
       key: 'fieldLength',
       width: 90,
-      // 泛微E9标准：仅文本字段（htmlType=1）可设置文本长度
+      // 既有规范标准：仅文本字段（htmlType=1）可设置文本长度
       render: (value: number | undefined, record: any, index: number) => (
         <InputNumber
           value={value}
@@ -1748,7 +1748,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'fieldDecimals',
       key: 'fieldDecimals',
       width: 90,
-      // 泛微E9标准：仅浮点数（htmlType=1, type=5）可设置小数位数
+      // 既有规范标准：仅浮点数（htmlType=1, type=5）可设置小数位数
       render: (value: number | undefined, record: any, index: number) => (
         <InputNumber
           value={value}
@@ -2772,7 +2772,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         onConfirm={(typeId, typeLabel) => {
           // 更新字段类型值
           if (pickerContext) {
-            // browType 记录 ecology 35+ 浏览按钮类型编号（1/161人员、2/17部门、18/23分部、3角色、4岗位…），
+            // browType 记录 既有规范 35+ 浏览按钮类型编号（1/161人员、2/17部门、18/23分部、3角色、4岗位…），
             // 表单填报时按它弹出对应的人员/组织选择弹窗（优先级高于 fieldType）
             if (pickerContext.isDetail) {
               handleDetailFieldChange(pickerContext.index, 'fieldType', typeId);

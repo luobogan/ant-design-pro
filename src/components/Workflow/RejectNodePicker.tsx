@@ -96,7 +96,7 @@ const RejectNodePicker: FC<RejectNodePickerProps> = ({
             const isLast = i === ordered.length - 1;
             return (
               <div key={n.nodeKey} style={{ display: 'flex' }}>
-                {/* 左列：圆点 → 竖线 → 箭头，flex 拉伸保证与下一个圆点对齐 */}
+                {/* 左列：圆点 → 竖线 → 箭头，flex 拉伸保证与下一个圆点按 */}
                 <div
                   style={{
                     width: 20,

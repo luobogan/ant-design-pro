@@ -22,8 +22,8 @@ import { BROWSER_TYPE_META } from './personOrg';
  *  - 预览页（ExcelPreview）用它把类型还原成「类型标签 + 对应控件」
  *  - 表设计（TableDesign）的「字段类型 / 类型」两列也复用同一套标签，避免显示与下拉不一致
  *
- * 编码体系以 TableDesign.tsx 的下拉项 + 后端 EcologyFormImportServiceImpl 的
- * HTML_* 常量为准（**不是** ecology 原生 fieldhtmltype 编码）：
+ * 编码体系以 TableDesign.tsx 的下拉项 + 后端 LegacyFormImportServiceImpl 的
+ * HTML_* 常量为准（**不是** 既有规范 原生 fieldhtmltype 编码）：
  *   1=文本字段 2=多行文本 3=浏览按钮 4=选择框 5=附件上传 6=复选框 7=特殊字段 8=布局组件
  */
 
@@ -41,8 +41,8 @@ export const FIELD_HTML_TYPE_LABEL_MAP: Record<number, string> = {
 };
 
 /**
- * 浏览按钮类型（fieldHtmlType=3 时的 fieldType，ecology 35+ 编号空间）。
- * 完整列表，与 BrowserButtonPreview 的 BROWSER_TYPE_CONFIGS 对齐。
+ * 浏览按钮类型（fieldHtmlType=3 时的 fieldType，既有规范 35+ 编号空间）。
+ * 完整列表，与 BrowserButtonPreview 的 BROWSER_TYPE_CONFIGS 按。
  * 单一来源：类型列下拉、回显标签、预览页类型标签均取此表。
  */
 export const BROWSER_TYPE_LABEL_MAP: Record<number, string> = {
@@ -101,7 +101,7 @@ export const getFieldHtmlTypeOptions = (): { value: number; label: string }[] =>
 /**
  * 「详细类型（fieldType）」下拉选项（单一来源）。
  *
- * <p>- {@code htmlType=3} 浏览按钮：选项即**浏览按钮类型**（ecology 35+ 编号空间），
+ * <p>- {@code htmlType=3} 浏览按钮：选项即**浏览按钮类型**（既有规范 35+ 编号空间），
  * 取 {@link BROWSER_TYPE_ORDER} + {@link BROWSER_TYPE_LABEL_MAP}，与运行时选择器同一编号空间；</p>
  * <p>- 其余 htmlType：取 {@link FIELD_TYPE_LABEL_MAP}[htmlType]。</p>
  *
@@ -242,7 +242,7 @@ const toNum = (v: any, fallback = 0): number => {
 
 /**
  * 浏览按钮类型编号：
- * `browType`（ecology 35+ 编号空间，优先级最高）> `fieldType`（fieldHtmlType=3 时即浏览按钮类型）。
+ * `browType`（既有规范 35+ 编号空间，优先级最高）> `fieldType`（fieldHtmlType=3 时即浏览按钮类型）。
  */
 export const resolveBrowserType = (field: any): number | undefined => {
   if (!field) return undefined;
@@ -265,7 +265,7 @@ export const getBrowserTypeLabel = (type?: number | string): string | undefined 
  * ⚠️ 单一来源：以 `personOrg.ts` 的 `BROWSER_TYPE_META.multiple` 为准（唯一登记表）。
  *    此前本文件另有一份 `MULTI_BROWSER_TYPES` 集合，与 META 双份维护、容易漂移
  *    （如 163 多角色只在 META 里标了 true，靠「标签含多」才兜住）。
- *    未登记的类型（资产/文档/流程等）仍按 ecology 惯例：标签含「多」即多选。
+ *    未登记的类型（资产/文档/流程等）仍按 既有规范 惯例：标签含「多」即多选。
  *
  * 单选代表：人力资源(1) / 部门(2) / 分部(18) / 角色(3) / 岗位(4)
  * 多选代表：多人力资源(161) / 多部门(17) / 多分部(23) / 多角色(163) …
@@ -294,7 +294,7 @@ export const getFieldTypeLabel = (htmlType?: number | string, type?: number | st
 };
 
 /**
- * 字段类型 -> 数据库类型名称（单一来源，与后端 FieldTypeMeta.dbType 对齐）。
+ * 字段类型 -> 数据库类型名称（单一来源，与后端 FieldTypeMeta.dbType 按）。
  * 前端所有页面必须用本函数推导 fieldDbType，避免各页再维护一份副本。
  */
 export const getDbTypeByFieldType = (htmlType?: number | string, type?: number | string): string => {
@@ -387,7 +387,7 @@ export function backfillLayoutFieldMeta(layout: any, fields: any[]): any {
  * 后端字段定义 → 预览控件类型。
  *
  * 关键修正：**浏览按钮（fieldHtmlType=3）必须映射为 `browser`**，
- * 早前按 ecology 原生编码把 3 当成「选择框」，于是人力资源/多人力资源字段被渲染成
+ * 早前按 既有规范 原生编码把 3 当成「选择框」，于是人力资源/多人力资源字段被渲染成
  * 无选项的空 Select —— 预览里表现为「类型信息完全没有显示」。
  */
 export const mapFieldToControlType = (field: any): ControlType => {
@@ -405,7 +405,7 @@ export const mapFieldToControlType = (field: any): ControlType => {
     case 2: // 多行文本
       return 'textarea';
     case 3: // 浏览按钮（人力资源 / 多人力资源 / 部门 / 角色 …）
-      // 日期/时间在 ecology 里同样以「浏览按钮」表达，导入后编号为 98/99，还原成日期控件
+      // 日期/时间在 既有规范 里同样以「浏览按钮」表达，导入后编号为 98/99，还原成日期控件
       if (type === 98) return 'date';
       if (type === 99) return 'datetime';
       return 'browser';
@@ -432,33 +432,33 @@ export const mapFieldToControlType = (field: any): ControlType => {
 };
 
 // ============================================================
-// E9（泛微 ecology）原生字段类型 ↔ 本项目自有编码 · 双向映射层
+// 既有规范（既有规范）原生字段类型 ↔ 本项目自有编码 · 双向映射层
 // ============================================================
 /**
  * 为什么需要这一层
  *
- * 本项目自有编码（1–9，见 `FIELD_HTML_TYPE_LABEL_MAP`）与泛微 E9 原生
+ * 本项目自有编码（1–9，见 `FIELD_HTML_TYPE_LABEL_MAP`）与既有规范 原生
  * `fieldhtmltype`（**全集 1–9**，`FieldValue.java` 仅特判 3/4/5/6、其余走 else）
  * **不是同一套编码**，且语义存在错位：
  *
- *  - E9 `8 = 公共选择框(radio)`、`9 = 位置` —— 自有 8/9 却是「布局组件 / 正文」；
- *  - E9 日期/时间用「浏览按钮 3 + fieldType 2/19」表达，本项目用「3 + 98/99」；
- *  - 自有「正文(9) / 布局(8)」在 E9 无直接对应（布局属单元格 etype，正文≈富文本）。
+ *  - 既有规范 `8 = 公共选择框(radio)`、`9 = 位置` —— 自有 8/9 却是「布局组件 / 正文」；
+ *  - 既有规范 日期/时间用「浏览按钮 3 + fieldType 2/19」表达，本项目用「3 + 98/99」；
+ *  - 自有「正文(9) / 布局(8)」在 既有规范 无直接对应（布局属单元格 etype，正文≈富文本）。
  *
- * 因此**严禁按数字直接等同**。本模块把两套编码的互转收敛到一处（对齐文件头
- * 「单一来源」规范），供：Ecology 表单导入（E9→自有）、导出/对接（自有→E9）、
+ * 因此**严禁按数字直接等同**。本模块把两套编码的互转收敛到一处（按文件头
+ * 「单一来源」规范），供：既有规范 表单导入（既有规范→自有）、导出/对接（自有→既有规范）、
  * 以及后续通用字段类型服务使用。
  *
  * 设计约束：
  *  1. 纯映射、无副作用，不改动既有 1–9 语义与 `mapFieldToControlType` 行为；
  *  2. 无法无损表达时返回 `lossy: true` 并附 `note`，由调用方决定降级策略，
  *     绝不静默丢信息；
- *  3. E9 `9 位置` 在本项目暂无渲染控件，映射落到「预留类型 10」（见
- *     `E9_POSITION_HTML_TYPE`），渲染支持随后续迭代补齐，不阻塞映射落地。
+ *  3. 既有规范 `9 位置` 在本项目暂无渲染控件，映射落到「预留类型 10」（见
+ *     `LEGACY_POSITION_HTML_TYPE`），渲染支持随后续迭代补齐，不阻塞映射落地。
  */
 
-/** E9 原生 fieldhtmltype 全集（1–9） */
-export const E9_FIELD_HTML_TYPE = {
+/** 既有规范 原生 fieldhtmltype 全集（1–9） */
+export const LEGACY_FIELD_HTML_TYPE = {
   /** 单行文本（按 fieldType 细分：1文本 2整数 3浮点 4金额转换 5金额千分位） */
   TEXT: 1,
   /** 多行文本（可 isHtmlEditor 富文本） */
@@ -480,26 +480,26 @@ export const E9_FIELD_HTML_TYPE = {
 } as const;
 
 /**
- * E9「位置(9)」在本项目对应的预留自有编码。
+ * 既有规范「位置(9)」在本项目对应的预留自有编码。
  * 当前仅登记映射关系（保证双向可逆），渲染控件待后续迭代补齐。
  */
-export const E9_POSITION_HTML_TYPE = 10;
+export const LEGACY_POSITION_HTML_TYPE = 10;
 
-/** 映射结果：E9 侧（`toE9Type` 的返回） */
-export interface E9SideMapping {
-  /** E9 原生 fieldhtmltype（1–9） */
-  e9HtmlType: number;
-  /** E9 原生 fieldType（子类型 / 浏览按钮类型） */
-  e9FieldType?: number;
-  /** E9 浏览按钮类型（e9HtmlType===3 时有效） */
-  e9BrowserType?: number;
+/** 映射结果：既有规范侧（`toLegacyType` 的返回） */
+export interface LegacySideMapping {
+  /** 既有规范 原生 fieldhtmltype（1–9） */
+  legacyHtmlType: number;
+  /** 既有规范 原生 fieldType（子类型 / 浏览按钮类型） */
+  legacyFieldType?: number;
+  /** 既有规范 浏览按钮类型（legacyHtmlType===3 时有效） */
+  legacyBrowserType?: number;
   /** 存在语义降级时为 true，详见 note；绝不静默丢信息 */
   lossy?: boolean;
   /** 降级/特殊说明 */
   note?: string;
 }
 
-/** 映射结果：自有侧（`fromE9Type` 的返回） */
+/** 映射结果：自有侧（`fromLegacyType` 的返回） */
 export interface SelfTypeMapping {
   /** 自有编码体系下的 fieldHtmlType（1–9，见 FIELD_HTML_TYPE_LABEL_MAP） */
   htmlType: number;
@@ -514,91 +514,91 @@ export interface SelfTypeMapping {
 }
 
 /**
- * 自有编码 → E9 原生编码。
+ * 自有编码 → 既有规范 原生编码。
  *
  * @param htmlType     自有 fieldHtmlType（1–9）
  * @param type         自有 fieldType（子类型），可选
  * @param browserType  浏览按钮类型（htmlType===3 时优先使用），可选
  */
-export const toE9Type = (
+export const toLegacyType = (
   htmlType?: number | string,
   type?: number | string,
   browserType?: number | string,
-): E9SideMapping | null => {
+): LegacySideMapping | null => {
   const ht = Number(htmlType ?? 0) || 0;
   const t = Number(type ?? 0) || 0;
   const bt = Number(browserType ?? 0) || 0;
 
   switch (ht) {
     case 1: // 文本字段（自有：1单行 2多行 3保密 4整数 5浮点 6金额转换 7金额千分位）
-      if (t === 2) return { e9HtmlType: E9_FIELD_HTML_TYPE.TEXTAREA, e9FieldType: 1 };
+      if (t === 2) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.TEXTAREA, legacyFieldType: 1 };
       if (t === 3)
         return {
-          e9HtmlType: E9_FIELD_HTML_TYPE.TEXT,
-          e9FieldType: 1,
+          legacyHtmlType: LEGACY_FIELD_HTML_TYPE.TEXT,
+          legacyFieldType: 1,
           lossy: true,
-          note: 'E9 无「保密字段」子类型，降级为单行文本；加密需由字段加密能力承载',
+          note: '既有规范 无「保密字段」子类型，降级为单行文本；加密需由字段加密能力承载',
         };
       // 4整数→2、5浮点→3、6金额转换→4、7金额千分位→5、默认(1单行)→1
       return {
-        e9HtmlType: E9_FIELD_HTML_TYPE.TEXT,
-        e9FieldType: t === 4 ? 2 : t === 5 ? 3 : t === 6 ? 4 : t === 7 ? 5 : 1,
+        legacyHtmlType: LEGACY_FIELD_HTML_TYPE.TEXT,
+        legacyFieldType: t === 4 ? 2 : t === 5 ? 3 : t === 6 ? 4 : t === 7 ? 5 : 1,
       };
     case 2: // 多行文本
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.TEXTAREA, e9FieldType: 1 };
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.TEXTAREA, legacyFieldType: 1 };
     case 3: {
-      // 浏览按钮：本项目 98/99 为日期/时间，E9 用 2/19
-      const e9Browser = bt || t;
-      if (e9Browser === 98) return { e9HtmlType: E9_FIELD_HTML_TYPE.BROWSER, e9FieldType: 2, e9BrowserType: 2 };
-      if (e9Browser === 99) return { e9HtmlType: E9_FIELD_HTML_TYPE.BROWSER, e9FieldType: 19, e9BrowserType: 19 };
+      // 浏览按钮：本项目 98/99 为日期/时间，既有规范 用 2/19
+      const legacyBrowser = bt || t;
+      if (legacyBrowser === 98) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.BROWSER, legacyFieldType: 2, legacyBrowserType: 2 };
+      if (legacyBrowser === 99) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.BROWSER, legacyFieldType: 19, legacyBrowserType: 19 };
       return {
-        e9HtmlType: E9_FIELD_HTML_TYPE.BROWSER,
-        e9FieldType: e9Browser || 1,
-        e9BrowserType: e9Browser || 1,
+        legacyHtmlType: LEGACY_FIELD_HTML_TYPE.BROWSER,
+        legacyFieldType: legacyBrowser || 1,
+        legacyBrowserType: legacyBrowser || 1,
       };
     }
     case 4: // 选择框：1下拉 2单选 3复选
-      if (t === 2) return { e9HtmlType: E9_FIELD_HTML_TYPE.PUBLIC_SELECT, e9FieldType: 1 }; // 单选≈公共选择框
+      if (t === 2) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.PUBLIC_SELECT, legacyFieldType: 1 }; // 单选≈公共选择框
       if (t === 3)
         return {
-          e9HtmlType: E9_FIELD_HTML_TYPE.CHECKBOX,
+          legacyHtmlType: LEGACY_FIELD_HTML_TYPE.CHECKBOX,
           lossy: true,
-          note: '多选下拉在 E9 无直接对应，降级为复选框',
+          note: '多选下拉在 既有规范 无直接对应，降级为复选框',
         };
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.SELECT, e9FieldType: 1 };
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.SELECT, legacyFieldType: 1 };
     case 5: // 附件上传
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.AFFIX, e9FieldType: t === 2 ? 2 : 1 };
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.AFFIX, legacyFieldType: t === 2 ? 2 : 1 };
     case 6: // 复选框
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.CHECKBOX };
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.CHECKBOX };
     case 7: // 特殊字段：1链接 2描述 3日期 4时间
-      if (t === 3) return { e9HtmlType: E9_FIELD_HTML_TYPE.BROWSER, e9FieldType: 2, e9BrowserType: 2 };
-      if (t === 4) return { e9HtmlType: E9_FIELD_HTML_TYPE.BROWSER, e9FieldType: 19, e9BrowserType: 19 };
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.ESPECIAL, e9FieldType: t === 1 ? 1 : 2 };
-    case E9_POSITION_HTML_TYPE: // 预留：位置
-      return { e9HtmlType: E9_FIELD_HTML_TYPE.POSITION };
+      if (t === 3) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.BROWSER, legacyFieldType: 2, legacyBrowserType: 2 };
+      if (t === 4) return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.BROWSER, legacyFieldType: 19, legacyBrowserType: 19 };
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.ESPECIAL, legacyFieldType: t === 1 ? 1 : 2 };
+    case LEGACY_POSITION_HTML_TYPE: // 预留：位置
+      return { legacyHtmlType: LEGACY_FIELD_HTML_TYPE.POSITION };
     default:
-      // 8 布局组件、9 正文：E9 无直接对应
+      // 8 布局组件、9 正文：既有规范 无直接对应
       return {
-        e9HtmlType: E9_FIELD_HTML_TYPE.TEXT,
+        legacyHtmlType: LEGACY_FIELD_HTML_TYPE.TEXT,
         lossy: true,
-        note: `自有类型 ${ht}（布局/正文）在 E9 无直接对应，降级为单行文本`,
+        note: `自有类型 ${ht}（布局/正文）在 既有规范 无直接对应，降级为单行文本`,
       };
   }
 };
 
 /**
- * E9 原生编码 → 自有编码。
+ * 既有规范 原生编码 → 自有编码。
  *
- * @param e9HtmlType  E9 fieldhtmltype（1–9）
- * @param e9FieldType E9 fieldType（子类型），可选
+ * @param legacyHtmlType  既有规范 fieldhtmltype（1–9）
+ * @param legacyFieldType 既有规范 fieldType（子类型），可选
  */
 /**
- * 判断 E9 侧数据库类型是否像「日期/时间」。
+ * 判断 既有规范侧数据库类型是否像「日期/时间」。
  *
- * 对齐后端 `EcologyFormImportServiceImpl#isDateLike`。必要性：E9 中「部门」与
+ * 按后端 `LegacyFormImportServiceImpl#isDateLike`。必要性：既有规范 中「部门」与
  * 「日期」同为 TYPE=2，只能靠 dbType 区分，否则会把部门误判成日期。
  */
-const isE9DateLike = (dbType?: string): boolean => {
+const isLegacyDateLike = (dbType?: string): boolean => {
   if (!dbType) return false;
   const r = String(dbType).toLowerCase().replace(/\s+/g, '');
   if (r.includes('date') || r.includes('datetime') || r.includes('smalldatetime')) return true;
@@ -611,14 +611,14 @@ const isE9DateLike = (dbType?: string): boolean => {
 };
 
 /**
- * E9 浏览按钮 TYPE → 本项目浏览按钮类型（**实测映射表**）。
+ * 既有规范 浏览按钮 TYPE → 本项目浏览按钮类型（**实测映射表**）。
  *
- * ⚠️ 必须与后端 `EcologyFormImportServiceImpl#mapBrowserType` 保持一致：
- * 该部署实测语义与 E9 标准字典**不同**（字典 4=文档，实测 4=部门；9/37=文档；
+ * ⚠️ 必须与后端 `LegacyFormImportServiceImpl#mapBrowserType` 保持一致：
+ * 该部署实测语义与 既有规范 标准字典**不同**（字典 4=文档，实测 4=部门；9/37=文档；
  * 17=多人力资源而非多部门；164=分部而非「自定义浏览按钮」），
  * 因此**禁止照搬标准字典**，一律以实测为准。
  */
-const E9_BROWSER_TYPE_MAP: Record<number, number> = {
+const LEGACY_BROWSER_TYPE_MAP: Record<number, number> = {
   1: 1,    // 人员 → 人力资源
   2: 2,    // 组织 → 部门（非日期场景；日期场景走 dbType 分支）
   3: 3,    // 角色
@@ -639,29 +639,29 @@ const E9_BROWSER_TYPE_MAP: Record<number, number> = {
   164: 18, // 分部（本部署，非「自定义浏览按钮」）
 };
 
-export const fromE9Type = (
-  e9HtmlType?: number | string,
-  e9FieldType?: number | string,
-  /** E9 侧数据库类型串（如 char(10)/datetime），用于区分「日期 vs 部门」（二者 TYPE 均为 2） */
-  e9DbType?: string,
+export const fromLegacyType = (
+  legacyHtmlType?: number | string,
+  legacyFieldType?: number | string,
+  /** 既有规范侧数据库类型串（如 char(10)/datetime），用于区分「日期 vs 部门」（二者 TYPE 均为 2） */
+  legacyDbType?: string,
 ): SelfTypeMapping | null => {
-  const e9 = Number(e9HtmlType ?? 0) || 0;
-  const ft = Number(e9FieldType ?? 0) || 0;
+  const legacyNative = Number(legacyHtmlType ?? 0) || 0;
+  const ft = Number(legacyFieldType ?? 0) || 0;
 
-  switch (e9) {
-    case E9_FIELD_HTML_TYPE.TEXT: // 1 单行文本
-      // E9：1文本 2整数 3浮点 4金额转换 5金额千分位
+  switch (legacyNative) {
+    case LEGACY_FIELD_HTML_TYPE.TEXT: // 1 单行文本
+      // 既有规范：1文本 2整数 3浮点 4金额转换 5金额千分位
       return { htmlType: 1, type: ft === 2 ? 4 : ft === 3 ? 5 : ft === 4 ? 6 : ft === 5 ? 7 : 1 };
-    case E9_FIELD_HTML_TYPE.TEXTAREA: // 2 多行文本
+    case LEGACY_FIELD_HTML_TYPE.TEXTAREA: // 2 多行文本
       return { htmlType: 2, type: 1 };
-    case E9_FIELD_HTML_TYPE.BROWSER: {
+    case LEGACY_FIELD_HTML_TYPE.BROWSER: {
       // 1) 日期/时间优先按 dbType 判定（TYPE=2→日期；TYPE=3/19→时间）
-      if (isE9DateLike(e9DbType)) {
+      if (isLegacyDateLike(legacyDbType)) {
         if (ft === 2) return { htmlType: 3, type: 98, browserType: 98 };
         if (ft === 3 || ft === 19) return { htmlType: 3, type: 99, browserType: 99 };
       }
-      // 2) 未传 dbType：按 E9 标准语义兜底并标注歧义（调用方应尽量传 dbType）
-      if (ft === 2 && e9DbType == null) {
+      // 2) 未传 dbType：按 既有规范 标准语义兜底并标注歧义（调用方应尽量传 dbType）
+      if (ft === 2 && legacyDbType == null) {
         return {
           htmlType: 3,
           type: 98,
@@ -670,7 +670,7 @@ export const fromE9Type = (
           note: '未传 dbType，TYPE=2 按「日期」处理；若实际为部门请传 dbType 消歧',
         };
       }
-      if (ft === 19 && e9DbType == null) {
+      if (ft === 19 && legacyDbType == null) {
         return {
           htmlType: 3,
           type: 99,
@@ -679,7 +679,7 @@ export const fromE9Type = (
           note: '未传 dbType，TYPE=19 按「时间」处理；若实际为分权单部门请传 dbType 消歧',
         };
       }
-      const mapped = E9_BROWSER_TYPE_MAP[ft];
+      const mapped = LEGACY_BROWSER_TYPE_MAP[ft];
       const browserType = mapped ?? (ft || 1);
       return {
         htmlType: 3,
@@ -689,21 +689,21 @@ export const fromE9Type = (
         note: mapped == null && ft > 0 ? `未知浏览按钮类型 ${ft}，按原值兜底` : undefined,
       };
     }
-    case E9_FIELD_HTML_TYPE.CHECKBOX: // 4 复选框
+    case LEGACY_FIELD_HTML_TYPE.CHECKBOX: // 4 复选框
       return { htmlType: 6, type: 1 };
-    case E9_FIELD_HTML_TYPE.SELECT: // 5 选择框
+    case LEGACY_FIELD_HTML_TYPE.SELECT: // 5 选择框
       return { htmlType: 4, type: 1 };
-    case E9_FIELD_HTML_TYPE.AFFIX: // 6 附件
+    case LEGACY_FIELD_HTML_TYPE.AFFIX: // 6 附件
       return { htmlType: 5, type: 1 };
-    case E9_FIELD_HTML_TYPE.ESPECIAL: // 7 特殊字段
+    case LEGACY_FIELD_HTML_TYPE.ESPECIAL: // 7 特殊字段
       return { htmlType: 7, type: ft === 1 ? 1 : 2 };
-    case E9_FIELD_HTML_TYPE.PUBLIC_SELECT: // 8 公共选择框(radio) → 复用自有「选择框+单选」
-      return { htmlType: 4, type: 2, lossy: true, note: 'E9 公共选择框复用自有「选择框(4)+单选(2)」表达' };
-    case E9_FIELD_HTML_TYPE.POSITION: // 9 位置 → 预留自有类型 10
+    case LEGACY_FIELD_HTML_TYPE.PUBLIC_SELECT: // 8 公共选择框(radio) → 复用自有「选择框+单选」
+      return { htmlType: 4, type: 2, lossy: true, note: '既有规范 公共选择框复用自有「选择框(4)+单选(2)」表达' };
+    case LEGACY_FIELD_HTML_TYPE.POSITION: // 9 位置 → 预留自有类型 10
       return {
-        htmlType: E9_POSITION_HTML_TYPE,
+        htmlType: LEGACY_POSITION_HTML_TYPE,
         lossy: true,
-        note: 'E9 位置字段在本项目暂无渲染控件，映射至预留类型 10，渲染待补齐',
+        note: '既有规范 位置字段在本项目暂无渲染控件，映射至预留类型 10，渲染待补齐',
       };
     default:
       return null;

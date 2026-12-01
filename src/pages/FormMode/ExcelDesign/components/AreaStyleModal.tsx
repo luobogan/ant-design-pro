@@ -213,7 +213,7 @@ const AreaStyleModal: React.FC<AreaStyleModalProps> = ({ open, isDetailCanvas, o
           </Space>
 
           <Divider style={{ margin: '12px 0' }} />
-          <div style={sectionTitle}>对齐</div>
+          <div style={sectionTitle}>按</div>
           <div style={fieldStyle}>
             <span style={labelStyle}>水平</span>
             <Select
@@ -224,9 +224,9 @@ const AreaStyleModal: React.FC<AreaStyleModalProps> = ({ open, isDetailCanvas, o
               value={config.horizontalAlign}
               onChange={(value) => setValue('horizontalAlign', value ?? null)}
               options={[
-                { label: '左对齐', value: 'left' },
+                { label: '左按', value: 'left' },
                 { label: '居中', value: 'center' },
-                { label: '右对齐', value: 'right' },
+                { label: '右按', value: 'right' },
               ]}
             />
             <span style={labelStyle}>垂直</span>

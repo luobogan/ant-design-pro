@@ -25,7 +25,7 @@ import TableDesign from '@/pages/FormMode/TableDesign/TableDesign';
  *
  * 同时被两处复用：
  *  - 新增/编辑弹窗（WorkflowDefFormModal）内嵌；
- *  - 设计页「基础设置」页签内联展示（替代弹窗，贴近 ecology/E9 的 tab 内编辑体验）。
+ *  - 设计页「基础设置」页签内联展示（替代弹窗，贴近 既有规范/既有规范 的 tab 内编辑体验）。
  *
  * 自带「保存 / 保存并进入详细设置 / 更多(另存为新版本)」按钮与提交逻辑，
  * 因此调用方无需关心 footer，直接渲染本组件即可。

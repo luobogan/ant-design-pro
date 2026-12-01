@@ -33,7 +33,7 @@ interface Props {
   onCancel: () => void;
 }
 
-/** 常用 antd 图标（与前端 APP_ICON_MAP 对齐，未映射的会回退成 AppstoreOutlined） */
+/** 常用 antd 图标（与前端 APP_ICON_MAP 按，未映射的会回退成 AppstoreOutlined） */
 const ICON_OPTIONS = [
   { value: 'home', label: 'home 首页' },
   { value: 'appstore', label: 'appstore 应用' },

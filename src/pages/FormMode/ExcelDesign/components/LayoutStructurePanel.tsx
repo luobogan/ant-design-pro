@@ -67,7 +67,7 @@ export interface StructField {
 
 /**
  * 从一份布局（主表与明细表子画布同构）解析已放置的字段列表。
- * 口径与后端 WfTestServiceImpl#collectLayoutRequired / 前端 setFieldAttr 对齐：
+ * 口径与后端 WfTestServiceImpl#collectLayoutRequired / 前端 setFieldAttr 按：
  * 只统计 cellType==='field' 的输入格（label 格仅是说明文字，不重复列出）。
  */
 export const parseLayoutFields = (layout: any, scope: string): StructField[] => {
@@ -369,7 +369,7 @@ const LayoutStructurePanel: React.FC<LayoutStructurePanelProps> = ({
                     onOpenDetail?.(idx);
                   }
                 },
-                // 明细表「设计期属性」入口（对齐 ecology modeformgroup）
+                // 明细表「设计期属性」入口（按modeformgroup）
                 <Tooltip title="明细表属性（可新增/编辑/删除/复制、打印序号、横向滚动）">
                   <Button
                     type="text"
@@ -396,7 +396,7 @@ const LayoutStructurePanel: React.FC<LayoutStructurePanelProps> = ({
         <br />· 点明细表右侧「⚙」可设置该明细表的<b>设计期属性</b>
       </div>
 
-      {/* 明细表组属性弹窗（设计期开关，对齐 ecology modeformgroup） */}
+      {/* 明细表组属性弹窗（设计期开关，按modeformgroup） */}
       <Modal
         title={groupIdx != null ? `明细表${groupIdx} 属性` : '明细表属性'}
         open={groupIdx != null}
