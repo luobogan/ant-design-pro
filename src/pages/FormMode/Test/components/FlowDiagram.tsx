@@ -118,6 +118,10 @@ export interface WfNodeOperators {
   viewed?: Array<string | number>;
   /** 未操作（待办尚未打开） */
   todo?: Array<string | number>;
+  /** 后端已解析好的姓名（新契约优先使用，不再回显 ID） */
+  handledNames?: string[];
+  viewedNames?: string[];
+  todoNames?: string[];
 }
 
 export interface FlowDiagramProps {
@@ -282,8 +286,9 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
     const { nodeOperators: ops, resolveUserName: name } = propsRef.current;
     const entries: { key: string; text: string; top: number; width: number }[] = [];
     Object.entries(ops || {}).forEach(([key, v]) => {
-      const names = (v?.handled || [])
-        .map((id) => (name ? name(id) : String(id)))
+      const handled = v?.handledNames?.length ? v.handledNames : (v?.handled || []);
+      const names = handled
+        .map((item) => (typeof item === 'string' ? item : name ? name(item) : ''))
         .filter((n) => !!n);
       if (!names.length) return;
       const el = registry.get(key);
@@ -467,10 +472,10 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
   const tipData = tip ? (nodeOperators || {})[tip.key] : undefined;
   const groups = tipData
     ? [
-        { cls: 'todo', label: '未操作', ids: tipData.todo || [] },
-        { cls: 'viewed', label: '已查看', ids: tipData.viewed || [] },
-        { cls: 'handled', label: '已操作', ids: tipData.handled || [] },
-      ].filter((g) => g.ids.length > 0)
+        { cls: 'todo', label: '未操作', items: tipData.todoNames?.length ? tipData.todoNames : (tipData.todo || []) },
+        { cls: 'viewed', label: '已查看', items: tipData.viewedNames?.length ? tipData.viewedNames : (tipData.viewed || []) },
+        { cls: 'handled', label: '已操作', items: tipData.handledNames?.length ? tipData.handledNames : (tipData.handled || []) },
+      ].filter((g) => g.items.length > 0)
     : [];
 
   return (
@@ -486,8 +491,10 @@ const FlowDiagram: React.FC<FlowDiagramProps> = ({
             <div key={g.cls} className="wf-op-group">
               <div className={`wf-op-group-label wf-op-label-${g.cls}`}>{g.label}</div>
               <div className="wf-op-group-names">
-                {g.ids.map((id) => (
-                  <span key={String(id)}>{resolveUserName ? resolveUserName(id) : String(id)}</span>
+                {g.items.map((item, idx) => (
+                  <span key={`${String(item)}_${idx}`}>
+                    {typeof item === 'string' ? item : resolveUserName ? resolveUserName(item) : '…'}
+                  </span>
                 ))}
               </div>
             </div>

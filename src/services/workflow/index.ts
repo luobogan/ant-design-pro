@@ -955,7 +955,21 @@ export async function getLogs(id: string | number) {
  * 故命名 getInstanceNodeOperators，避免同名导出导致构建失败。
  */
 export async function getInstanceNodeOperators(id: string | number) {
-  return request<ApiResponse<Record<string, { handled?: any[]; viewed?: any[]; todo?: any[] }>>>(
+  return request<
+    ApiResponse<
+      Record<
+        string,
+        {
+          handled?: any[];
+          viewed?: any[];
+          todo?: any[];
+          handledNames?: string[];
+          viewedNames?: string[];
+          todoNames?: string[];
+        }
+      >
+    >
+  >(
     `${WORKFLOW}/instance/${id}/node-operators`,
     { method: 'GET' },
   );

@@ -164,20 +164,6 @@ const LOG_ACTION: Record<string, string> = {
   'y': '批示',
 };
 
-/** 把后端返回的「下一节点办理人」逗号串（用户ID）按人员字典解析成「姓名、姓名」 */
-const namesOf = (
-  ids: string | undefined,
-  userMap: Record<string, { name: string; desc?: string }>,
-) => {
-  if (!ids) return '';
-  return ids
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean)
-    .map((id) => userMap[id]?.name || id)
-    .join('、');
-};
-
 export interface InstanceFlowProps {
   /** 19 位雪花实例 ID：务必保持字符串，转 number 会丢精度；预览模式（preview=true）下可省略 */
   instanceId?: string;
@@ -342,14 +328,34 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     (id: string | number) => {
       const key = String(id);
       const hit = userMap[key]?.name;
-      if (hit) return hit;
-      if (key && key !== '0' && key !== 'null' && key !== 'undefined') {
+      // name===id 是反查失败时的兜底值，不算姓名；未解析时只显示占位符，不回显 ID
+      if (hit && hit !== key) return hit;
+      if (key && key !== '0' && key !== 'null' && key !== 'undefined' && key !== '-') {
         missedUserIds.current.add(key);
       }
-      return key;
+      return '…';
     },
     [userMap],
   );
+  /** 兼容旧后端仍下发 nextHandlerIds：只返回已解析姓名，未解析只登记补查并显示占位符，绝不回显 ID */
+  const resolveHandlerNames = useCallback(
+    (ids?: string) => {
+      if (!ids) return '';
+      const parts = ids.split(',').map((s) => s.trim()).filter(Boolean);
+      const names: string[] = [];
+      parts.forEach((id) => {
+        const cached = userMap[id]?.name;
+        if (cached && cached !== id) {
+          names.push(cached);
+        } else if (id !== '0' && id !== 'null' && id !== 'undefined') {
+          missedUserIds.current.add(id);
+        }
+      });
+      return names.length ? names.join('、') : parts.length ? '…' : '';
+    },
+    [userMap],
+  );
+
   const [taskId, setTaskId] = useState<string | undefined>();
   const [acting, setActing] = useState(false);
   /**
@@ -624,25 +630,9 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     if (!instanceId || Number(instanceId) <= 0) return () => {};
     getLogs(instanceId)
       .then((r: any) => {
-        // 临时诊断：逐条打印关键字段，定位「接收人」真实语义
-        const _list: any[] = r?.data || [];
-        _list.forEach((it: any, i: number) => {
-          // eslint-disable-next-line no-console
-          console.log(
-            '[WF-LOG] #' + i,
-            '| nodeName=' + (it?.nodeName ?? '-'),
-            '| operatorName=' + (it?.operatorName ?? '-'),
-            '| handlerName=' + (it?.handlerName ?? '-'),
-            '| nextHandlerIds=' + JSON.stringify(it?.nextHandlerIds ?? null),
-            '| nextHandlerNames=' + JSON.stringify(it?.nextHandlerNames ?? null),
-            '| outgoing=' + JSON.stringify(it?.outgoing ?? null),
-          );
-        });
-        // 末条完整对象（JSON 化避免控制台折叠丢字段）
-        // eslint-disable-next-line no-console
-        console.log('[WF-LOG] 末条完整字段(JSON)=', JSON.stringify(_list[_list.length - 1] ?? null, null, 2));
+        const list: any[] = r?.data || [];
         // 倒序（最新在前）：与参照系统一致——刚办完的那条排最上面
-        if (alive) setLogs([..._list].reverse());
+        if (alive) setLogs([...list].reverse());
       })
       .catch(() => alive && setLogs([]));
     // 流程图节点「谁批的」+ 悬浮「操作者」分组（已操作/已查看/未操作）
@@ -839,7 +829,6 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
 
   /** 点击操作按钮：有待办则真实办理，否则提示（实际动作；入口见下方 `run`，由它统一管 loading） */
   const runOperation = async (code: string) => {
-    console.log('[WF] runOperation 进入:', code, 'taskId=', taskId);
     if (code === 'print') {
       window.print();
       return;
@@ -1512,24 +1501,24 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                               },
                             ]
                           : visibleLogs.map((l: any) => {
+                              // 新契约：后端直接下发 operatorName/operatorDesc，operator 已不再下发；
+                              // 兼容老数据时若仍带 operator id，走本地字典补查但绝不渲染裸 ID。
                               const who =
-                                String(l.operator) === '0'
-                                  ? '系统'
-                                  : resolveUserName(l.operator || '-');
-                              // 该操作人在本地人员字典里的条目（desc = 部门/角色）；
-                              // ⚠️ 此处原先直接引用了未声明的 `u`（可选链对未声明变量无效），
-                              // 导致渲染「流转记录」时抛 ReferenceError: u is not defined。
-                              // 系统（operator=0）不在字典里 → undefined。
-                              const u = String(l.operator) === '0' ? undefined : userMap[String(l.operator)];
+                                l.operatorName?.trim()
+                                  ? l.operatorName
+                                  : String(l.operator) === '0'
+                                    ? '系统'
+                                    : resolveUserName(l.operator || '-');
+                              const operatorDesc = l.operatorDesc?.trim() || userMap[String(l.operator)]?.desc;
                               return {
                                 children: (
                                   <div style={{ fontSize: 12 }}>
                                     {/* 第一行：操作人（+ 部门/角色） */}
                                     <Space size={6} wrap>
                                       <span style={{ fontWeight: 600 }}>{who}</span>
-                                      {u?.desc ? (
+                                      {operatorDesc ? (
                                         <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-                                          {u.desc}
+                                          {operatorDesc}
                                         </span>
                                       ) : null}
                                     </Space>
@@ -1568,16 +1557,16 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                                       </Tag>
                                     </Space>
                                     {/* 第四行：接收人（下一节点办理人）。
-                                        优先用后端直发的 nextHandlerNames；缺失时再按 nextHandlerIds + 本地人员字典兜底，
-                                        避免后端未下发姓名、或本地字典缺人（如已删除/离职）时显示裸 ID */}
-                                    {l.nextHandlerIds || l.nextHandlerNames ? (
-                                      <div style={{ fontSize: 12, color: '#8c8c8c' }}>
-                                        接收人：
-                                        {l.nextHandlerNames?.trim()
-                                          ? l.nextHandlerNames
-                                          : namesOf(l.nextHandlerIds, userMap) || '—'}
-                                      </div>
-                                    ) : null}
+                                        新契约只下发姓名；老数据若仍带 nextHandlerIds，本地补查但不渲染裸 ID */}
+                                    {(() => {
+                                      const receiverNames =
+                                        l.nextHandlerNames?.trim() || resolveHandlerNames(l.nextHandlerIds);
+                                      return receiverNames ? (
+                                        <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                                          接收人：{receiverNames}
+                                        </div>
+                                      ) : null;
+                                    })()}
                                   </div>
                                 ),
                               };
