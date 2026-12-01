@@ -554,6 +554,9 @@ const TEMPLATE_LABEL_BACKGROUNDS = new Set(
 );
 const isTemplateLabelBackground = (bg: any): boolean =>
   !!bg && TEMPLATE_LABEL_BACKGROUNDS.has(String(bg).trim().toLowerCase());
+/** 只在暗黑主题下让模板标签底色让位给主题变量；浅色下保留 Univer 里设置的样式 */
+const shouldUseThemeLabelBg = (): boolean =>
+  typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
 
 const isDesignFieldTextColor = (color: any): boolean => {
   if (!color) return false;
@@ -1472,7 +1475,7 @@ const SheetPreviewForm: React.FC<{
                   // 字段属性只影响文字颜色，不再为只读/必填整格铺底色。
                   const excelCellCss = previewCellCss(cell, isField || isLabel);
                   // 模板标签底色不是用户手工配色，预览时统一跟随主题变量
-                  if (isLabel && isTemplateLabelBackground(excelCellCss.background)) {
+                  if (isLabel && isTemplateLabelBackground(excelCellCss.background) && shouldUseThemeLabelBg()) {
                     excelCellCss.background = 'var(--th-fill-quaternary, #fafafa)';
                   }
                   let tdColor = excelCellCss.color || FIELD_COLOR.value;
@@ -1786,7 +1789,7 @@ const MobileSheetForm: React.FC<{
         const key = `${keyPrefix ?? ''}${cellKey(sheet.id, item.row, item.col)}`;
         // 标签沿用 Excel 标签格样式（字体/字号/颜色/加粗），与 PC 端 <td> 一致
         const labelCss = previewCellCss(item.labelCell, true);
-        if (isTemplateLabelBackground(labelCss.background)) {
+        if (isTemplateLabelBackground(labelCss.background) && shouldUseThemeLabelBg()) {
           labelCss.background = 'var(--th-fill-quaternary, #fafafa)';
         }
         // 表头（字段名）也要能被代码块访问：用可见文字生成同规则 id

@@ -843,6 +843,11 @@ function syncThemeSettings(settings: any) {
   };
   if (sameTheme(themeSnapshot, next)) return;
   themeSnapshot = next;
+  if (typeof document !== 'undefined') {
+    // 让页面样式能区分「暗黑 / 非暗黑」：模板标签底色等非语义配色只在暗黑下让位给主题色，
+    // 浅色模式下仍按 Univer 设计器里选好的样式原样呈现。
+    document.documentElement.dataset.theme = next.navTheme === 'realDark' ? 'dark' : 'light';
+  }
   if (typeof window !== 'undefined') {
     // ⚠️ 必须把事件派发挪出渲染阶段：syncThemeSettings 是在布局函数体（渲染期）被调用的，
     // 若同步 dispatch，ThemeTokenProvider 的监听器会在「别的组件正在渲染」时 setSnapshot，
