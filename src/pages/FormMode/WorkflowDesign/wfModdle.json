@@ -150,6 +150,26 @@
           "isAttr": true
         },
         {
+          "name": "linkName",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "numberRule",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "tip",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "exportCondition",
+          "type": "String",
+          "isAttr": true
+        },
+        {
           "name": "extraOperations",
           "type": "ExtraOperations"
         }
@@ -231,6 +251,26 @@
         },
         {
           "name": "sortOrder",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "linkName",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "numberRule",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "tip",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "exportCondition",
           "type": "String",
           "isAttr": true
         },

@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { useProcessRuntimeSettings } from '@/pages/FormMode/WorkflowDesign/settings/useProcessRuntimeSettings';
 import dayjs from 'dayjs';
 import { Modal, Button, Space, Typography, Form, Input, Select, DatePicker, Checkbox, Radio, InputNumber, Tag, message, Table, Segmented } from 'antd';
 import {
@@ -2174,6 +2175,35 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // formId 缺失时只加载全局作用域的函数（不把其它表单的私有函数带进来）。
   const customFns = useCustomFunctionResolver(formId);
 
+  // 流程级运行期设置：水印 / 自定义页面 / 附件与意见策略
+  const runtimeSettings = useProcessRuntimeSettings(defId);
+  const customPage = runtimeSettings.customPage || {};
+  const customPagePath = String(customPage.pagePath || '');
+  const customPageValid =
+    customPage.enabled === true || customPage.enabled === 1
+      ? customPagePath.startsWith('/') && /\.(js|css|jsp)(\?|$)/i.test(customPagePath)
+      : false;
+
+  // 自定义页面：js/css 以资源方式注入，jsp 以 iframe 展示；路径白名单由 customPageValid 守卫
+  useEffect(() => {
+    if (!customPageValid) return undefined;
+    const type = String(customPage.resourceType || '').toLowerCase();
+    if (type === 'js') {
+      const el = document.createElement('script');
+      el.src = customPagePath;
+      document.head.appendChild(el);
+      return () => el.remove();
+    }
+    if (type === 'css') {
+      const el = document.createElement('link');
+      el.rel = 'stylesheet';
+      el.href = customPagePath;
+      document.head.appendChild(el);
+      return () => el.remove();
+    }
+    return undefined;
+  }, [customPageValid, customPage.resourceType, customPagePath]);
+
   // 安装全局字段访问器 window.ExcelPreview（供布局级代码块中的 JS 直接按 id / 字段名操作字段）。
   // 挂载时安装、卸载时清理；布局级脚本在提交后才执行（见下方注入 effect），因此使用前必然已就绪。
   useEffect(() => {
@@ -2657,13 +2687,49 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // 末尾挂「布局级代码块」宿主容器（等价于 ecology 的 #customScriptDiv）：
   // 容器由 React 渲染为空 div，脚本内容以操作 DOM 的方式 append 进去执行；
   // 放在内容之后，避免注入的 HTML 把表单整体挤下去。
+  const watermarkEnabled =
+    runtimeSettings.function?.enableWaterMark === true || runtimeSettings.function?.enableWaterMark === 1;
+  const runtimeOverlay = (
+    <>
+      {watermarkEnabled ? (
+        <div
+          aria-hidden
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            pointerEvents: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 72,
+            fontWeight: 700,
+            color: 'var(--th-text, #333)',
+            opacity: 0.06,
+            transform: 'rotate(-25deg)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {`内部流程 · ${title || '流程表单'}`}
+        </div>
+      ) : null}
+      {customPageValid && String(customPage.resourceType || '').toLowerCase() === 'jsp' ? (
+        <iframe
+          title="流程自定义页面"
+          src={customPagePath}
+          sandbox="allow-scripts allow-same-origin"
+          style={{ width: '100%', height: 120, border: '1px solid var(--th-border, #f0f0f0)', borderRadius: 6 }}
+        />
+      ) : null}
+    </>
+  );
+
   const content = (
     <CustomFunctionContext.Provider value={customFns}>
       <ElementContext.Provider value={{ instanceId, defId, nodeId, formId, taskId, formValues }}>
-        <>
-          {isMobile ? mobileContent : pcContent}
-          <div id={LAYOUT_SCRIPT_HOST_ID} />
-        </>
+        {runtimeOverlay}
+        {isMobile ? mobileContent : pcContent}
+        <div id={LAYOUT_SCRIPT_HOST_ID} />
       </ElementContext.Provider>
     </CustomFunctionContext.Provider>
   );

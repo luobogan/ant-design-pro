@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import RichTextEditor, { focusRichText, isRichTextEmpty } from '@/components/RichTextEditor';
 import { PermissionButton } from '@/components/PermissionButton';
 import { usePageButtons } from '@/hooks/usePageButtons';
+import { useProcessRuntimeSettings } from '@/pages/FormMode/WorkflowDesign/settings/useProcessRuntimeSettings';
 import ExcelPreview from '@/pages/FormMode/ExcelDesign/components/ExcelPreview';
 import type { NodePermissionResolver } from '@/pages/FormMode/ExcelDesign/components/ExcelPreview';
 import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFieldValues';
@@ -184,6 +185,9 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const effectiveInstanceId = props.instanceId ?? (instanceId || undefined);
   // defId 为 state：草稿续填时由实例详情回填（URL 可能不带 defId）
   const [defId, setDefId] = useState<string | undefined>(props.defId || urlDefId || undefined);
+  // 流程级签字意见策略（插入位置等）
+  const runtimeSettings = useProcessRuntimeSettings(defId);
+  const opinionBeforeForm = runtimeSettings.opinion?.insertPosition === 'before';
   /** 当前草稿实例ID（保存草稿后回填；提交时作为 draftInstId 原地提升） */
   const [draftInstId, setDraftInstId] = useState<string>('');
   /** 实例「当前所在节点」Key（流程此刻流转到的节点）：从实例详情回填，
@@ -817,6 +821,19 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   );
 
   /** 页面主体：三页签 + 表单 + 签字意见 —— 独立路由与「内嵌复用」共用同一份 */
+  const opinionBlock = (
+    <div id="start-flow-opinion" style={{ margin: '14px 0 4px' }}>
+      <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
+      <RichTextEditor
+        compact
+        height={140}
+        value={opinion}
+        onChange={setOpinion}
+        placeholder={pkg?.opinionRequired ? '请填写签字意见（必填）' : '签字意见（可选）'}
+      />
+    </div>
+  );
+
   const content = (
     <Card styles={{ body: { padding: 16 } }}>
       {isInstance ? (
@@ -993,6 +1010,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
               <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '8px 8px 12px' }}>
                 {tab === 'form' && (
                   <>
+                    {opinionBeforeForm ? opinionBlock : null}
                     <div>
                       {layoutData ? (
                         <ExcelPreview
@@ -1032,17 +1050,8 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
                       )}
                     </div>
 
-                    {/* 签字意见：固定在表单最下方（对齐参考图/流程处理页），随发起写入流转意见 */}
-                    <div id="start-flow-opinion" style={{ margin: '14px 0 4px' }}>
-                      <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
-                      <RichTextEditor
-                        compact
-                        height={140}
-                        value={opinion}
-                        onChange={setOpinion}
-                        placeholder={pkg?.opinionRequired ? '请填写签字意见（必填）' : '签字意见（可选）'}
-                      />
-                    </div>
+                    {/* 签字意见：位置由流程级「签字意见插入位置」决定，默认表单下方 */}
+                    {!opinionBeforeForm ? opinionBlock : null}
                   </>
                 )}
 

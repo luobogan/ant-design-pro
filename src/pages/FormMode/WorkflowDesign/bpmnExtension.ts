@@ -170,6 +170,11 @@ export interface WfLinkExt {
   viaGatewayKey?: string;
   /** 出口附加操作（多行文本，原 wf_node_link.extra_operations） */
   extraOperations?: string;
+  /** E9 MoreMenu：出口名称/生成编号/出口提示/导出条件 */
+  linkName?: string;
+  numberRule?: string;
+  tip?: string;
+  exportCondition?: string;
   raw?: any;
 }
 
@@ -363,6 +368,10 @@ export const getWfLinkExt = (element: any): WfLinkExt | null => {
     sortOrder: str(link.sortOrder),
     viaGateway: str(link.viaGateway),
     viaGatewayKey: str(link.viaGatewayKey),
+    linkName: str(link.linkName),
+    numberRule: str(link.numberRule),
+    tip: str(link.tip),
+    exportCondition: str(link.exportCondition),
     extraOperations: extraEl?.body ?? undefined,
     raw: link,
   };
@@ -641,6 +650,10 @@ export const setWfLinkExt = (modeler: any, element: any, ext: WfLinkExt | null) 
     sortOrder: ext.sortOrder,
     viaGateway: ext.viaGateway,
     viaGatewayKey: ext.viaGatewayKey,
+    linkName: ext.linkName,
+    numberRule: ext.numberRule,
+    tip: ext.tip,
+    exportCondition: ext.exportCondition,
     extraOperations:
       ext.extraOperations && ext.extraOperations.trim()
         ? moddle.create('wf:ExtraOperations', { body: ext.extraOperations })

@@ -41,6 +41,18 @@ export interface WfProcessDefinition {
   archiveManage?: string;
   /** 撤回管理策略JSON：允许强制收回/允许监控回退/提醒选择总闸/强制收回落点范围 */
   recallManage?: string;
+  /** 流程功能设置JSON：标题/水印/批量提交/自动处理/导入/交流/邮件审批等 */
+  functionSettings?: string;
+  /** 流程提醒设置JSON：提醒方式/范围/提交确认/错误提醒人等 */
+  remindSettings?: string;
+  /** 流程附件设置JSON：上传/删除/批量下载策略 */
+  annexSettings?: string;
+  /** 流程签字意见设置JSON：显示顺序/来源/关联/附件/插入位置 */
+  opinionSettings?: string;
+  /** 流程自定义页面设置JSON：地址/启用/资源类型 */
+  customPageSettings?: string;
+  /** 流程高级设置JSON：编号/督办/联动/报表/签批/功能管理等 */
+  advancedSettings?: string;
 }
 
 /**
@@ -411,6 +423,12 @@ export interface WfNodeLink {
   viaGateway?: number;
   /** 经由的网关节点 key（网关本身不入节点表，凭此字段让网关节点呈现其下游分支） */
   viaGatewayKey?: string;
+  /** E9 MoreMenu：出口名称/生成编号/提示/导出条件，附加操作同名字段 extraOperations */
+  linkName?: string;
+  numberRule?: string;
+  tip?: string;
+  exportCondition?: string;
+  extraOperations?: string;
 }
 
 // 流程定义保存请求（后端 DefinitionSaveDTO）
@@ -626,6 +644,28 @@ export async function getDefinitionFormCondition(method: 'add' | 'edit' = 'add',
   return request<ApiResponse<FormCondition>>(`${WORKFLOW}/definition/form-condition`, {
     method: 'GET',
     params: { method, id },
+  });
+}
+
+/** 流程级设置分组 key */
+export type ProcessSettingGroup = 'function' | 'remind' | 'annex' | 'opinion' | 'customPage' | 'advanced';
+
+/** 读取流程级设置（原始键值，保留未知键） */
+export async function getProcessSettings(id: number | string, group: ProcessSettingGroup) {
+  return request<ApiResponse<Record<string, any>>>(`${WORKFLOW}/definition/${id}/settings/${group}`, {
+    method: 'GET',
+  });
+}
+
+/** 保存流程级设置（只更新该分组对应列） */
+export async function saveProcessSettings(
+  id: number | string,
+  group: ProcessSettingGroup,
+  values: Record<string, any>,
+) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/definition/${id}/settings/${group}`, {
+    method: 'PUT',
+    data: values,
   });
 }
 
@@ -1071,6 +1111,14 @@ export async function listMyRequests(params?: { current?: number; pageSize?: num
 
 export async function approveTask(id: string | number, dto?: any) {
   return request<ApiResponse<boolean>>(`${WORKFLOW}/task/${id}/approve`, { method: 'POST', data: dto });
+}
+
+/** 批量同意（流程级开启批量提交后可用） */
+export async function batchApproveTasks(taskIds: Array<string | number>, dto?: any) {
+  return request<ApiResponse<{ total: number; succeeded: number; failed: number; failures: string[] }>>(
+    `${WORKFLOW}/task/batch-approve`,
+    { method: 'POST', data: { taskIds, approve: dto || {} } },
+  );
 }
 
 export async function rejectTask(id: string | number, dto?: any) {

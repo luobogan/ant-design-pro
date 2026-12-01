@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import FreePoolSetting from './FreePoolSetting';
-import { Button, Card, Descriptions, Empty, message, Modal, Select, Slider, Space, Switch, Table, Tag, Tabs } from 'antd';
+import { Button, Card, Descriptions, Dropdown, Empty, message, Modal, Select, Slider, Space, Switch, Table, Tag, Tabs } from 'antd';
 import {
   activateVersion,
   deployDefinition,
@@ -14,6 +14,7 @@ import {
   listNodes,
   listVersions,
   saveAsNewVersion,
+  importDefinition,
   workflowBrowserApi,
   WfNodeLink,
   WfProcessDefinition,
@@ -36,6 +37,17 @@ import VersionDiffModal from './VersionDiffModal';
 import SimulateModal from './SimulateModal';
 import WorkflowTestModal from './WorkflowTestModal';
 import ProcessSetModal from '@/pages/Odoc/ProcessSetModal';
+import SettingForm from './settings/SettingForm';
+import {
+  FUNCTION_SETTINGS_FIELDS,
+  REMIND_SETTINGS_FIELDS,
+  ANNEX_SETTINGS_FIELDS,
+  OPINION_SETTINGS_FIELDS,
+  CUSTOM_PAGE_SETTINGS_FIELDS,
+  ADVANCED_SETTINGS_FIELDS,
+  FORM_MANAGE_SETTINGS_FIELDS,
+  PATHSET_SETTINGS_FIELDS,
+} from './settings/settingSchemas';
 // 「定位并高亮」指令类型：type-only import，运行时被擦除，不影响画布的懒加载
 import type { FocusEvt, SimulateEvt } from './BpmnDesigner';
 import { getActiveModeler } from './bpmnModelerHolder';
@@ -222,6 +234,17 @@ const WorkflowDesignPage: React.FC = () => {
   const [links, setLinks] = useState<WfNodeLink[]>([]);
   const [bpmn, setBpmn] = useState<string>('');
   const [activeTab, setActiveTab] = useState<string>('processCard');
+  // E9 functionSet 右键菜单：导入/导出/模板/日志/基础数据
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [baseDataOpen, setBaseDataOpen] = useState(false);
+  const [importHistoryOpen, setImportHistoryOpen] = useState(false);
+  const [operationLogOpen, setOperationLogOpen] = useState(false);
+  const [importHistory, setImportHistory] = useState<any[]>(() => {
+    try { return JSON.parse(localStorage.getItem('wf_import_history') || '[]'); } catch { return []; }
+  });
+  const [operationLogs, setOperationLogs] = useState<any[]>(() => {
+    try { return JSON.parse(localStorage.getItem('wf_operation_logs') || '[]'); } catch { return []; }
+  });
 
   // 流转设置：图形编辑 / 节点信息 / 出口信息 三平级页签，共享选中节点联动
   const [flowSubTab, setFlowSubTab] = useState<string>('canvas');
@@ -885,6 +908,87 @@ const WorkflowDesignPage: React.FC = () => {
       .catch(() => message.error('另存为新版本失败'));
   };
 
+  const appendOperationLog = (action: string, detail: string) => {
+    const next = [{ time: new Date().toLocaleString(), action, detail }, ...operationLogs].slice(0, 200);
+    setOperationLogs(next);
+    localStorage.setItem('wf_operation_logs', JSON.stringify(next));
+  };
+
+  const downloadText = (filename: string, content: string, type: string) => {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportBpmn = async () => {
+    if (!current?.id) return;
+    try {
+      const r: any = await getBpmn(current.id);
+      const xml = r?.data != null ? String(r.data) : bpmn;
+      downloadText(`${current.name || 'workflow'}.bpmn20.xml`, xml, 'application/xml');
+      appendOperationLog('导出XML', `${current.name || current.id}`);
+      message.success('已导出 BPMN XML');
+    } catch {
+      message.error('导出 XML 失败');
+    }
+  };
+
+  const handleExportData = () => {
+    if (!current) return;
+    downloadText(
+      `${current.name || 'workflow'}.flow.json`,
+      JSON.stringify({ definition: current, nodes, links, bpmn, exportedAt: new Date().toISOString() }, null, 2),
+      'application/json',
+    );
+    appendOperationLog('导出流程数据', `${current.name || current.id}`);
+    message.success('已导出流程数据');
+  };
+
+  const handleSaveAsTemplate = () => {
+    if (!current) return;
+    const templates: any[] = JSON.parse(localStorage.getItem('wf_process_templates') || '[]');
+    templates.unshift({
+      id: `${Date.now()}`,
+      name: current.name,
+      defId: current.id,
+      definition: current,
+      nodes,
+      links,
+      bpmn,
+      createdAt: new Date().toISOString(),
+    });
+    localStorage.setItem('wf_process_templates', JSON.stringify(templates.slice(0, 50)));
+    appendOperationLog('存为模板', `${current.name || current.id}`);
+    message.success('已存为本地模板');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const xml = await file.text();
+      const r: any = await importDefinition({ name: file.name.replace(/\.bpmn20?\.xml$/i, ''), bpmnXml: xml });
+      if (r?.success === false) {
+        message.error(r?.msg || '导入失败');
+        return;
+      }
+      const historyItem = { time: new Date().toLocaleString(), file: file.name, result: '成功', defId: r?.data };
+      const next = [historyItem, ...importHistory].slice(0, 100);
+      setImportHistory(next);
+      localStorage.setItem('wf_import_history', JSON.stringify(next));
+      appendOperationLog('导入路径', file.name);
+      message.success('导入成功');
+      refresh();
+    } catch {
+      message.error('导入失败');
+    }
+  };
+
   const renderProcessCard = () => (
     <Space direction="vertical" style={{ width: '100%' }} size="middle">
       <Card title="流程卡片">
@@ -939,81 +1043,205 @@ const WorkflowDesignPage: React.FC = () => {
 
   const renderBasic = () => (
     <Card title="基础设置">
-      {current && (
-        <WorkflowDefForm
-          key={`${current.id}-${formRefresh}`}
-          mode="edit"
-          initialValues={current}
-          onSaved={() => {
-            setFormRefresh((f) => f + 1);
-            reloadCurrent();
-          }}
-          onSaveAsNewVersion={(id) => handleSaveAsNewVersion(id)}
+      {current ? (
+        <Tabs
+          size="small"
+          items={[
+            {
+              key: 'baseInfo',
+              label: '基本信息',
+              children: (
+                <>
+                  <WorkflowDefForm
+                    key={`${current.id}-${formRefresh}`}
+                    mode="edit"
+                    initialValues={current}
+                    onSaved={() => {
+                      setFormRefresh((f) => f + 1);
+                      reloadCurrent();
+                    }}
+                    onSaveAsNewVersion={(id) => handleSaveAsNewVersion(id)}
+                  />
+                  {Number(current.isFree ?? 0) === 1 && (
+                    <FreePoolSetting
+                      key={`pool-${current.id}-${current.freeNodePoolSize ?? 5}`}
+                      def={current}
+                      onRebuild={(size) => {
+                        const next = { ...current, freeNodePoolSize: size };
+                        setCurrent(next);
+                        setBpmn(buildDefaultBpmn(next));
+                        message.info('已按新数量重建默认画布，请保存并点「发布」刷新流程部署');
+                      }}
+                    />
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'function',
+              label: '功能设置',
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="function"
+                  fields={FUNCTION_SETTINGS_FIELDS}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((f) => f + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'remind',
+              label: '提醒设置',
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="remind"
+                  fields={REMIND_SETTINGS_FIELDS}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((f) => f + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'annex',
+              label: '附件设置',
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="annex"
+                  fields={ANNEX_SETTINGS_FIELDS}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((f) => f + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'opinion',
+              label: '签字意见',
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="opinion"
+                  fields={OPINION_SETTINGS_FIELDS}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((f) => f + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'customPage',
+              label: '自定义页面',
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="customPage"
+                  fields={CUSTOM_PAGE_SETTINGS_FIELDS}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((f) => f + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            },
+          ]}
         />
-      )}
-      {current && Number(current.isFree ?? 0) === 1 && (
-        <FreePoolSetting
-          key={`pool-${current.id}-${current.freeNodePoolSize ?? 5}`}
-          def={current}
-          onRebuild={(size) => {
-            const next = { ...current, freeNodePoolSize: size };
-            setCurrent(next);
-            setBpmn(buildDefaultBpmn(next));
-            message.info('已按新数量重建默认画布，请保存并点「发布」刷新流程部署');
-          }}
-        />
-      )}
+      ) : null}
     </Card>
   );
 
   const renderFormManage = () => (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
-      <Card
-        title="表单管理"
-        extra={
-          current?.formId ? (
-            <Space>
-              <Button
-                onClick={() => {
-                  setFormDesignId(String(current.formId));
-                  setFormDesignOpen(true);
-                }}
-              >
-                配置字段
-              </Button>
-              <Button type="link" onClick={() => setActiveTab('basic')}>
-                更换表单 »
-              </Button>
-            </Space>
-          ) : (
-            <Button type="link" onClick={() => setActiveTab('basic')}>
-              去基础设置选择表单 »
-            </Button>
-          )
-        }
-      >
-        {!current?.formId ? (
-          <div style={{ color: 'var(--th-text-tertiary, #999)' }}>当前流程尚未绑定表单，请到「基础设置」选择对应表单。</div>
-        ) : (
-          <Table
-            rowKey={(r: any) => `${r.scope}|${r.fieldName}`}
-            size="small"
-            dataSource={formFieldList}
-            pagination={false}
-            columns={[
-              {
-                title: '作用域',
-                dataIndex: 'scope',
-                width: 120,
-                render: (s: string) => (s === 'main' ? '主表' : `明细表${String(s).replace('dt', '')}`),
-              },
-              { title: '字段名', dataIndex: 'fieldName' },
-              { title: '字段标签', dataIndex: 'fieldLabel' },
-            ]}
-          />
-        )}
-      </Card>
-    </Space>
+    <Card title="表单管理">
+      {current ? (
+        <Tabs
+          size="small"
+          items={[
+            {
+              key: 'baseInfo',
+              label: '基本信息',
+              children: !current.formId ? (
+                <div style={{ color: 'var(--th-text-tertiary, #999)' }}>
+                  当前流程尚未绑定表单，请到「基础设置」选择对应表单。
+                </div>
+              ) : (
+                <Table
+                  rowKey={(r: any) => `${r.scope}|${r.fieldName}`}
+                  size="small"
+                  dataSource={formFieldList}
+                  pagination={false}
+                  columns={[
+                    {
+                      title: '作用域',
+                      dataIndex: 'scope',
+                      width: 120,
+                      render: (s: string) => (s === 'main' ? '主表' : `明细表${String(s).replace('dt', '')}`),
+                    },
+                    { title: '字段名', dataIndex: 'fieldName' },
+                    { title: '字段标签', dataIndex: 'fieldLabel' },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'editField',
+              label: '编辑字段',
+              children: (
+                <Space direction="vertical">
+                  <Button
+                    disabled={!current.formId}
+                    onClick={() => {
+                      if (!current.formId) return;
+                      setFormDesignId(String(current.formId));
+                      setFormDesignOpen(true);
+                    }}
+                  >
+                    配置字段（Univer 表设计器）
+                  </Button>
+                  <Button type="link" onClick={() => setActiveTab('basic')}>
+                    更换表单 »
+                  </Button>
+                </Space>
+              ),
+            },
+            ...FORM_MANAGE_SETTINGS_FIELDS.map((f) => ({
+              key: f.key,
+              label: f.label || f.key,
+              children: (
+                <SettingForm
+                  defId={current.id}
+                  group="advanced"
+                  fields={[f]}
+                  nodes={nodes}
+                  fieldsSource={formFieldList}
+                  onSaved={() => {
+                    setFormRefresh((v) => v + 1);
+                    reloadCurrent();
+                  }}
+                />
+              ),
+            })),
+          ]}
+        />
+      ) : null}
+    </Card>
   );
 
   // 打开节点信息页签（供节点列表行点击复用）
@@ -1290,6 +1518,32 @@ const WorkflowDesignPage: React.FC = () => {
             版本对比
           </Button>
         )}
+        <Dropdown
+          menu={{
+            items: [
+              { key: 'exportXml', label: '导出 XML' },
+              { key: 'exportData', label: '导出流程数据' },
+              { key: 'importPath', label: '导入路径' },
+              { key: 'importBase', label: '导入基础数据' },
+              { key: 'template', label: '存为模板' },
+              { key: 'importHistory', label: '历史导入记录' },
+              { key: 'baseData', label: '工作流程基础数据' },
+              { key: 'operationLog', label: '操作日志' },
+            ],
+            onClick: ({ key }) => {
+              if (key === 'exportXml') handleExportBpmn();
+              else if (key === 'exportData') handleExportData();
+              else if (key === 'importPath' || key === 'importBase') importFileRef.current?.click();
+              else if (key === 'template') handleSaveAsTemplate();
+              else if (key === 'importHistory') setImportHistoryOpen(true);
+              else if (key === 'baseData') setBaseDataOpen(true);
+              else if (key === 'operationLog') setOperationLogOpen(true);
+            },
+          }}
+        >
+          <Button size="small">更多 »</Button>
+        </Dropdown>
+        <input ref={importFileRef} type="file" accept=".xml,.bpmn" style={{ display: 'none' }} onChange={handleImportFile} />
       </Space>
     );
   };
@@ -1391,7 +1645,7 @@ const WorkflowDesignPage: React.FC = () => {
 
   const renderAdvanced = () => (
     <Card
-      title={`节点列表（${current?.name}）`}
+      title={`高级设置（${current?.name}）`}
       extra={
         hasPerm('workflow_design_deploy') ? (
           <Space size={4}>
@@ -1410,23 +1664,70 @@ const WorkflowDesignPage: React.FC = () => {
         ) : null
       }
     >
-      <div style={{ color: 'var(--th-text-tertiary, #888)', fontSize: 12, marginBottom: 8 }}>
-        点击节点行可在「流转设置 → 节点信息」中编辑该节点；字段权限矩阵同样在节点信息页签维护。
-      </div>
-      <Table
-        rowKey={(r) => String(r.id)}
+      <Tabs
         size="small"
-        dataSource={nodes}
-        pagination={false}
-        onRow={(record) => ({
-          onClick: () => openNodePanel(record.nodeKey),
-          style: { cursor: 'pointer' },
-        })}
-        columns={[
-          { title: '节点', dataIndex: 'nodeName' },
-          { title: 'Key', dataIndex: 'nodeKey' },
-          { title: '审批方式', dataIndex: 'signOrder', render: (v) => SIGN_ORDER[v ?? 0] },
-          { title: '节点类型', dataIndex: 'nodeType', render: (v) => NODE_TYPE[v ?? 0] },
+        items={[
+          {
+            key: 'nodes',
+            label: '节点列表',
+            children: (
+              <>
+                <div style={{ color: 'var(--th-text-tertiary, #888)', fontSize: 12, marginBottom: 8 }}>
+                  点击节点行可在「流转设置 → 节点信息」中编辑该节点；字段权限矩阵同样在节点信息页签维护。
+                </div>
+                <Table
+                  rowKey={(r) => String(r.id)}
+                  size="small"
+                  dataSource={nodes}
+                  pagination={false}
+                  onRow={(record) => ({
+                    onClick: () => openNodePanel(record.nodeKey),
+                    style: { cursor: 'pointer' },
+                  })}
+                  columns={[
+                    { title: '节点', dataIndex: 'nodeName' },
+                    { title: 'Key', dataIndex: 'nodeKey' },
+                    { title: '审批方式', dataIndex: 'signOrder', render: (v) => SIGN_ORDER[v ?? 0] },
+                    { title: '节点类型', dataIndex: 'nodeType', render: (v) => NODE_TYPE[v ?? 0] },
+                  ]}
+                />
+              </>
+            ),
+          },
+          {
+            key: 'advancedSettings',
+            label: '高级配置',
+            children: current ? (
+              <SettingForm
+                defId={current.id}
+                group="advanced"
+                fields={ADVANCED_SETTINGS_FIELDS}
+                nodes={nodes}
+                fieldsSource={formFieldList}
+                onSaved={() => {
+                  setFormRefresh((f) => f + 1);
+                  reloadCurrent();
+                }}
+              />
+            ) : null,
+          },
+          ...PATHSET_SETTINGS_FIELDS.map((f) => ({
+            key: f.key,
+            label: f.label || f.key,
+            children: current ? (
+              <SettingForm
+                defId={current.id}
+                group="advanced"
+                fields={[f]}
+                nodes={nodes}
+                fieldsSource={formFieldList}
+                onSaved={() => {
+                  setFormRefresh((v) => v + 1);
+                  reloadCurrent();
+                }}
+              />
+            ) : null,
+          })),
         ]}
       />
     </Card>
@@ -1631,6 +1932,56 @@ const WorkflowDesignPage: React.FC = () => {
         defId={current?.id}
         onClose={() => setProcessSetOpen(false)}
       />
+
+      <Modal title="工作流程基础数据" open={baseDataOpen} footer={null} onCancel={() => setBaseDataOpen(false)}>
+        <Descriptions bordered column={2} size="small">
+          <Descriptions.Item label="流程名称">{current?.name || '-'}</Descriptions.Item>
+          <Descriptions.Item label="定义ID">{String(current?.id || '-')}</Descriptions.Item>
+          <Descriptions.Item label="流程Key">{current?.procKey || '-'}</Descriptions.Item>
+          <Descriptions.Item label="表单ID">{String(current?.formId || '-')}</Descriptions.Item>
+          <Descriptions.Item label="节点数">{nodes.length}</Descriptions.Item>
+          <Descriptions.Item label="出口数">{links.length}</Descriptions.Item>
+          <Descriptions.Item label="版本">{current?.version ?? '-'}</Descriptions.Item>
+          <Descriptions.Item label="状态">{STATUS_TAG(current?.status)}</Descriptions.Item>
+        </Descriptions>
+      </Modal>
+
+      <Modal title="历史导入记录" open={importHistoryOpen} footer={null} onCancel={() => setImportHistoryOpen(false)}>
+        {importHistory.length ? (
+          <Table
+            size="small"
+            pagination={false}
+            rowKey={(_, i) => String(i)}
+            dataSource={importHistory}
+            columns={[
+              { title: '时间', dataIndex: 'time' },
+              { title: '文件', dataIndex: 'file' },
+              { title: '结果', dataIndex: 'result' },
+              { title: '新定义ID', dataIndex: 'defId', render: (v) => (v == null ? '-' : String(v)) },
+            ]}
+          />
+        ) : (
+          <Empty description="暂无导入记录" />
+        )}
+      </Modal>
+
+      <Modal title="操作日志" open={operationLogOpen} footer={null} onCancel={() => setOperationLogOpen(false)}>
+        {operationLogs.length ? (
+          <Table
+            size="small"
+            pagination={false}
+            rowKey={(_, i) => String(i)}
+            dataSource={operationLogs}
+            columns={[
+              { title: '时间', dataIndex: 'time' },
+              { title: '操作', dataIndex: 'action' },
+              { title: '详情', dataIndex: 'detail' },
+            ]}
+          />
+        ) : (
+          <Empty description="暂无操作记录" />
+        )}
+      </Modal>
     </PageContainer>
   );
 };

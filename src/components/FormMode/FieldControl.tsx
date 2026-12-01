@@ -1,4 +1,5 @@
 import React from 'react';
+import { useProcessRuntimeSettings } from '@/pages/FormMode/WorkflowDesign/settings/useProcessRuntimeSettings';
 import {
   Button,
   Checkbox,
@@ -82,6 +83,7 @@ export const FieldControl: React.FC<FieldControlProps> = (props) => {
   // 响应式：variant='auto' 时按视口宽度自动切换。
   // ⚠️ Hook 必须无条件调用（不可按条件执行），故放在 early-return 之前。
   const isMobileViewport = useIsMobileViewport();
+  const runtimeSettings = useProcessRuntimeSettings(defId);
 
   // 手机端：整体委托 MobileFieldControl（两端 props 一致，透传即可）
   if (resolveVariant(variant, isMobileViewport) === 'mobile') {
@@ -229,12 +231,19 @@ export const FieldControl: React.FC<FieldControlProps> = (props) => {
         />
       );
 
-    case 'attachment':
-      // 统一为真上传：readOnly/打印态下禁用按钮但保留文件列表展示
-      // （原 ExcelPreview 是"永远 disabled 的假按钮"，此处统一为同一组件用 readOnly 区分）
+    case 'attachment': {
+      // 流程级附件策略：默认允许上传；显式关闭后只展示文件列表
+      const annex = runtimeSettings.annex || {};
+      const uploadAllowed = annex.uploadEnabled !== false && annex.uploadEnabled !== 0;
+      const onlyCreatorDelete = annex.onlyCreatorDelete === true || annex.onlyCreatorDelete === 1;
+      const prohibitBatchDownload = annex.prohibitBatchDownload === true || annex.prohibitBatchDownload === 1;
       return (
         <Upload
-          disabled={locked}
+          disabled={locked || !uploadAllowed}
+          showUploadList={{
+            showRemoveIcon: !locked && (!onlyCreatorDelete || !instanceId),
+            showDownloadIcon: !prohibitBatchDownload,
+          }}
           fileList={normalizeFileList(value)}
           onChange={({ fileList }) =>
             onChange?.(
@@ -260,6 +269,7 @@ export const FieldControl: React.FC<FieldControlProps> = (props) => {
           )}
         </Upload>
       );
+    }
 
     case 'richtext':
       return (

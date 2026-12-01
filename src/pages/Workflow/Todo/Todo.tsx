@@ -2,14 +2,14 @@ import { useModel } from '@umijs/max';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Badge, Modal, Popconfirm, Radio, Space, Tag, message } from 'antd';
+import { Badge, Button, Input, Modal, Popconfirm, Radio, Space, Tag, message } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { usePageButtons } from '@/hooks/usePageButtons';
 import { useVisibilityRefresh } from '@/hooks/useVisibilityRefresh';
 import { PermissionButton } from '@/components/PermissionButton';
 import { PersonOrgField } from '@/components/FormMode/PersonOrgPicker';
 import { useUserNames } from '@/components/FormMode/useUserNames';
-import { listTodoPage, fetchTaskPage, forwardTask, addSignTask, urgeTask, deleteDraft } from '@/services/workflow';
+import { listTodoPage, fetchTaskPage, forwardTask, addSignTask, urgeTask, deleteDraft, batchApproveTasks } from '@/services/workflow';
 import type { WfTaskItem } from '@/services/workflow';
 
 /** 任务状态：0待办 2已办 4办结 6自动提交 7协办 8抄送 11传阅 */
@@ -44,6 +44,10 @@ const TodoList: React.FC = () => {
   /** 待办列表的发起人 ID：由 request 回调收集，useUserNames 按需解析姓名（不再全量加载人员） */
   const [starterIds, setStarterIds] = useState<string[]>([]);
   const userMap = useUserNames(starterIds);
+  /** 批量审批：选择集 + 意见 */
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchOpinion, setBatchOpinion] = useState('');
 
   /** 用户ID → 姓名（字典缺失时回退原 ID，避免信息丢失） */
   const resolveUserName = (id?: string | number) => (id ? userMap[String(id)] || String(id) : '-');
@@ -99,6 +103,26 @@ const TodoList: React.FC = () => {
       actionRef.current?.reload();
     } catch (e: any) {
       message.error(e?.msg || '操作失败');
+    }
+  };
+
+  const handleBatchApprove = async () => {
+    if (!selectedRowKeys.length) return;
+    try {
+      const r: any = await batchApproveTasks(selectedRowKeys.map(String), { opinion: batchOpinion });
+      const api = r?.data && typeof r.data === 'object' && 'code' in r.data ? r.data : r;
+      if (api?.success === false || (api?.code && api.code !== 200)) {
+        message.error(api?.msg || '批量审批失败');
+        return;
+      }
+      const data = api?.data || {};
+      message.info(`批量审批完成：成功 ${data.succeeded ?? 0} 条，失败 ${data.failed ?? 0} 条`);
+      setBatchOpen(false);
+      setBatchOpinion('');
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    } catch (e: any) {
+      message.error(e?.msg || '批量审批失败');
     }
   };
 
@@ -179,9 +203,20 @@ const TodoList: React.FC = () => {
     <PageContainer
       header={{ title: '待办事宜', subTitle: userId ? `当前处理人：${userId}` : undefined }}
     >
+      <Space style={{ marginBottom: 8 }}>
+        <Button type="primary" disabled={!selectedRowKeys.length} onClick={() => setBatchOpen(true)}>
+          批量同意
+        </Button>
+        <span style={{ color: 'var(--th-text-tertiary, #999)' }}>已选择 {selectedRowKeys.length} 条</span>
+      </Space>
       <StandardTable<WfTaskItem>
         actionRef={actionRef}
         rowKey={(r) => r.id || `${r.instId}-${r.nodeKey}`}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (keys) => setSelectedRowKeys(keys),
+          getCheckboxProps: (r) => ({ disabled: r.instStatus === 5 }),
+        }}
         columns={columns}
         scroll={{ x: 1100 }}
         search={{ labelWidth: 'auto' }}
@@ -230,6 +265,22 @@ const TodoList: React.FC = () => {
             placeholder="请选择人员"
           />
         </div>
+      </Modal>
+
+      <Modal
+        title="批量同意"
+        open={batchOpen}
+        onOk={handleBatchApprove}
+        onCancel={() => setBatchOpen(false)}
+        destroyOnHidden
+      >
+        <div style={{ marginBottom: 8 }}>将对已选择的 {selectedRowKeys.length} 条待办逐条执行同意。</div>
+        <Input.TextArea
+          rows={4}
+          placeholder="请输入审批意见（可选）"
+          value={batchOpinion}
+          onChange={(e) => setBatchOpinion(e.target.value)}
+        />
       </Modal>
     </PageContainer>
   );

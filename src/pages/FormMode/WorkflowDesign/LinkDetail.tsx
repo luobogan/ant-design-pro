@@ -67,14 +67,21 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
   );
 
   const [extra, setExtra] = useState('');
+  const [more, setMore] = useState({ linkName: '', numberRule: '', tip: '', exportCondition: '' });
   const [saving, setSaving] = useState(false);
-  // 路线 B：附加操作优先读 BPMN `wf:link` 扩展；画布未就绪时回退列表行上的值
+  // 路线 B：附加操作与 MoreMenu 字段优先读 BPMN `wf:link` 扩展；画布未就绪时回退列表行
   useEffect(() => {
     const flow = selectedLink
       ? findSequenceFlow(getActiveModeler(), selectedLink.from, selectedLink.to)
       : undefined;
-    const fromExt = flow ? getWfLinkExt(flow)?.extraOperations : undefined;
-    setExtra(fromExt ?? currentLink?.extraOperations ?? '');
+    const ext = flow ? getWfLinkExt(flow) : undefined;
+    setExtra(ext?.extraOperations ?? currentLink?.extraOperations ?? '');
+    setMore({
+      linkName: ext?.linkName ?? currentLink?.linkName ?? '',
+      numberRule: ext?.numberRule ?? currentLink?.numberRule ?? '',
+      tip: ext?.tip ?? currentLink?.tip ?? '',
+      exportCondition: ext?.exportCondition ?? currentLink?.exportCondition ?? '',
+    });
   }, [currentLink, selectedLink]);
 
   if (!currentLink) return null;
@@ -92,11 +99,11 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
     try {
       // 路线 B：附加操作写 BPMN `wf:link/wf:extraOperations`，由画布自动保存落库
       const ext = getWfLinkExt(flow) || {};
-      setWfLinkExt(modeler, flow, { ...ext, extraOperations: extra });
+      setWfLinkExt(modeler, flow, { ...ext, ...more, extraOperations: extra });
       if (currentLink?.id != null) {
-        onPatch?.(currentLink.id, { extraOperations: extra });
+        onPatch?.(currentLink.id, { ...more, extraOperations: extra });
       }
-      message.success('出口级附加操作已保存（已写入 BPMN 扩展）');
+      message.success('出口属性已保存（已写入 BPMN 扩展）');
     } catch {
       message.error('保存失败');
     } finally {
@@ -144,6 +151,38 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
           </Descriptions.Item>
         </Descriptions>
 
+        <Divider orientation="left" style={{ margin: '10px 0 6px' }}>更多设置（E9 MoreMenu）</Divider>
+        <Space direction="vertical" style={{ width: '100%' }} size={6}>
+          <Input
+            size="small"
+            disabled={locked}
+            addonBefore="出口名称"
+            value={more.linkName}
+            onChange={(e) => setMore({ ...more, linkName: e.target.value })}
+          />
+          <Input
+            size="small"
+            disabled={locked}
+            addonBefore="生成编号"
+            value={more.numberRule}
+            onChange={(e) => setMore({ ...more, numberRule: e.target.value })}
+          />
+          <Input
+            size="small"
+            disabled={locked}
+            addonBefore="出口提示"
+            value={more.tip}
+            onChange={(e) => setMore({ ...more, tip: e.target.value })}
+          />
+          <Input
+            size="small"
+            disabled={locked}
+            addonBefore="导出条件"
+            value={more.exportCondition}
+            onChange={(e) => setMore({ ...more, exportCondition: e.target.value })}
+          />
+        </Space>
+
         <Divider orientation="left" style={{ margin: '10px 0 6px' }}>出口级附加操作</Divider>
         <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginBottom: 4 }}>
           离开该出口时执行（多行脚本，前缀分派：http/https、sql:、field:、action:）。字段赋值右侧支持
@@ -159,7 +198,7 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
         />
         <div style={{ textAlign: 'right', marginTop: 6 }}>
           <Button size="small" type="primary" loading={saving} disabled={locked} onClick={saveExtra}>
-            保存附加操作
+            保存出口属性
           </Button>
         </div>
       </Card>
