@@ -48,8 +48,15 @@ import type { WorkflowBill, FieldDefinitionFormData, FieldOption } from '@/servi
 import BrowserTypePreview from './components/BrowserTypePreview';
 import BrowserTypePicker from './components/BrowserTypePicker';
 import FieldOptionManager from '../FieldManage/components/FieldOptionManager';
-// 浏览按钮类型映射：与 Excel 设计器 / 预览页共用同一份（components/FormMode/fieldTypes.ts）
-import { BROWSER_TYPE_LABEL_MAP, BROWSER_TYPE_ORDER } from '@/components/FormMode/fieldTypes';
+// 字段类型编码与文案统一走公共模块，禁止本页再维护副本
+import {
+  getBrowserTypeLabel,
+  getDbTypeByFieldType as getSharedDbTypeByFieldType,
+  getFieldHtmlTypeOptions,
+  getFieldTypeLabel as getSharedFieldTypeLabel,
+  getFieldTypeOptions,
+  resolveBrowserType,
+} from '@/components/FormMode/fieldTypes';
 
 // ==================== 浏览按钮类型 ====================
 // 映射已上移到共享模块（上方 import），此处不再重复定义，避免显示与下拉、预览页不一致。
@@ -307,8 +314,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'update_time',
         fieldLabel: '更新时间',
-        fieldHtmlType: 5,
-        fieldType: 2,
+        fieldHtmlType: 7,
+        fieldType: 4,
         fieldDbType: 'datetime',
         fieldLength: 0,
         fieldDecimals: 0,
@@ -324,8 +331,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'update_user',
         fieldLabel: '更新人',
-        fieldHtmlType: 2,
+        fieldHtmlType: 3,
         fieldType: 1,
+        browType: 1,
         fieldDbType: 'bigint',
         fieldLength: 128,
         fieldDecimals: 0,
@@ -341,8 +349,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'create_dept',
         fieldLabel: '创建部门id',
-        fieldHtmlType: 2,
+        fieldHtmlType: 3,
         fieldType: 2,
+        browType: 2,
         fieldDbType: 'bigint',
         fieldLength: 128,
         fieldDecimals: 0,
@@ -358,8 +367,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'create_time',
         fieldLabel: '创建时间',
-        fieldHtmlType: 5,
-        fieldType: 2,
+        fieldHtmlType: 7,
+        fieldType: 4,
         fieldDbType: 'datetime',
         fieldLength: 0,
         fieldDecimals: 0,
@@ -375,8 +384,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'create_user',
         fieldLabel: '创建人',
-        fieldHtmlType: 2,
+        fieldHtmlType: 3,
         fieldType: 1,
+        browType: 1,
         fieldDbType: 'bigint',
         fieldLength: 128,
         fieldDecimals: 0,
@@ -392,7 +402,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'tenant_id',
         fieldLabel: '租户编号',
-        fieldHtmlType: 2,
+        fieldHtmlType: 1,
         fieldType: 1,
         fieldDbType: 'bigint',
         fieldLength: 128,
@@ -409,7 +419,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       {
         fieldName: 'id',
         fieldLabel: '主键',
-        fieldHtmlType: 6,
+        fieldHtmlType: 1,
         fieldType: 1,
         fieldDbType: 'bigint',
         fieldLength: 128,
@@ -614,6 +624,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
               fieldLabel: f.fieldLabel || f.field_label || f.fieldlabel || f.fieldDbName || f.field_db_name || f.fielddbname || '',
               fieldHtmlType: f.fieldHtmlType ?? f.field_html_type ?? f.fieldhtmltype ?? 1,
               fieldType: f.fieldType ?? f.field_type ?? f.fieldtype ?? 1,
+              browType: f.browType ?? f.browtype ?? f.browserType ?? null,
               fieldDbType: f.fieldDbType ?? f.field_db_type ?? f.fielddbtype ?? 'varchar',
               fieldLength: f.fieldLength ?? f.field_length ?? f.fieldlen ?? 255,
               fieldDecimals: f.fieldDecimals ?? f.field_decimals ?? f.decimaldigit ?? 0,
@@ -943,6 +954,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           fieldLabel: fieldLabel,
           fieldHtmlType: fieldHtmlType,
           fieldType: fieldType,
+          browType: f.browType ?? f.browtype ?? f.browserType ?? null,
           fieldDbType: fieldDbType,
           fieldLength: fieldLength,
           fieldDecimals: fieldDecimals,
@@ -1281,63 +1293,170 @@ const TableDesign: React.FC<TableDesignProps> = ({
     }
   };
 
-  // 获取字段类型标签
-  // 泛微E9标准：根据 fieldHtmlType 和 fieldType 获取字段类型标签
-  const getFieldTypeLabel = (htmlType: number | undefined, type: number | undefined): string => {
-    if (!htmlType) return '请选择';
-    switch (htmlType) {
-      case 1: // 文本字段
-        const textTypeMap: Record<number, string> = { 1: '单行文本', 2: '多行文本', 3: '保密字段', 4: '整数', 5: '浮点数', 6: '金额转换', 7: '金额千分位' };
-        return textTypeMap[type || 1] || '单行文本';
-      case 2: // 多行文本
-        return '多行文本';
-      case 3: // 浏览按钮
-        return BROWSER_TYPE_LABEL_MAP[type || 1] || `浏览按钮(${type})`;
-      case 4: // 选择框
-        const selectTypeMap: Record<number, string> = { 1: '下拉框', 2: '单选框', 3: '复选框' };
-        return selectTypeMap[type || 1] || '下拉框';
-      case 5: // 附件上传
-        return '附件上传';
-      case 6: // 复选框
-        return '复选框';
-      case 7: // 特殊字段
-        const specialTypeMap: Record<number, string> = { 1: '自定义链接', 2: '描述性文字', 3: '日期', 4: '时间' };
-        return specialTypeMap[type || 1] || '日期';
-      case 8: // 布局组件
-        return '布局组件';
-      default:
-        return `未知类型(${htmlType}-${type})`;
-    }
+  // 编码归一：后端可能返回 number / 数字字符串，查表前统一转 number
+  const toTypeNum = (value: unknown): number => {
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
   };
 
-  // 泛微E9标准：根据字段类型确定数据库类型
-  const getDbTypeByFieldType = (htmlType: number, type: number): string => {
-    switch (htmlType) {
-      case 1: // 文本字段
-        if (type === 2 || type === 3) return 'text'; // 多行文本、保密字段
-        if (type === 4 || type === 7) return 'varchar'; // 金额转换、金额千分位
-        if (type === 5) return 'decimal'; // 浮点数
-        return 'varchar';
-      case 2: // 多行文本
-        return 'text';
-      case 3: // 浏览按钮
-        return 'varchar';
-      case 4: // 选择框
-        return 'varchar';
-      case 5: // 附件上传
-        return 'varchar';
-      case 6: // 复选框
-        return 'int';
-      case 7: // 特殊字段
-        if (type === 3) return 'date'; // 日期
-        if (type === 4) return 'datetime'; // 时间
-        return 'varchar';
-      case 8: // 布局组件
-        return 'varchar';
-      default:
-        return 'varchar';
+  // 公共字典生成的选项带「1-xxx」前缀，表格里只显示文案
+  const stripOptionPrefix = (label: string): string => label.replace(/^\d+\s*-\s*/, '');
+
+  // 字段类型文案：直接复用公共模块，消除本地副本
+  const getFieldTypeLabel = (htmlType?: number | string, type?: number | string): string =>
+    getSharedFieldTypeLabel(toTypeNum(htmlType), toTypeNum(type));
+
+  // 当前生效的细分类型：浏览按钮以 browType 为最高优先级
+  const getEffectiveFieldType = (record: any): number => {
+    const htmlType = toTypeNum(record?.fieldHtmlType);
+    if (htmlType === 3) {
+      const browserType = resolveBrowserType(record);
+      if (browserType && browserType > 0) return browserType;
     }
+    return toTypeNum(record?.fieldType) || getFieldTypeOptions(htmlType)[0]?.value || 1;
   };
+
+  const getDefaultFieldType = (htmlType: unknown): number =>
+    getFieldTypeOptions(toTypeNum(htmlType))[0]?.value || 1;
+
+  // 切换字段类型：合法时保留已选细分类型，非法时才回退默认值
+  const applyFieldHtmlTypeChange = (
+    index: number,
+    record: any,
+    change: (index: number, field: string, value: any) => void,
+    value: unknown,
+  ) => {
+    const nextHtmlType = toTypeNum(value);
+    const currentType = getEffectiveFieldType(record);
+    const allowed = getFieldTypeOptions(nextHtmlType).map((o) => o.value);
+    const nextType = allowed.includes(currentType) ? currentType : getDefaultFieldType(nextHtmlType);
+
+    change(index, 'fieldHtmlType', nextHtmlType);
+    change(index, 'fieldType', nextType);
+    // browType 只在浏览按钮大类下有意义；离开该大类时清理，避免运行时误判
+    change(index, 'browType', nextHtmlType === 3 ? nextType : null);
+    change(index, 'fieldDbType', getDbTypeByFieldType(nextHtmlType, nextType));
+  };
+
+  // 数据库类型推导统一走公共模块，避免与后端和其它页面漂移
+  const getDbTypeByFieldType = (htmlType: number, type: number): string =>
+    getSharedDbTypeByFieldType(htmlType, type);
+
+  // 字段类型列（主表/明细表共用同一份配置，避免两侧漂移）
+  const buildFieldHtmlTypeColumn = (change: (index: number, field: string, value: any) => void) => ({
+    title: '字段类型',
+    dataIndex: 'fieldHtmlType',
+    key: 'fieldHtmlType',
+    width: 120,
+    render: (value: any, record: any, index: number) => (
+      <Select
+        value={toTypeNum(value)}
+        size="small"
+        onChange={(val) => applyFieldHtmlTypeChange(index, record, change, val)}
+        style={{ width: '100%' }}
+        bordered={false}
+        disabled={record.isSystemField === 1}
+      >
+        {getFieldHtmlTypeOptions().map((o) => (
+          <Select.Option key={o.value} value={o.value}>{stripOptionPrefix(o.label)}</Select.Option>
+        ))}
+      </Select>
+    ),
+  });
+
+  // 类型列（主表/明细表共用；浏览按钮沿用预览/弹窗样式）
+  const buildFieldTypeColumn = (
+    change: (index: number, field: string, value: any) => void,
+    isDetail: boolean,
+  ) => ({
+    title: '类型',
+    dataIndex: 'fieldType',
+    key: 'fieldType',
+    width: 130,
+    render: (_value: any, record: any, index: number) => {
+      const htmlType = toTypeNum(record?.fieldHtmlType);
+      const effectiveType = getEffectiveFieldType(record);
+      const options = getFieldTypeOptions(htmlType).map((o) => (
+        <Select.Option key={o.value} value={o.value}>{stripOptionPrefix(o.label)}</Select.Option>
+      ));
+
+      const handleTypeChange = (val: unknown) => {
+        const nextType = toTypeNum(val);
+        change(index, 'fieldType', nextType);
+        if (htmlType === 3) change(index, 'browType', nextType);
+        change(index, 'fieldDbType', getDbTypeByFieldType(htmlType, nextType));
+      };
+
+      if (htmlType === 3) {
+        const currentLabel = getBrowserTypeLabel(effectiveType) || '未知类型';
+        return (
+          <div style={{ display: 'inline-block', width: '100%', position: 'relative' }}>
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setBrowserPreviewField({ label: currentLabel, type: effectiveType || 1 });
+                setBrowserPreviewVisible(true);
+              }}
+              style={{
+                position: 'absolute', top: 0, left: 0, width: 'calc(100% - 28px)', height: '100%',
+                zIndex: 2, cursor: 'pointer', display: 'flex', alignItems: 'center',
+                color: '#1890ff', textDecoration: 'underline', paddingLeft: 8, fontSize: 13,
+              }}
+              title="点击预览"
+            >
+              {currentLabel}
+            </div>
+            <Select
+              value={effectiveType}
+              size="small"
+              onChange={handleTypeChange}
+              style={{ width: '100%', opacity: 0 }}
+              bordered={false}
+              disabled={record.isSystemField === 1}
+              suffixIcon={null}
+            >
+              {options}
+            </Select>
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setPickerContext({
+                  index,
+                  isDetail,
+                  currentType: effectiveType || 1,
+                  fieldLabel: record.fieldLabel || currentLabel,
+                  record,
+                });
+                setTypePickerVisible(true);
+              }}
+              style={{
+                position: 'absolute', top: 0, right: 0, width: 28, height: '100%',
+                zIndex: 2, cursor: 'pointer', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', color: '#999', background: '#fff',
+              }}
+              title="点击选择浏览按钮类型"
+            >
+              <DownOutlined />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <Select
+          value={effectiveType}
+          size="small"
+          onChange={handleTypeChange}
+          style={{ width: '100%' }}
+          bordered={false}
+          disabled={record.isSystemField === 1 || !htmlType}
+        >
+          {options}
+        </Select>
+      );
+    },
+  });
 
   // 表格列定义（用 useMemo 缓存，避免每次渲染重新创建导致输入框失焦）
   const columns = useMemo(() => [
@@ -1378,202 +1497,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
         />
       ),
     },
-    {
-      title: '字段类型',
-      dataIndex: 'fieldHtmlType',
-      key: 'fieldHtmlType',
-      width: 120,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Select
-          value={value}
-          size="small"
-          onChange={(val) => {
-            handleFieldChange(index, 'fieldHtmlType', val);
-            // 根据 htmltype 设置默认的 fieldType
-            const defaultTypeMap: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 14 };
-            handleFieldChange(index, 'fieldType', defaultTypeMap[val] || 1);
-            // 自动设置数据库类型
-            const dbType = getDbTypeByFieldType(val, defaultTypeMap[val] || 1);
-            handleFieldChange(index, 'fieldDbType', dbType);
-          }}
-          style={{ width: '100%' }}
-          bordered={false}
-          disabled={record.isSystemField === 1}
-        >
-          <Select.Option value={1}>文本字段</Select.Option>
-          <Select.Option value={2}>多行文本</Select.Option>
-          <Select.Option value={3}>浏览按钮</Select.Option>
-          <Select.Option value={4}>选择框</Select.Option>
-          <Select.Option value={5}>附件上传</Select.Option>
-          <Select.Option value={6}>复选框</Select.Option>
-          <Select.Option value={7}>特殊字段</Select.Option>
-          <Select.Option value={8}>布局组件</Select.Option>
-        </Select>
-      ),
-    },
-    {
-      title: '类型',
-      dataIndex: 'fieldType',
-      key: 'fieldType',
-      width: 130,
-      render: (value: number | undefined, record: any, index: number) => {
-        const htmlType = record.fieldHtmlType;
-        // 根据 fieldHtmlType 动态渲染 fieldType 选项
-        let options: React.ReactNode[] = [];
-        switch (htmlType) {
-          case 1: // 文本字段
-            options = [
-              <Select.Option key={1} value={1}>单行文本</Select.Option>,
-              <Select.Option key={2} value={2}>多行文本</Select.Option>,
-              <Select.Option key={3} value={3}>保密字段</Select.Option>,
-              <Select.Option key={4} value={4}>整数</Select.Option>,
-              <Select.Option key={5} value={5}>浮点数</Select.Option>,
-              <Select.Option key={6} value={6}>金额转换</Select.Option>,
-              <Select.Option key={7} value={7}>金额千分位</Select.Option>,
-            ];
-            break;
-          case 2: // 多行文本
-            options = [<Select.Option key={1} value={1}>多行文本</Select.Option>];
-            break;
-          case 3: // 浏览按钮
-            options = BROWSER_TYPE_ORDER.map((id) => (
-              <Select.Option key={id} value={id}>{BROWSER_TYPE_LABEL_MAP[id]}</Select.Option>
-            ));
-            break;
-          case 4: // 选择框
-            options = [
-              <Select.Option key={1} value={1}>下拉框</Select.Option>,
-              <Select.Option key={2} value={2}>单选框</Select.Option>,
-              <Select.Option key={3} value={3}>复选框</Select.Option>,
-            ];
-            break;
-          case 5: // 附件上传
-            options = [
-              <Select.Option key={1} value={1}>附件上传</Select.Option>,
-              <Select.Option key={2} value={2}>图片上传</Select.Option>,
-            ];
-            break;
-          case 6: // 复选框
-            options = [<Select.Option key={1} value={1}>复选框</Select.Option>];
-            break;
-          case 7: // 特殊字段
-            options = [
-              <Select.Option key={1} value={1}>自定义链接</Select.Option>,
-              <Select.Option key={2} value={2}>描述性文字</Select.Option>,
-              <Select.Option key={3} value={3}>日期</Select.Option>,
-              <Select.Option key={4} value={4}>时间</Select.Option>,
-            ];
-            break;
-          case 8: // 布局组件
-            options = [<Select.Option key={14} value={14}>布局组件</Select.Option>];
-            break;
-          default:
-            options = [<Select.Option key={0} value={0}>请先选择字段类型</Select.Option>];
-        }
-        // 浏览按钮类型：值区域点击预览，箭头点击类型选择
-        if (htmlType === 3) {
-          const currentLabel = BROWSER_TYPE_LABEL_MAP[value as number] || '未知类型';
-          return (
-            <div style={{ display: 'inline-block', width: '100%', position: 'relative' }}>
-              {/* 值区域覆盖层：点击文字弹出预览，带下划线 */}
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setBrowserPreviewField({
-                    label: currentLabel,
-                    type: (value as number) || 1,
-                  });
-                  setBrowserPreviewVisible(true);
-                }}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: 'calc(100% - 28px)',
-                  height: '100%',
-                  zIndex: 2,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: '#1890ff',
-                  textDecoration: 'underline',
-                  paddingLeft: 8,
-                  fontSize: 13,
-                }}
-                title="点击预览"
-              >
-                {currentLabel}
-              </div>
-              <Select
-                value={value}
-                size="small"
-                onChange={(val) => {
-                  handleFieldChange(index, 'fieldType', val);
-                  const dbType = getDbTypeByFieldType(htmlType, val);
-                  handleFieldChange(index, 'fieldDbType', dbType);
-                }}
-                style={{ width: '100%', opacity: 0 }}
-                bordered={false}
-                disabled={record.isSystemField === 1 || !htmlType}
-                suffixIcon={null}
-              >
-                {options}
-              </Select>
-              {/* 箭头区域覆盖层：仅点击向下箭头才弹出类型选择弹窗 */}
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setPickerContext({
-                    index,
-                    isDetail: false,
-                    currentType: (value as number) || 1,
-                    fieldLabel: record.fieldLabel || currentLabel,
-                    record,
-                  });
-                  setTypePickerVisible(true);
-                }}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  right: 0,
-                  width: 28,
-                  height: '100%',
-                  zIndex: 2,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#999',
-                  background: '#fff',
-                }}
-                title="点击选择浏览按钮类型"
-              >
-                <DownOutlined />
-              </div>
-            </div>
-          );
-        }
-        return (
-          <Select
-            value={value}
-            size="small"
-            onChange={(val) => {
-              handleFieldChange(index, 'fieldType', val);
-              // 自动设置数据库类型
-              const dbType = getDbTypeByFieldType(htmlType, val);
-              handleFieldChange(index, 'fieldDbType', dbType);
-            }}
-            style={{ width: '100%' }}
-            bordered={false}
-            disabled={record.isSystemField === 1 || !htmlType}
-          >
-            {options}
-          </Select>
-        );
-      },
-    },
+    buildFieldHtmlTypeColumn(handleFieldChange),
+    buildFieldTypeColumn(handleFieldChange, false),
     {
       title: '数据库类型',
       dataIndex: 'fieldDbType',
@@ -1769,202 +1694,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
         />
       ),
     },
-    {
-      title: '字段类型',
-      dataIndex: 'fieldHtmlType',
-      key: 'fieldHtmlType',
-      width: 120,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Select
-          value={value}
-          size="small"
-          onChange={(val) => {
-            handleDetailFieldChange(index, 'fieldHtmlType', val);
-            // 根据 htmltype 设置默认的 fieldType
-            const defaultTypeMap: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 14 };
-            handleDetailFieldChange(index, 'fieldType', defaultTypeMap[val] || 1);
-            // 自动设置数据库类型
-            const dbType = getDbTypeByFieldType(val, defaultTypeMap[val] || 1);
-            handleDetailFieldChange(index, 'fieldDbType', dbType);
-          }}
-          style={{ width: '100%' }}
-          bordered={false}
-          disabled={record.isSystemField === 1}
-        >
-          <Select.Option value={1}>文本字段</Select.Option>
-          <Select.Option value={2}>多行文本</Select.Option>
-          <Select.Option value={3}>浏览按钮</Select.Option>
-          <Select.Option value={4}>选择框</Select.Option>
-          <Select.Option value={5}>附件上传</Select.Option>
-          <Select.Option value={6}>复选框</Select.Option>
-          <Select.Option value={7}>特殊字段</Select.Option>
-          <Select.Option value={8}>布局组件</Select.Option>
-        </Select>
-      ),
-    },
-    {
-      title: '类型',
-      dataIndex: 'fieldType',
-      key: 'fieldType',
-      width: 130,
-      render: (value: number | undefined, record: any, index: number) => {
-        const htmlType = record.fieldHtmlType;
-        // 根据 fieldHtmlType 动态渲染 fieldType 选项
-        let options: React.ReactNode[] = [];
-        switch (htmlType) {
-          case 1: // 文本字段
-            options = [
-              <Select.Option key={1} value={1}>单行文本</Select.Option>,
-              <Select.Option key={2} value={2}>多行文本</Select.Option>,
-              <Select.Option key={3} value={3}>保密字段</Select.Option>,
-              <Select.Option key={4} value={4}>整数</Select.Option>,
-              <Select.Option key={5} value={5}>浮点数</Select.Option>,
-              <Select.Option key={6} value={6}>金额转换</Select.Option>,
-              <Select.Option key={7} value={7}>金额千分位</Select.Option>,
-            ];
-            break;
-          case 2: // 多行文本
-            options = [<Select.Option key={1} value={1}>多行文本</Select.Option>];
-            break;
-          case 3: // 浏览按钮
-            options = BROWSER_TYPE_ORDER.map((id) => (
-              <Select.Option key={id} value={id}>{BROWSER_TYPE_LABEL_MAP[id]}</Select.Option>
-            ));
-            break;
-          case 4: // 选择框
-            options = [
-              <Select.Option key={1} value={1}>下拉框</Select.Option>,
-              <Select.Option key={2} value={2}>单选框</Select.Option>,
-              <Select.Option key={3} value={3}>复选框</Select.Option>,
-            ];
-            break;
-          case 5: // 附件上传
-            options = [
-              <Select.Option key={1} value={1}>附件上传</Select.Option>,
-              <Select.Option key={2} value={2}>图片上传</Select.Option>,
-            ];
-            break;
-          case 6: // 复选框
-            options = [<Select.Option key={1} value={1}>复选框</Select.Option>];
-            break;
-          case 7: // 特殊字段
-            options = [
-              <Select.Option key={1} value={1}>自定义链接</Select.Option>,
-              <Select.Option key={2} value={2}>描述性文字</Select.Option>,
-              <Select.Option key={3} value={3}>日期</Select.Option>,
-              <Select.Option key={4} value={4}>时间</Select.Option>,
-            ];
-            break;
-          case 8: // 布局组件
-            options = [<Select.Option key={14} value={14}>布局组件</Select.Option>];
-            break;
-          default:
-            options = [<Select.Option key={0} value={0}>请先选择字段类型</Select.Option>];
-        }
-        // 浏览按钮类型：值区域点击预览，箭头点击类型选择
-        if (htmlType === 3) {
-          const currentLabel = BROWSER_TYPE_LABEL_MAP[value as number] || '未知类型';
-          return (
-            <div style={{ display: 'inline-block', width: '100%', position: 'relative' }}>
-              {/* 值区域覆盖层：点击文字弹出预览，带下划线 */}
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setBrowserPreviewField({
-                    label: currentLabel,
-                    type: (value as number) || 1,
-                  });
-                  setBrowserPreviewVisible(true);
-                }}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: 'calc(100% - 28px)',
-                  height: '100%',
-                  zIndex: 2,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: '#1890ff',
-                  textDecoration: 'underline',
-                  paddingLeft: 8,
-                  fontSize: 13,
-                }}
-                title="点击预览"
-              >
-                {currentLabel}
-              </div>
-              <Select
-                value={value}
-                size="small"
-                onChange={(val) => {
-                  handleDetailFieldChange(index, 'fieldType', val);
-                  const dbType = getDbTypeByFieldType(htmlType, val);
-                  handleDetailFieldChange(index, 'fieldDbType', dbType);
-                }}
-                style={{ width: '100%', opacity: 0 }}
-                bordered={false}
-                disabled={record.isSystemField === 1 || !htmlType}
-                suffixIcon={null}
-              >
-                {options}
-              </Select>
-              {/* 箭头区域覆盖层：仅点击向下箭头才弹出类型选择弹窗 */}
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setPickerContext({
-                    index,
-                    isDetail: true,
-                    currentType: (value as number) || 1,
-                    fieldLabel: record.fieldLabel || currentLabel,
-                    record,
-                  });
-                  setTypePickerVisible(true);
-                }}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  right: 0,
-                  width: 28,
-                  height: '100%',
-                  zIndex: 2,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#999',
-                  background: '#fff',
-                }}
-                title="点击选择浏览按钮类型"
-              >
-                <DownOutlined />
-              </div>
-            </div>
-          );
-        }
-        return (
-          <Select
-            value={value}
-            size="small"
-            onChange={(val) => {
-              handleDetailFieldChange(index, 'fieldType', val);
-              // 自动设置数据库类型
-              const dbType = getDbTypeByFieldType(htmlType, val);
-              handleDetailFieldChange(index, 'fieldDbType', dbType);
-            }}
-            style={{ width: '100%' }}
-            bordered={false}
-            disabled={record.isSystemField === 1 || !htmlType}
-          >
-            {options}
-          </Select>
-        );
-      },
-    },
+    buildFieldHtmlTypeColumn(handleDetailFieldChange),
+    buildFieldTypeColumn(handleDetailFieldChange, true),
     {
       title: '数据库类型',
       dataIndex: 'fieldDbType',
@@ -2181,7 +1912,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
       fields: fields.map(f => ({
         name: f.fieldName,
         label: f.fieldLabel,
-        type: getFieldTypeLabel(f.fieldHtmlType, f.fieldType),
+        type: getFieldTypeLabel(f.fieldHtmlType, getEffectiveFieldType(f)),
         dbType: f.fieldDbType,
         length: f.fieldLength,
         required: f.isRequired === 1,
@@ -2373,6 +2104,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
               fieldDbName: f.fieldDbName,
               fieldHtmlType: f.fieldHtmlType,
               fieldType: f.fieldType,
+              browType: f.browType,
               fieldDbType: f.fieldDbType,
               fieldLength: f.fieldLength,
               fieldDecimals: f.fieldDecimals,
@@ -2450,6 +2182,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
                   fieldLabel: f.fieldLabel || f.field_label || f.fieldlabel || f.fieldDbName || '',
                   fieldHtmlType: f.fieldHtmlType ?? f.field_html_type ?? f.fieldhtmltype ?? 1,
                   fieldType: f.fieldType ?? f.field_type ?? f.fieldtype ?? 1,
+                  browType: f.browType ?? f.browtype ?? f.browserType ?? null,
                   fieldDbType: f.fieldDbType ?? f.field_db_type ?? f.fielddbtype ?? 'varchar',
                   fieldLength: f.fieldLength ?? f.field_length ?? f.fieldlen ?? 255,
                   fieldDecimals: f.fieldDecimals ?? f.field_decimals ?? f.decimaldigit ?? 0,

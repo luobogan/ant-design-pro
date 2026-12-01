@@ -6,8 +6,12 @@ import type { ColumnsType } from 'antd/es/table';
 import React, { useRef, useState, useEffect } from 'react';
 import { fieldApi } from '@/services/formmode';
 import type { FieldDefinitionFormData, FieldTypeInfo } from '@/services/formmode/typings';
-
-const { Option } = Select;
+// 字段类型编码与下拉统一走公共模块（单一权威来源）
+import {
+  getDbTypeByFieldType as getSharedDbTypeByFieldType,
+  getFieldHtmlTypeOptions,
+  getFieldTypeOptions,
+} from '@/components/FormMode/fieldTypes';
 
 /**
  * 批量新增字段页面
@@ -85,29 +89,9 @@ const FieldBatchAdd: React.FC = () => {
     setFieldList(newList);
   };
 
-  // 根据字段类型确定数据库类型
-  const getDbTypeByFieldType = (htmlType: number, type: number): string => {
-    if (htmlType === 1) {
-      return 'varchar';
-    } else if (htmlType === 2) {
-      return 'varchar';
-    } else if (htmlType === 3) {
-      return 'varchar';
-    } else if (htmlType === 4) {
-      return 'varchar';
-    } else if (htmlType === 5) {
-      if (type === 1) return 'date';
-      if (type === 2) return 'datetime';
-      return 'varchar';
-    } else if (htmlType === 6) {
-      return 'int';
-    } else if (htmlType === 8) {
-      return 'varchar';
-    } else if (htmlType === 9) {
-      return 'varchar';
-    }
-    return 'varchar';
-  };
+  // 数据库类型推导统一走公共模块
+  const getDbTypeByFieldType = (htmlType: number, type: number): string =>
+    getSharedDbTypeByFieldType(htmlType, type);
 
   // 批量保存
   const handleSave = async () => {
@@ -193,16 +177,8 @@ const FieldBatchAdd: React.FC = () => {
           onChange={(value) => handleFieldChange(index, 'fieldHtmlType', value)}
           size="small"
           style={{ width: '100%' }}
-        >
-          <Option value={1}>文本字段</Option>
-          <Option value={2}>浏览按钮</Option>
-          <Option value={3}>选择框</Option>
-          <Option value={4}>附件上传</Option>
-          <Option value={5}>特殊字段</Option>
-          <Option value={6}>复选框</Option>
-          <Option value={8}>下拉选择框</Option>
-          <Option value={9}>树形选择</Option>
-        </Select>
+          options={getFieldHtmlTypeOptions()}
+        />
       ),
     },
     {
@@ -211,40 +187,16 @@ const FieldBatchAdd: React.FC = () => {
       key: 'fieldType',
       width: 150,
       render: (_: any, record: FieldDefinitionFormData, index: number) => {
-        // 根据 fieldHtmlType 动态生成选项
-        let typeOptions: { value: number; label: string }[] = [];
-        
-        if (record.fieldHtmlType === 1) {
-          typeOptions = [
-            { value: 1, label: '单行文本' },
-            { value: 2, label: '多行文本' },
-            { value: 3, label: '保密字段' },
-          ];
-        } else if (record.fieldHtmlType === 2) {
-          typeOptions = [
-            { value: 1, label: '人力资源' },
-            { value: 2, label: '部门' },
-            { value: 3, label: '角色' },
-          ];
-        } else if (record.fieldHtmlType === 3) {
-          typeOptions = [
-            { value: 1, label: '单选框' },
-            { value: 2, label: '多选框' },
-            { value: 3, label: '下拉框' },
-          ];
-        }
-
+        // 详细类型候选统一走公共函数（按权威编码，浏览按钮 3 直接给出浏览按钮类型字典）
+        const typeOptions = getFieldTypeOptions(record.fieldHtmlType);
         return (
           <Select
             value={record.fieldType}
             onChange={(value) => handleFieldChange(index, 'fieldType', value)}
             size="small"
             style={{ width: '100%' }}
-          >
-            {typeOptions.map(option => (
-              <Option key={option.value} value={option.value}>{option.label}</Option>
-            ))}
-          </Select>
+            options={typeOptions}
+          />
         );
       },
     },

@@ -58,7 +58,7 @@ import { saveFormLayout, getFormLayout } from '@/services/formmode/formLayoutApi
 import { LAYOUT_TYPES } from './layoutTypes';
 import { fieldDefinitionApi } from '@/services/formmode';
 // 字段类型编码 → 控件类型 / 中文标签的单一来源（含历史布局类型回填）
-import { backfillLayoutFieldMeta } from '@/components/FormMode/fieldTypes';
+import { backfillLayoutFieldMeta, mapFieldToControlType } from '@/components/FormMode/fieldTypes';
 
 /**
  * 收集主表布局中实际存在的明细表标记序号（cellType==='detailTableMarker' 的 fieldMeta.detailTable）。
@@ -178,17 +178,11 @@ const pruneTabTables = (
  */
 /** 初始化向导：后端字段类型 → Univer 字段控件类型（明细表/主表共用） */
 const mapFieldTypeForInit = (f: any): string => {
-  const html = Number(f.fieldHtmlType ?? f.fieldhtmltype ?? 1);
-  const num = Number(f.fieldType ?? f.fieldtype ?? 0);
-  if (html === 3) return 'browser';
-  if (html === 4) return 'select';
-  if (html === 5) return 'attachment';
-  if (html === 6) return 'checkbox';
-  if (html === 7 || html === 8) return 'custom';
-  if (html === 2) return 'textarea';
-  if (num === 5 || num === 6) return 'number';
-  if (num === 3) return 'date';
-  return 'text';
+  // 单一来源：后端字段定义 → 控件类型一律走公共权威映射，不在本页另写编码解释
+  const controlType = mapFieldToControlType(f);
+  // 画布控件字典中没有 password / odoc 对应项，按公共映射降级为 text
+  if (controlType === 'password' || controlType === 'odoc') return 'text';
+  return controlType;
 };
 
 /** 初始化向导：把样式主色调稀释成浅色底纹 */

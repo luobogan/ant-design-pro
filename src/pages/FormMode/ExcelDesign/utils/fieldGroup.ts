@@ -1,11 +1,12 @@
 /**
  * 字段面板：分组与搜索（设计器左侧「字段面板」）
  *
- * 纯逻辑模块：**不依赖 React / 后端 / 字段类型映射表**（components/FormMode/fieldTypes
- * 依赖 dayjs → node stream，无法在浏览器测试环境 import），因此：
- *   · 类型分组标题在本模块内按编码口径维护（编码口径见 fieldTypes 顶部注释）；
- *   · 「具体类型名」（如 人力资源 / 多人力资源）通过 `typeLabel` 回调由调用方注入，
- *     保证搜索能按类型名命中，同时保持本模块可单测。
+ * 本模块保持纯逻辑、零后端 / UI 依赖，便于在 node 与浏览器两种测试环境直接 import；
+ * 因此不能引入公共 fieldTypes（其 personOrg 依赖会触发 node stream / request 初始化）。
+ * 下方分组标题仅按权威编码（见 fieldTypes.FIELD_HTML_TYPE_LABEL_MAP）做最小镜像：
+ *   1文本 2多行 3浏览按钮 4选择框 5附件 6复选框 7特殊 8布局 9正文
+ * 编码与文案的权威来源仍是 fieldTypes，新增 / 调整类型时须同步此处。
+ * 具体类型名（如 人力资源 / 多人力资源）由调用方通过 `typeLabel` 回调注入。
  */
 
 /** 字段面板分组方式 */
@@ -28,8 +29,8 @@ export interface FieldGroup<T = any> {
 }
 
 /**
- * 字段类型分组（fieldHtmlType → 组名）。
- * 编码口径：1文本 2多行 3浏览按钮 4选择框 5附件 6复选框 7特殊 8布局（与 fieldTypes 一致）。
+ * 字段类型分组（fieldHtmlType → 组名），标题与权威编码一一对应：
+ * 1文本 2多行 3浏览按钮 4选择框 5附件 6复选框 7特殊 8布局 9正文。
  */
 const TYPE_GROUPS: { htmlType: number; title: string }[] = [
   { htmlType: 1, title: '文本字段' },
@@ -40,6 +41,7 @@ const TYPE_GROUPS: { htmlType: number; title: string }[] = [
   { htmlType: 6, title: '复选框' },
   { htmlType: 7, title: '特殊字段' },
   { htmlType: 8, title: '布局组件' },
+  { htmlType: 9, title: '正文' },
 ];
 
 const toNum = (v: any): number => {

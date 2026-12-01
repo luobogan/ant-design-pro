@@ -317,9 +317,9 @@ const FormDataList: React.FC = () => {
         ellipsis: true,
         render: (text: any) => {
           if (text === null || text === undefined) return '-';
-          // 浏览按钮字段：统一按 fieldTypes.resolveBrowserType 解析 browType / fieldType，
-          // fieldHtmlType=3 才是浏览按钮（2 是多行文本），历史误写 2 的兼容逻辑保留。
-          const browserType = resolveBrowserType(field) ?? (Number(field.fieldHtmlType) === 2 ? Number(field.fieldType) : undefined);
+          // 浏览按钮字段：统一按 fieldTypes.resolveBrowserType 解析 browType / fieldType
+          // （fieldHtmlType=3 才是浏览按钮，2 是多行文本）
+          const browserType = resolveBrowserType(field);
           if (browserType) {
             const meta = resolveBrowserMeta(field.fieldType, field.browType ?? browserType);
             return <PersonOrgValueText browserType={meta?.browserType ?? browserType} value={text} />;

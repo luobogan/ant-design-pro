@@ -30,6 +30,12 @@ import type {
   WorkflowBill,
   PageParams,
 } from '@/services/formmode/typings';
+// 字段类型文案与下拉统一走公共模块（单一权威编码来源）
+import {
+  getFieldHtmlTypeOptions,
+  getFieldTypeLabel,
+  resolveBrowserType,
+} from '@/components/FormMode/fieldTypes';
 
 const { Search } = Input;
 
@@ -201,24 +207,10 @@ const FieldManageList: React.FC = () => {
     });
   };
 
-  // 获取字段类型文本
-  const getFieldTypeText = (htmlType: number, type: number) => {
-    const typeMap: Record<string, string> = {
-      '1-1': '单行文本',
-      '1-2': '多行文本',
-      '1-3': '保密字段',
-      '2-1': '人力资源浏览框',
-      '2-2': '部门浏览框',
-      '2-3': '角色浏览框',
-      '3-1': '单选框',
-      '3-2': '多选框',
-      '3-3': '下拉框',
-      '4-1': '附件上传',
-      '5-1': '日期',
-      '5-2': '时间',
-      '6-1': '复选框',
-    };
-    return typeMap[`${htmlType}-${type}`] || `未知类型(${htmlType}-${type})`;
+  // 字段类型文案统一走公共函数；浏览按钮(3)以 browType 为最高优先级解析详细类型
+  const getFieldTypeText = (htmlType: number, type: number, record?: FieldDefinition) => {
+    const effectiveType = htmlType === 3 && record ? resolveBrowserType(record) ?? type : type;
+    return getFieldTypeLabel(htmlType, effectiveType);
   };
 
   // 表格列定义
@@ -243,7 +235,7 @@ const FieldManageList: React.FC = () => {
       key: 'fieldType',
       width: 150,
       render: (_: any, record: FieldDefinition) =>
-        getFieldTypeText(record.fieldHtmlType, record.fieldType),
+        getFieldTypeText(record.fieldHtmlType, record.fieldType, record),
     },
     {
       title: '数据库类型',
@@ -422,14 +414,7 @@ const FieldManageList: React.FC = () => {
               placeholder="请选择字段类型"
               allowClear
               style={{ width: 150 }}
-              options={[
-                { value: 1, label: '文本字段' },
-                { value: 2, label: '浏览按钮' },
-                { value: 3, label: '选择框' },
-                { value: 4, label: '附件上传' },
-                { value: 5, label: '特殊字段' },
-                { value: 6, label: '复选框' },
-              ]}
+              options={getFieldHtmlTypeOptions()}
             />
           </Form.Item>
           <Form.Item>

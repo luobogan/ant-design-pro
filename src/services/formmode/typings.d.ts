@@ -1,104 +1,87 @@
 /**
  * 表单建模模块类型定义
- * 基于泛微 e-cology 9 表单建模功能
  */
 
 // ==================== 枚举定义 ====================
 
-/** 字段HTML类型（fieldhtmltype）- 控制字段在前端如何渲染 */
+/** 字段HTML类型（fieldHtmlType）编码，与字段类型单一来源保持一致 */
 export enum FieldHtmlType {
-  /** 文本字段：单行文本、多行文本、保密字段 */
+  /** 文本字段 */
   TEXT = 1,
-  /** 浏览按钮：人力资源、部门、角色、资产等 */
-  BROWSER = 2,
-  /** 选择框：单选、多选、下拉框 */
-  SELECT = 3,
+  /** 多行文本 */
+  TEXTAREA = 2,
+  /** 浏览按钮 */
+  BROWSER = 3,
+  /** 选择框 */
+  SELECT = 4,
   /** 附件上传 */
-  ATTACHMENT = 4,
-  /** 特殊字段：日期、时间、说明等 */
-  SPECIAL = 5,
+  ATTACHMENT = 5,
   /** 复选框 */
   CHECKBOX = 6,
-  /** 文件上传（老版本） */
-  FILE = 7,
-  /** 下拉选择框（新） */
-  DROPDOWN = 8,
-  /** 树形选择 */
-  TREE = 9,
+  /** 特殊字段 */
+  SPECIAL = 7,
+  /** 布局组件 */
+  LAYOUT = 8,
+  /** 正文 */
+  CONTENT = 9,
 }
 
-/** 字段详细类型（type）- 根据 fieldhtmltype 的组合确定具体类型 */
+/** 字段HTML类型编码，兼容后端返回的字符串 */
+export type FieldHtmlTypeCode = FieldHtmlType | number | string;
+
+/** 非浏览按钮类字段的详细类型（fieldType）编码 */
 export enum FieldType {
-  // fieldhtmltype = 1 (文本字段)
   /** 单行文本 */
   TEXT_SINGLE = 1,
   /** 多行文本 */
   TEXT_MULTI = 2,
   /** 保密字段 */
   TEXT_PASSWORD = 3,
+  /** 整数 */
+  TEXT_INT = 4,
+  /** 浮点数 */
+  TEXT_FLOAT = 5,
+  /** 金额转换 */
+  TEXT_AMOUNT = 6,
+  /** 金额千分位 */
+  TEXT_THOUSANDS = 7,
 
-  // fieldhtmltype = 2 (浏览按钮)
-  /** 人力资源 */
-  BROWSER_HRM = 1,
-  /** 部门 */
-  BROWSER_DEPT = 2,
-  /** 角色 */
-  BROWSER_ROLE = 3,
-  /** 资产 */
-  BROWSER_ASSET = 4,
-  /** 客户 */
-  BROWSER_CUSTOMER = 5,
-  /** 项目 */
-  BROWSER_PROJECT = 6,
-  /** 文档 */
-  BROWSER_DOC = 7,
-  /** 流程 */
-  BROWSER_WORKFLOW = 8,
-  /** 自定义浏览框 */
-  BROWSER_CUSTOM = 9,
+  /** 多行文本（fieldHtmlType=2） */
+  TEXTAREA_MULTI = 1,
 
-  // fieldhtmltype = 3 (选择框)
-  /** 单选框 */
-  SELECT_RADIO = 1,
-  /** 多选框 */
-  SELECT_CHECKBOX = 2,
   /** 下拉框 */
-  SELECT_DROPDOWN = 3,
-  /** 单选下拉框 */
-  SELECT_SINGLE = 4,
-  /** 多选下拉框 */
-  SELECT_MULTI = 5,
+  SELECT_DROPDOWN = 1,
+  /** 单选框 */
+  SELECT_RADIO = 2,
+  /** 复选框 */
+  SELECT_CHECKBOX = 3,
 
-  // fieldhtmltype = 4 (附件上传)
   /** 附件上传 */
   ATTACHMENT_UPLOAD = 1,
   /** 图片上传 */
   ATTACHMENT_IMAGE = 2,
 
-  // fieldhtmltype = 5 (特殊字段)
-  /** 日期 */
-  SPECIAL_DATE = 1,
-  /** 时间 */
-  SPECIAL_TIME = 2,
-  /** 说明 */
-  SPECIAL_DESC = 3,
-  /** 分割线 */
-  SPECIAL_DIVIDER = 4,
-  /** 关联字段 */
-  SPECIAL_RELATE = 5,
-
-  // fieldhtmltype = 6 (复选框)
   /** 复选框 */
   CHECKBOX_SINGLE = 1,
 
-  // fieldhtmltype = 8 (下拉选择框)
-  /** 下拉选择框 */
-  DROPDOWN_SELECT = 1,
+  /** 自定义链接 */
+  SPECIAL_LINK = 1,
+  /** 描述性文字 */
+  SPECIAL_DESC = 2,
+  /** 日期 */
+  SPECIAL_DATE = 3,
+  /** 时间 */
+  SPECIAL_TIME = 4,
 
-  // fieldhtmltype = 9 (树形选择)
-  /** 树形选择 */
-  TREE_SELECT = 1,
+  /** 布局组件 */
+  LAYOUT_COMPONENT = 14,
 }
+
+/**
+ * 字段详细类型编码。
+ * 浏览按钮细类使用独立编号空间，直接以数值或字符串承载，不做枚举限制。
+ */
+export type FieldTypeCode = FieldType | number | string;
 
 /** 字段数据库类型（fielddbtype） */
 export enum FieldDbType {
@@ -201,12 +184,12 @@ export interface FieldDefinition {
   /** 字段标签（显示名称） */
   fieldLabel: string;
   /** 字段HTML类型（fieldhtmltype） */
-  fieldHtmlType: FieldHtmlType;
-  /** 字段详细类型（type） */
-  fieldType: FieldType;
+  fieldHtmlType: FieldHtmlTypeCode;
+  /** 字段详细类型（type）；浏览按钮细类使用独立编号空间 */
+  fieldType: FieldTypeCode;
   /** 字段数据库类型（fielddbtype） */
   fieldDbType: string;
-  /** 浏览按钮类型（browtype，对齐 ecology 35+ 编号；浏览按钮字段专用） */
+  /** 浏览按钮类型（browtype，浏览按钮字段专用） */
   browType?: string | number | null;
   /** 浏览框 URL ID（browserurlid） */
   browserUrlId?: number | null;
@@ -229,7 +212,7 @@ export interface FieldDefinition {
   /** 字段描述 */
   description?: string;
   /** 状态：0-禁用，1-启用 */
-  status?: FieldStatus;
+  status?: FieldStatus | number;
   /** 创建时间 */
   createTime: string;
   /** 更新时间 */
@@ -265,6 +248,16 @@ export interface FieldDefinition {
   isMain?: number;
   /** 明细表索引（detailtable，1 起算；isMain=0 时有效） */
   detailTable?: number;
+  /** 是否系统字段：0-否，1-是 */
+  isSystemField?: number;
+  /** 列表显示：0-否，1-是 */
+  listDisplay?: number;
+  /** 字段提示信息 */
+  fieldMsg?: string;
+  /** 是否唯一：0-否，1-是 */
+  isUnique?: number;
+  /** 选项配置（序列化字符串或选项数组） */
+  selectItem?: string | FieldOption[] | null;
 }
 
 /** 字段选项配置（对标泛微E9 selectItem 表） */
@@ -296,9 +289,9 @@ export interface FieldDefinitionFormData {
   /** 字段标签（显示名称） */
   fieldLabel: string;
   /** 字段HTML类型（fieldhtmltype） */
-  fieldHtmlType: FieldHtmlType;
-  /** 字段详细类型（type） */
-  fieldType: FieldType;
+  fieldHtmlType: FieldHtmlTypeCode;
+  /** 字段详细类型（type）；浏览按钮细类使用独立编号空间 */
+  fieldType: FieldTypeCode;
   /** 字段数据库类型（fielddbtype） */
   fieldDbType: string;
   /** 字段长度 */
@@ -320,7 +313,7 @@ export interface FieldDefinitionFormData {
   /** 字段描述 */
   description?: string;
   /** 状态：0-禁用，1-启用 */
-  status?: FieldStatus;
+  status?: FieldStatus | number;
   /** 是否系统字段：0-否，1-是（系统字段不可删除，大部分属性只读） */
   isSystemField?: number;
   /** 列表显示：0-否，1-是（是否在列表中显示该字段） */
@@ -360,6 +353,12 @@ export interface FieldDefinitionFormData {
   needLog?: number;
   /** 是否允许Excel导入：0-否，1-是 */
   needExcel?: number;
+  /** 字段提示信息 */
+  fieldMsg?: string;
+  /** 是否唯一：0-否，1-是 */
+  isUnique?: number;
+  /** 选项配置（序列化字符串或选项数组） */
+  selectItem?: string | FieldOption[] | null;
 }
 
 // ==================== 字段扩展属性（对标泛微E9 ModeFormFieldExtend 表） ====================
@@ -471,9 +470,9 @@ export interface ApiResponse<T = any> {
 /** 字段类型信息（用于字段类型选择） */
 export interface FieldTypeInfo {
   /** HTML类型 */
-  htmlType: FieldHtmlType;
+  htmlType: FieldHtmlTypeCode;
   /** 详细类型 */
-  type: FieldType;
+  type: FieldTypeCode;
   /** 类型名称 */
   name: string;
   /** 数据库类型 */

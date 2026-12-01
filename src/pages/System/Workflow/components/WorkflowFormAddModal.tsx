@@ -22,6 +22,12 @@ export interface WorkflowFormAddModalProps {
   onCreated: (form: { id: string; formName: string }) => void;
 }
 
+const toFiniteNumber = (value: any, fallback: number): number => {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+};
+
 const WorkflowFormAddModal: React.FC<WorkflowFormAddModalProps> = ({
   open,
   onCancel,
@@ -53,20 +59,42 @@ const WorkflowFormAddModal: React.FC<WorkflowFormAddModalProps> = ({
     for (const f of sourceFields) {
       await fieldDefinitionApi.create({
         formId: targetFormId,
-        fieldName: f.fieldName,
-        fieldLabel: f.fieldLabel || f.fieldName,
-        fieldHtmlType: f.fieldHtmlType,
-        fieldType: f.fieldType,
-        fieldDbType: f.fieldDbType,
-        fieldLength: f.fieldLength,
-        fieldDecimals: f.fieldDecimals,
-        isRequired: f.isRequired,
-        isReadOnly: f.isReadOnly,
-        defaultValue: f.defaultValue,
-        sort: f.sort,
-        description: f.description,
-        status: f.status,
+        fieldName: f.fieldName ?? f.fieldname ?? f.fieldDbName ?? '',
+        fieldLabel: f.fieldLabel ?? f.fieldlabel ?? f.fieldName ?? '',
+        fieldHtmlType: toFiniteNumber(f.fieldHtmlType ?? f.fieldhtmltype, 1),
+        fieldType: f.fieldType ?? f.fieldtype ?? 1,
+        fieldDbType: f.fieldDbType ?? f.fielddbtype ?? 'varchar',
+        fieldLength: toFiniteNumber(f.fieldLength ?? f.fieldlen, 255),
+        fieldDecimals: toFiniteNumber(f.fieldDecimals ?? f.decimalDigit ?? f.decimaldigit, 0),
+        isRequired: toFiniteNumber(f.isRequired ?? f.isNull ?? f.isnull, 0),
+        isReadOnly: toFiniteNumber(f.isReadOnly ?? f.isreadonly, 0),
+        defaultValue: f.defaultValue ?? f.defaultvalue ?? '',
+        sort: toFiniteNumber(f.sort ?? f.dsOrder ?? f.dsorder ?? f.fieldOrder ?? f.fieldorder, 0),
+        description: f.description ?? f.remark ?? '',
+        status: toFiniteNumber(f.status, 1),
         options: f.options,
+        selectItem: f.selectItem ?? f.selectitem ?? null,
+        browType: f.browType ?? f.browtype ?? f.browserType ?? null,
+        browserUrlId: f.browserUrlId ?? f.browserurlid ?? null,
+        detailTable: toFiniteNumber(f.detailTable ?? f.detailtable, 0),
+        isMain: toFiniteNumber(f.isMain ?? f.ismain, 1),
+        isSystemField: toFiniteNumber(f.isSystemField ?? f.issystemfield, 0),
+        listDisplay: toFiniteNumber(f.listDisplay ?? f.listdisplay, 1),
+        fieldMsg: f.fieldMsg ?? f.fieldmsg ?? '',
+        isUnique: toFiniteNumber(f.isUnique ?? f.uniqueValue ?? f.uniquevalue, 0),
+        textHeight: toFiniteNumber(f.textHeight ?? f.textheight, 4),
+        isMand: toFiniteNumber(f.isMand ?? f.ismand ?? f.isRequired ?? f.isnull, 0),
+        fieldOrder: toFiniteNumber(
+          f.fieldOrder ?? f.fieldorder ?? f.sort ?? f.dsOrder ?? f.dsorder,
+          0,
+        ),
+        isUsed: toFiniteNumber(f.isUsed ?? f.isused, 1),
+        quickType: toFiniteNumber(f.quickType ?? f.quicktype, 0),
+        impCheck: toFiniteNumber(f.impCheck ?? f.impcheck, 0),
+        checkExpression: f.checkExpression ?? f.checkexpression ?? '',
+        placeholder: f.placeholder ?? '',
+        needLog: toFiniteNumber(f.needLog ?? f.needlog, 0),
+        needExcel: toFiniteNumber(f.needExcel ?? f.needexcel, 0),
       });
     }
     return sourceFields.length;

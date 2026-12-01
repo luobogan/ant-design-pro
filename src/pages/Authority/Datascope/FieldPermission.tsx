@@ -82,6 +82,12 @@ interface MenuOption {
   code?: string;
 }
 
+/** 字段元数据行：保留保存时需要回传的类型编码 */
+type FieldRowWithType = FieldRow & {
+  fieldType?: string | number;
+  browType?: string | number | null;
+};
+
 const isNsRecord = (a: ModeFieldAuthorize): boolean =>
   Number(a.objtype) === NS_OBJTYPE && Number(a.objid) === NS_OBJID;
 
@@ -102,7 +108,7 @@ const FieldPermissionPage: React.FC = () => {
   );
   const [forms, setForms] = useState<FormOption[]>([]);
   const [formId, setFormId] = useState<string>();
-  const [rows, setRows] = useState<FieldRow[]>([]);
+  const [rows, setRows] = useState<FieldRowWithType[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -153,7 +159,7 @@ const FieldPermissionPage: React.FC = () => {
         tableConfigs.forEach((c) => configByName.set(c.fieldName, c));
         const hasTableConfig = configByName.size > 0;
 
-        const merged: FieldRow[] = list
+        const merged: FieldRowWithType[] = list
           .map((f, idx) => {
             const id = Number(f?.id ?? f?.fieldId);
             const fieldName = String(f?.fieldName || f?.fieldname || '').trim();
@@ -171,6 +177,9 @@ const FieldPermissionPage: React.FC = () => {
               fieldDbType: String(cfg?.fieldDbType || f?.fieldDbType || f?.fielddbtype || '').trim(),
               description: String(cfg?.description || f?.description || f?.remark || '').trim(),
               fieldHtmlType: String(f?.fieldHtmlType ?? f?.fieldhtmltype ?? '').trim(),
+              fieldType: String(f?.fieldType ?? f?.fieldtype ?? cfg?.fieldType ?? '').trim(),
+              browType:
+                f?.browType ?? f?.browtype ?? f?.browserType ?? (cfg as any)?.browType ?? null,
               order: cfg?.sort ?? (Number(f?.dsOrder ?? f?.sort ?? f?.fieldOrder ?? idx) || idx),
               ...(hasTableConfig || everSaved ? perm : { visible: true, editable: false }),
             };
@@ -274,7 +283,7 @@ const FieldPermissionPage: React.FC = () => {
     }
   };
 
-  const updateRows = (next: FieldRow[]) => {
+  const updateRows = (next: FieldRowWithType[]) => {
     setRows(next);
     setDirty(true);
   };
@@ -368,6 +377,8 @@ const FieldPermissionPage: React.FC = () => {
               fieldLabel: r.fieldLabel || r.fieldName,
               fieldDbType: r.fieldDbType,
               fieldHtmlType: r.fieldHtmlType,
+              fieldType: String(r.fieldType ?? server?.fieldType ?? '').trim(),
+              browType: r.browType ?? (server as any)?.browType ?? null,
               description: r.description,
               // 可见性沿用服务端，忽略本页表格里的勾选
               isVisible: server?.isVisible ?? 0,
@@ -443,7 +454,7 @@ const FieldPermissionPage: React.FC = () => {
     );
   }, [rows, keyword]);
 
-  const columns: TableProps<FieldRow>['columns'] = [
+  const columns: TableProps<FieldRowWithType>['columns'] = [
     {
       title: '序号',
       key: 'index',
@@ -763,7 +774,7 @@ const FieldPermissionPage: React.FC = () => {
               <EditableFieldTable value={rows} onChange={updateRows} />
             </div>
           ) : (
-            <Table<FieldRow>
+            <Table<FieldRowWithType>
               rowKey="id"
               size="small"
               columns={columns}

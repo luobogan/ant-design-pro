@@ -294,6 +294,42 @@ export const getFieldTypeLabel = (htmlType?: number | string, type?: number | st
 };
 
 /**
+ * 字段类型 -> 数据库类型名称（单一来源，与后端 FieldTypeMeta.dbType 对齐）。
+ * 前端所有页面必须用本函数推导 fieldDbType，避免各页再维护一份副本。
+ */
+export const getDbTypeByFieldType = (htmlType?: number | string, type?: number | string): string => {
+  const ht = toNum(htmlType, 0);
+  const t = toNum(type, 0);
+  switch (ht) {
+    case 1:
+      if (t === 2 || t === 3) return 'text';
+      if (t === 4) return 'int';
+      if (t === 5 || t === 6) return 'decimal';
+      return 'varchar';
+    case 2:
+      return 'text';
+    case 3:
+      if (t === 98) return 'date';
+      if (t === 99) return 'datetime';
+      return 'varchar';
+    case 4:
+    case 5:
+      return 'varchar';
+    case 6:
+      return 'int';
+    case 7:
+      if (t === 3) return 'date';
+      if (t === 4) return 'datetime';
+      return 'varchar';
+    case 8:
+    case 9:
+      return 'varchar';
+    default:
+      return 'varchar';
+  }
+};
+
+/**
  * 用后端字段定义回填布局中「类型信息缺失」的单元格元数据（修复历史布局）。
  *
  * 旧版本拖入字段时只存了控件类型（且把 fieldHtmlType=3 浏览按钮误判成下拉框），

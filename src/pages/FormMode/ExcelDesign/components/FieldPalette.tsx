@@ -33,32 +33,33 @@ import {
  * 支持从后端加载字段定义
  */
 
-// 根据字段HTML类型和详细类型获取图标
+// 根据字段HTML类型和详细类型获取图标（编码口径见公共 fieldTypes：
+// 1文本 2多行 3浏览按钮 4选择框 5附件 6复选框 7特殊 8布局 9正文）
 const getFieldIcon = (field: FieldDefinition): React.ReactNode => {
   const { fieldHtmlType, fieldType } = field;
 
-  // fieldhtmltype=1 文本字段
-  if (fieldHtmlType === 1) {
-    if (fieldType === 1) return <FontSizeOutlined />;  // 单行文本
-    if (fieldType === 2) return <EditOutlined />;       // 多行文本
-    return <FontSizeOutlined />;
+  switch (fieldHtmlType) {
+    case 1: // 文本字段：详细类型 2=多行文本，其余按单行文本处理
+      return fieldType === 2 ? <EditOutlined /> : <FontSizeOutlined />;
+    case 2: // 多行文本
+      return <EditOutlined />;
+    case 3: // 浏览按钮
+      return <TableOutlined />;
+    case 4: // 选择框
+      return <DownOutlined />;
+    case 5: // 附件上传
+      return <PaperClipOutlined />;
+    case 6: // 复选框
+      return <CheckSquareOutlined />;
+    case 7: // 特殊字段（含日期、时间）
+      return <CalendarOutlined />;
+    case 8: // 布局组件
+      return <UnorderedListOutlined />;
+    case 9: // 正文
+      return <EditOutlined />;
+    default:
+      return <FontSizeOutlined />;
   }
-  // fieldhtmltype=2 浏览按钮
-  if (fieldHtmlType === 2) return <TableOutlined />;
-  // fieldhtmltype=3 选择框
-  if (fieldHtmlType === 3) return <DownOutlined />;
-  // fieldhtmltype=4 附件
-  if (fieldHtmlType === 4) return <PaperClipOutlined />;
-  // fieldhtmltype=5 特殊字段（日期、时间）
-  if (fieldHtmlType === 5) return <CalendarOutlined />;
-  // fieldhtmltype=6 复选框
-  if (fieldHtmlType === 6) return <CheckSquareOutlined />;
-  // fieldhtmltype=8 下拉选择框
-  if (fieldHtmlType === 8) return <DownOutlined />;
-  // fieldhtmltype=9 树形选择
-  if (fieldHtmlType === 9) return <UnorderedListOutlined />;
-
-  return <FontSizeOutlined />;
 };
 
 // 可拖拽的标签组件

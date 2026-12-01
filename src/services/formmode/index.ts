@@ -12,7 +12,9 @@ import type {
   FieldTypeInfo,
   BrowserTypeInfo,
   FieldHtmlType,
+  FieldHtmlTypeCode,
   FieldType,
+  FieldTypeCode,
   FieldDbType,
   FormStatus,
   FieldStatus,
@@ -33,7 +35,9 @@ export type {
   FieldTypeInfo,
   BrowserTypeInfo,
   FieldHtmlType,
+  FieldHtmlTypeCode,
   FieldType,
+  FieldTypeCode,
   FieldDbType,
   FormStatus,
   FieldStatus,
@@ -314,6 +318,80 @@ export interface SyncResult {
   executedSql?: string[];
 }
 
+/** 入口归一：后端字段定义为字符串，前端按数值查表 */
+const normalizeFieldType = (value: FieldTypeCode | null | undefined): number => {
+  if (value === null || value === undefined || value === '') return 0;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const normalizeNumber = (value: unknown, fallback: number): number => {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+};
+
+const normalizeBrowType = (value: unknown): string | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  // 存量数据用 -1 表示“无浏览细类”，统一归一为 null
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return String(num);
+};
+
+/** 选项载荷统一来源：优先使用已保存的 selectItem，其次序列化 options */
+const normalizeSelectItem = (data: FieldDefinitionFormData): string | null => {
+  if (data.selectItem !== null && data.selectItem !== undefined) {
+    return typeof data.selectItem === 'string' ? data.selectItem : JSON.stringify(data.selectItem);
+  }
+  return Array.isArray(data.options) ? JSON.stringify(data.options) : null;
+};
+
+/** create/update 共用同一份载荷字段集，避免新增字段只在单侧发送 */
+const buildFieldPayload = (data: FieldDefinitionFormData, id?: string): Record<string, any> => {
+  const payload: Record<string, any> = {
+    billId: data.formId ? String(data.formId) : '0',
+    fieldName: data.fieldName,
+    fieldLabel: data.fieldLabel || '',
+    fieldDbName: data.fieldName,
+    fieldHtmlType: normalizeNumber(data.fieldHtmlType, 0),
+    fieldType: String(normalizeFieldType(data.fieldType)),
+    fieldDbType: data.fieldDbType || 'varchar',
+    fieldLen: normalizeNumber(data.fieldLength, 255),
+    decimalDigit: normalizeNumber(data.fieldDecimals, 0),
+    defaultValue: data.defaultValue || '',
+    dsOrder: normalizeNumber(data.sort, 0),
+    isNull: normalizeNumber(data.isRequired, 0),
+    uniqueValue: normalizeNumber(data.isUnique, 0),
+    fieldMsg: data.fieldMsg || '',
+    browType: normalizeBrowType(data.browType),
+    browserUrlId: normalizeNumber(data.browserUrlId, 0),
+    selectItem: normalizeSelectItem(data),
+    detailTable: normalizeNumber(data.detailTable, 0),
+    isMain: normalizeNumber(data.isMain, 1),
+    remark: data.description || '',
+    textHeight: normalizeNumber(data.textHeight, 4),
+    isMand: normalizeNumber(data.isMand ?? data.isRequired, 0),
+    fieldOrder: normalizeNumber(data.fieldOrder ?? data.sort, 0),
+    isUsed: normalizeNumber(data.isUsed, 1),
+    description: data.description || '',
+    quickType: normalizeNumber(data.quickType, 0),
+    impCheck: normalizeNumber(data.impCheck, 0),
+    checkExpression: data.checkExpression || '',
+    placeholder: data.placeholder || '',
+    needLog: normalizeNumber(data.needLog, 0),
+    needExcel: normalizeNumber(data.needExcel, 0),
+    isReadOnly: normalizeNumber(data.isReadOnly, 0),
+    isSystemField: normalizeNumber(data.isSystemField, 0),
+    listDisplay: normalizeNumber(data.listDisplay, 1),
+    status: normalizeNumber(data.status, 1),
+  };
+  if (id !== undefined) {
+    payload.id = normalizeNumber(id, 0);
+  }
+  return payload;
+};
+
 /**
  * 字段定义 API
  */
@@ -390,33 +468,9 @@ export const fieldDefinitionApi = {
    * 创建字段
    */
   create: async (data: FieldDefinitionFormData) => {
-    // 使用驼峰命名，与后端实体类字段名一致
-    // 注意：billId 使用字符串传递以避免 JavaScript 大整数精度丢失问题
-    const mappedData = {
-      billId: data.formId ? data.formId : '0',
-      fieldName: data.fieldName,
-      fieldDbName: data.fieldName, // 使用字段名作为数据库列名
-      fieldHtmlType: data.fieldHtmlType,
-      fieldType: data.fieldType,
-      fieldDbType: data.fieldDbType || 'varchar',
-      fieldLen: data.fieldLength || 255,
-      decimalDigit: data.fieldDecimals || 0,
-      defaultValue: data.defaultValue || '',
-      dsOrder: data.sort || 0,
-      isNull: data.isRequired || 0,
-      uniqueValue: 0,
-      fieldMsg: '',
-      browType: data.browType ? String(data.browType) : null,
-      browserUrlId: null,
-      selectItem: data.options ? JSON.stringify(data.options) : null,
-      detailTable: data.detailTable != null ? data.detailTable : null,
-      isMain: data.isMain != null ? data.isMain : 1,
-      remark: data.description || '',
-    };
-
     const response = await request<BladeResponse<FieldDefinition>>(FIELD_DEFINITION_BASE_URL, {
       method: 'POST',
-      data: mappedData,
+      data: buildFieldPayload(data),
     });
     return response.data;
   },
@@ -425,52 +479,11 @@ export const fieldDefinitionApi = {
    * 更新字段
    */
   update: async (id: string, data: FieldDefinitionFormData) => {
-    // 使用驼峰命名，与后端实体类字段名一致
-    // 注意：billId 使用字符串，避免精度丢失
-    const mappedData = {
-      id: parseInt(id), // 字段ID使用数字
-      billId: data.formId ? String(data.formId) : '0', // 表单ID使用字符串，避免精度丢失
-      fieldName: data.fieldName,
-      fieldLabel: data.fieldLabel || '', // 添加字段标签
-      fieldDbName: data.fieldName, // 使用字段名作为数据库列名
-      fieldHtmlType: data.fieldHtmlType,
-      fieldType: String(data.fieldType), // 后端是 String 类型
-      fieldDbType: data.fieldDbType || 'varchar',
-      fieldLen: data.fieldLength || 255,
-      decimalDigit: data.fieldDecimals || 0,
-      defaultValue: data.defaultValue || '',
-      dsOrder: data.sort || 0,
-      isNull: data.isRequired != null ? data.isRequired : 0,
-      uniqueValue: data.isUnique != null ? data.isUnique : 0,
-      fieldMsg: data.fieldMsg || '',
-      browType: data.browType ? String(data.browType) : null, // 后端是 String 类型
-      browserUrlId: data.browserUrlId || 0,
-      selectItem: data.selectItem || '',
-      detailTable: data.detailTable || 0,
-      isMain: data.isMain != null ? data.isMain : 1,
-      remark: data.description || '',
-      textHeight: data.textHeight || 4,
-      isMand: data.isMand != null ? data.isMand : 0,
-      fieldOrder: data.fieldOrder || 0,
-      isUsed: data.isUsed != null ? data.isUsed : 1,
-      description: data.description || '',
-      quickType: data.quickType || 0,
-      impCheck: data.impCheck != null ? data.impCheck : 0,
-      checkExpression: data.checkExpression || '',
-      placeholder: data.placeholder || '',
-      needLog: data.needLog != null ? data.needLog : 0,
-      needExcel: data.needExcel != null ? data.needExcel : 0,
-      isReadOnly: data.isReadOnly != null ? data.isReadOnly : 0,
-      isSystemField: data.isSystemField != null ? data.isSystemField : 0,
-      listDisplay: data.listDisplay != null ? data.listDisplay : 1,
-      status: data.status != null ? data.status : 1,
-    };
-
     const response = await request<BladeResponse<FieldDefinition>>(
       `${FIELD_DEFINITION_BASE_URL}/${id}`,
       {
         method: 'PUT',
-        data: mappedData,
+        data: buildFieldPayload(data, id),
       },
     );
     return response.data;

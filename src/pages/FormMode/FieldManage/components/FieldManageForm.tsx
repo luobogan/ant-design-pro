@@ -11,8 +11,11 @@ import {
 import React, { useEffect, useState, useMemo } from 'react';
 import { fieldApi, fieldOptionApi, fieldExtendApi } from '@/services/formmode';
 import type { FieldDefinitionFormData, FieldTypeInfo, FieldOption, FieldExtend } from '@/services/formmode/typings';
-import { BROWSER_TYPE_META } from '@/components/FormMode/personOrg';
-import { getFieldHtmlTypeOptions, getFieldTypeOptions } from '@/components/FormMode/fieldTypes';
+import {
+  getDbTypeByFieldType as getSharedDbTypeByFieldType,
+  getFieldHtmlTypeOptions,
+  getFieldTypeOptions,
+} from '@/components/FormMode/fieldTypes';
 import FieldOptionManager from './FieldOptionManager';
 import FieldExtendConfig from './FieldExtendConfig';
 
@@ -54,22 +57,9 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
     fetchFieldTypes();
   }, []);
 
-  // 根据 fieldHtmlType 和 fieldType 确定数据库类型
-  const getDbTypeByFieldType = (htmlType: number, type: number): string => {
-    if (htmlType === 1) return 'varchar';
-    if (htmlType === 2) return 'varchar';
-    if (htmlType === 3) return 'varchar';
-    if (htmlType === 4) return 'varchar';
-    if (htmlType === 5) {
-      if (type === 1) return 'date';
-      if (type === 2) return 'datetime';
-      return 'varchar';
-    }
-    if (htmlType === 6) return 'int';
-    if (htmlType === 8) return 'varchar';
-    if (htmlType === 9) return 'varchar';
-    return 'varchar';
-  };
+  // 数据库类型推导统一走公共模块
+  const getDbTypeByFieldType = (htmlType: number, type: number): string =>
+    getSharedDbTypeByFieldType(htmlType, type);
 
   // 使用 useMemo 生成初始值（对标泛微E9标准字段）
   const memoizedInitialValues = useMemo(() => {
@@ -189,8 +179,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
 
       <ProFormDependency name={['fieldHtmlType']}>
         {({ fieldHtmlType }) => {
-          // 单一来源：编码解释统一走 fieldTypes.getFieldTypeOptions，禁止本页再自定义一套
-          // （历史 bug：本页把 2 当浏览按钮、4 当附件上传，与权威编码错位 → 字段渲染成空 Select）
+          // 单一来源：编码解释统一走公共 fieldTypes.getFieldTypeOptions，禁止本页再自定义一套
           const typeOptions = getFieldTypeOptions(fieldHtmlType);
           return (
             <ProFormSelect
@@ -205,7 +194,7 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
         }}
       </ProFormDependency>
 
-      {/* 浏览按钮类型（browtype）：对齐 ecology 35+ 编号空间，
+      {/* 浏览按钮类型（browtype）：与「字段详细类型」共用同一份公共浏览按钮字典，
           表单填报时按该类型弹出对应的人员/部门/分部/角色/岗位选择弹窗（优先级高于「字段详细类型」） */}
       <ProFormDependency name={['fieldHtmlType']}>
         {({ fieldHtmlType }) => {
@@ -215,11 +204,8 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
               name="browType"
               label="浏览按钮类型（browtype）"
               placeholder="请选择浏览按钮类型（人员/部门/公文单位/秘密等级/紧急程度/公文类型/主题分类/发文字号…）"
-              tooltip="对齐 ecology 浏览按钮类型编号；设置后表单填报时按该类型弹出选择弹窗。留空则按「字段详细类型」推断。"
-              options={Object.values(BROWSER_TYPE_META).map((m) => ({
-                value: m.browserType,
-                label: `${m.browserType}-${m.label}`,
-              }))}
+              tooltip="候选类型与字段详细类型同源；设置后表单填报时按该类型弹出选择弹窗。留空则按「字段详细类型」推断。"
+              options={getFieldTypeOptions(3)}
               readonly={readonly}
             />
           );
@@ -254,7 +240,8 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
 
       <ProFormDependency name={['fieldHtmlType', 'fieldType']}>
         {({ fieldHtmlType, fieldType }) => {
-          if (fieldHtmlType === 1 && fieldType === 3) {
+          // 权威编码：文本字段(1) 下的浮点数 type=5 才配小数位
+          if (fieldHtmlType === 1 && fieldType === 5) {
             return (
               <ProFormDigit
                 name="fieldDecimals"
@@ -399,7 +386,8 @@ const FieldManageForm: React.FC<FieldManageFormProps> = ({
 
       <ProFormDependency name={['fieldHtmlType']}>
         {({ fieldHtmlType }) => {
-          if (fieldHtmlType === 3 || fieldHtmlType === 4 || fieldHtmlType === 5 || fieldHtmlType === 6) {
+          // 权威编码：仅选择框(4) 与 复选框(6) 需要选项配置，与表设计页口径一致
+          if (fieldHtmlType === 4 || fieldHtmlType === 6) {
             return (
               <FieldOptionManager
                 fieldId={initialValues?.id}
