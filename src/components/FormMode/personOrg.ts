@@ -90,7 +90,11 @@ export type PersonOrgCategory =
   | 'unit'
   | 'wf'
   | 'doc'
-  | 'file';
+  | 'file'
+  | 'project'
+  | 'city'
+  | 'custom'
+  | 'regionCascade';
 
 export interface PersonOrgItem {
   /** 主键（字符串，雪花 ID 防精度丢失） */
@@ -166,11 +170,29 @@ export const BROWSER_TYPE_META: Record<number, BrowserTypeMeta> = {
   32: { browserType: 32, label: '归档流程', category: 'wf', multiple: false, tree: false },
   // 项目（取本地 prj_projectinfo 数据源）
   8: { browserType: 8, label: '项目', category: 'project', multiple: false, tree: false },
+  // 行政区划（取系统 blade_region 数据源）
+  100: { browserType: 100, label: '省份', category: 'city', multiple: false, tree: false },
+  58: { browserType: 58, label: '城市', category: 'city', multiple: false, tree: false },
+  102: { browserType: 102, label: '城市', category: 'city', multiple: false, tree: false },
+  103: { browserType: 103, label: '区县', category: 'city', multiple: false, tree: false },
+  106: { browserType: 106, label: '省市区联动', category: 'regionCascade', multiple: false, tree: true },
   // 相关文档（按参考实现 24/26）
   24: { browserType: 24, label: '文档', category: 'doc', multiple: false, tree: false },
   26: { browserType: 26, label: '多文档', category: 'doc', multiple: true, tree: false },
   // 附件（按57）
   57: { browserType: 57, label: '附件', category: 'file', multiple: true, tree: false },
+  // 部署级自定义浏览框（mode_browser 数据源）
+  7: { browserType: 7, label: '资产', category: 'custom', multiple: false, tree: false },
+  16: { browserType: 16, label: '相关客户', category: 'custom', multiple: false, tree: false },
+  25: { browserType: 25, label: '办公地点', category: 'custom', multiple: false, tree: false },
+  101: { browserType: 101, label: '币种', category: 'custom', multiple: false, tree: false },
+  104: { browserType: 104, label: '年份', category: 'custom', multiple: false, tree: false },
+  105: { browserType: 105, label: '语言', category: 'custom', multiple: false, tree: false },
+  162: { browserType: 162, label: '应聘人', category: 'custom', multiple: true, tree: false },
+  164: { browserType: 164, label: '自定义浏览按钮', category: 'custom', multiple: false, tree: false },
+  165: { browserType: 165, label: '人力资源条件', category: 'custom', multiple: false, tree: false },
+  256: { browserType: 256, label: '自定义树形单选', category: 'custom', multiple: false, tree: true },
+  257: { browserType: 257, label: '自定义树形多选', category: 'custom', multiple: true, tree: true },
 };
 
 /**

@@ -79,12 +79,14 @@ const TYPE_DETAIL_MAP: Record<number, { description?: string; singleSelect?: boo
   26:  { description: '批量选择多个文档',             subCategory: '' },
   98:  { description: '日期选择器',                   subCategory: '', singleSelect: true },
   99:  { description: '时间选择器',                   subCategory: '', singleSelect: true },
+  58:  { description: '城市选择',                     subCategory: '' },
   100: { description: '省份选择',                     subCategory: '' },
   101: { description: '货币币种选择',                 subCategory: '' },
   102: { description: '城市选择',                     subCategory: '' },
   103: { description: '区县级选择',                   subCategory: '' },
   104: { description: '年份选择',                     subCategory: '' },
   105: { description: '语言选择',                     subCategory: '' },
+  106: { description: '省 / 市 / 区 三级联动选择',     subCategory: '', singleSelect: true },
   16:  { description: '选择CRM客户',                  subCategory: '', singleSelect: true },
   8:   { description: '选择项目管理项目',              subCategory: '', singleSelect: true },
   57:  { description: '附件上传与选择',                subCategory: '' },
@@ -347,9 +349,10 @@ const BrowserTypePicker: React.FC<BrowserTypePickerProps> = ({
       open={visible}
       onCancel={onCancel}
       footer={null}
-      width={560}
+      width={1080}
+      style={{ maxWidth: 'calc(100vw - 80px)', top: 40 }}
       destroyOnHidden
-      bodyStyle={{ paddingTop: 0, minHeight: 320 }}
+      bodyStyle={{ paddingTop: 0, minHeight: 420 }}
     >
       {/* 主分类Tabs */}
       <Tabs

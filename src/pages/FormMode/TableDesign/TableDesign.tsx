@@ -1389,10 +1389,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
 
       if (htmlType === 3) {
         const currentLabel = getBrowserTypeLabel(effectiveType) || '未知类型';
+        const systemLocked = record.isSystemField === 1;
         return (
           <div style={{ display: 'inline-block', width: '100%', position: 'relative' }}>
             <div
               onClick={(e) => {
+                if (systemLocked) return;
                 e.stopPropagation();
                 e.preventDefault();
                 setBrowserPreviewField({ label: currentLabel, type: effectiveType || 1 });
@@ -1400,10 +1402,11 @@ const TableDesign: React.FC<TableDesignProps> = ({
               }}
               style={{
                 position: 'absolute', top: 0, left: 0, width: 'calc(100% - 28px)', height: '100%',
-                zIndex: 2, cursor: 'pointer', display: 'flex', alignItems: 'center',
-                color: '#1890ff', textDecoration: 'underline', paddingLeft: 8, fontSize: 13,
+                zIndex: 2, cursor: systemLocked ? 'default' : 'pointer', display: 'flex', alignItems: 'center',
+                color: systemLocked ? '#999' : '#1890ff', textDecoration: systemLocked ? 'none' : 'underline',
+                paddingLeft: 8, fontSize: 13,
               }}
-              title="点击预览"
+              title={systemLocked ? '系统字段不可修改' : '点击预览'}
             >
               {currentLabel}
             </div>
@@ -1420,6 +1423,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
             </Select>
             <div
               onClick={(e) => {
+                if (systemLocked) return;
                 e.stopPropagation();
                 e.preventDefault();
                 setPickerContext({
@@ -1433,10 +1437,10 @@ const TableDesign: React.FC<TableDesignProps> = ({
               }}
               style={{
                 position: 'absolute', top: 0, right: 0, width: 28, height: '100%',
-                zIndex: 2, cursor: 'pointer', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', color: '#999', background: '#fff',
+                zIndex: 2, cursor: systemLocked ? 'default' : 'pointer', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', color: systemLocked ? '#ccc' : '#999', background: '#fff',
               }}
-              title="点击选择浏览按钮类型"
+              title={systemLocked ? '系统字段不可修改' : '点击选择浏览按钮类型'}
             >
               <DownOutlined />
             </div>

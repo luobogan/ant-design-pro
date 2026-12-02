@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Input, Select, Tag, Tooltip } from 'antd';
+import { Cascader, Input, Select, Tag, Tooltip } from 'antd';
+import { request } from '@umijs/max';
 import { browserApi } from '@/services/formmode';
 import { getBrowserTypeLabel, isBrowserTypeMultiple } from './fieldTypes';
 import type { FieldVariant } from './fieldTokens';
@@ -59,25 +60,108 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
   const typeLabel =
     meta?.label || getBrowserTypeLabel(browserType) || '浏览按钮';
 
-  // 项目（8）→ 本地 prj_projectinfo 数据（mode_browser 8 号配置）
-  const [projectOptions, setProjectOptions] = useState<{ label: string; value: string }[]>([]);
-  const [projectLoading, setProjectLoading] = useState(false);
+  // 项目/城市 → 本地 mode_browser 数据源
+  const genericDataCategory =
+    meta?.category === 'project' || meta?.category === 'city' || meta?.category === 'custom';
+  const [genericOptions, setGenericOptions] = useState<{ label: string; value: string }[]>([]);
+  const [genericLoading, setGenericLoading] = useState(false);
   useEffect(() => {
-    if (meta?.category !== 'project' || browserType == null) return;
+    if (!genericDataCategory || browserType == null) return;
     let alive = true;
-    setProjectLoading(true);
+    setGenericLoading(true);
     browserApi.queryData(Number(browserType))
       .then((rows: any[]) => {
         if (!alive) return;
-        setProjectOptions((rows || []).map((row) => ({
-          label: String(row.name ?? row.id ?? ''),
+        setGenericOptions((rows || []).map((row) => ({
+          label: String(row.name ?? row.cityname ?? row.id ?? ''),
           value: String(row.id),
         })));
       })
-      .catch(() => { if (alive) setProjectOptions([]); })
-      .finally(() => { if (alive) setProjectLoading(false); });
+      .catch(() => { if (alive) setGenericOptions([]); })
+      .finally(() => { if (alive) setGenericLoading(false); });
     return () => { alive = false; };
-  }, [meta?.category, browserType]);
+  }, [genericDataCategory, browserType]);
+
+  // 省市区联动（106）→ 全量行政区划树（保证跨层级检索能搜到区/县）
+  const regionCategory = meta?.category === 'regionCascade';
+  const [regionOptions, setRegionOptions] = useState<any[]>([]);
+  useEffect(() => {
+    if (!regionCategory) return;
+    const loadRegionTree = async () => {
+      const rows: any[] = [];
+      let current = 1;
+      while (true) {
+        const response = await request<{
+          code: number;
+          success: boolean;
+          data?: { records?: any[]; total?: number };
+        }>('/api/blade-system/region/list', {
+          method: 'GET',
+          params: { current, size: 500 },
+        });
+        const batch = response?.data?.records || [];
+        rows.push(...batch);
+        if (!batch.length || rows.length >= (response?.data?.total || 0)) break;
+        current += 1;
+      }
+      const nodeMap = new Map<string, any>();
+      rows.forEach((row) => {
+        const code = String(row.code ?? '');
+        // 00=中华人民共和国，仅作为数据根节点，不作为可选项
+        if (code === '00') return;
+        nodeMap.set(code, { value: code, label: String(row.name ?? code), children: [] });
+      });
+      const roots: any[] = [];
+      rows.forEach((row) => {
+        const code = String(row.code ?? '');
+        const parentCode = String(row.parentCode ?? '');
+        const node = nodeMap.get(code);
+        const parent = nodeMap.get(parentCode);
+        if (node && parent && parent !== node) parent.children.push(node);
+        else if (node) roots.push(node);
+      });
+      const sortTree = (nodes: any[]) => {
+        nodes.sort((a, b) => String(a.value).localeCompare(String(b.value)));
+        nodes.forEach((node) => sortTree(node.children || []));
+      };
+      sortTree(roots);
+      setRegionOptions(roots);
+    };
+    loadRegionTree();
+  }, [regionCategory]);
+
+  // 省市区联动（106）
+  if (regionCategory) {
+    const path = value === null || value === undefined || value === ''
+      ? undefined
+      : String(value).split(',').filter(Boolean);
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', minWidth: 0, ...style }}>
+        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <Cascader
+            options={regionOptions}
+            changeOnSelect
+            allowClear
+            showSearch
+            value={path}
+            onChange={(next) => onChange?.(next.join(','))}
+            disabled={disabled || readOnly}
+            placeholder={placeholder || `请选择${typeLabel}`}
+            style={{ width: '100%' }}
+          />
+        </div>
+        {showTypeTag && (
+          <Tag
+            color="blue"
+            title={`字段类型：${typeLabel}`}
+            style={{ margin: 0, flexShrink: 0, fontSize: 11, lineHeight: '16px' }}
+          >
+            {typeLabel}
+          </Tag>
+        )}
+      </div>
+    );
+  }
 
   // 相关流程（30/31/32）→ 流程实例选择器（数据源 GET /instance/picker，全部可见实例）
   if (meta?.category === 'wf') {
@@ -153,8 +237,8 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
     );
   }
 
-  // 项目（8）→ 从 mode_browser 8 号数据源加载 prj_projectinfo
-  if (meta?.category === 'project') {
+  // 项目/城市 → 从 mode_browser 对应数据源加载候选值
+  if (genericDataCategory) {
     return (
       <div
         style={{
@@ -166,8 +250,8 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
           <Select
             value={value === null || value === undefined || value === '' ? undefined : String(value)}
             onChange={(v) => onChange?.(v)}
-            options={projectOptions}
-            loading={projectLoading}
+            options={genericOptions}
+            loading={genericLoading}
             showSearch
             optionFilterProp="label"
             disabled={disabled || readOnly}
