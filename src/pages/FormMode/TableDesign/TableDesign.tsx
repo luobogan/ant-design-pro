@@ -40,6 +40,7 @@ import {
   Col,
   Divider,
   Empty,
+  Alert,
 } from 'antd';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formApi, fieldApi, fieldOptionApi } from '@/services/formmode';
@@ -99,9 +100,10 @@ interface EditableCellProps {
   index: number;
   field: string;
   onChange: (index: number, field: string, value: any) => void;
+  disabled?: boolean;
 }
 
-const EditableCell: React.FC<EditableCellProps> = ({ value, record, index, field, onChange }) => {
+const EditableCell: React.FC<EditableCellProps> = ({ value, record, index, field, onChange, disabled }) => {
   const [localValue, setLocalValue] = useState<string>(value || '');
   const localValueRef = useRef(localValue);
 
@@ -163,7 +165,7 @@ const EditableCell: React.FC<EditableCellProps> = ({ value, record, index, field
       placeholder={field === 'fieldName' ? '字段编码（字母、数字、下划线）' : '字段名称'}
       bordered={true}
       style={{ padding: '0 8px' }}
-      disabled={Number(record.isSystemField) === 1}
+      disabled={disabled || Number(record.isSystemField) === 1}
     />
   );
 };
@@ -250,6 +252,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
   // 内嵌模式下由 props 传入表单ID，否则沿用 URL 上的 ?id=
   const resolvedId = formIdProp ?? searchParams.get('id') ?? null;
   const [saving, setSaving] = useState(false);
+  const [hasTableData, setHasTableData] = useState(false);
+  const [tableDataCount, setTableDataCount] = useState(0);
+  const [detailDataCounts, setDetailDataCounts] = useState<Record<number, number>>({});
   const [activeTab, setActiveTab] = useState('design');
   const [loading, setLoading] = useState(false);
   const [modeDirs, setModeDirs] = useState<ModeDir[]>([]);
@@ -439,6 +444,24 @@ const TableDesign: React.FC<TableDesignProps> = ({
   // 字段列表 - 默认初始化8个系统字段
   const [fields, setFields] = useState<Partial<FieldDefinitionFormData>[]>(() => getDefaultSystemFields());
 
+  // 表中已有数据时，已存在字段只读，仅允许新增字段
+  const isFieldLocked = useCallback(
+    (record: any) => hasTableData && !!record?.id,
+    [hasTableData],
+  );
+
+  const isDetailFieldLocked = useCallback(
+    (record: any) => {
+      const index = Number(record?.detailTable);
+      return Number.isFinite(index) && index > 0
+        && Number(detailDataCounts[index] || 0) > 0
+        && !!record?.id;
+    },
+    [detailDataCounts],
+  );
+
+  const hasAnyTableData = hasTableData || Object.values(detailDataCounts).some((count) => count > 0);
+
   // 预览数据
   const [previewSql, setPreviewSql] = useState('');
   const [previewFormJson, setPreviewFormJson] = useState('');
@@ -578,7 +601,27 @@ const TableDesign: React.FC<TableDesignProps> = ({
           });
         }
 
-        // 2. 加载字段定义
+        // 2. 检查动态表是否已有数据：有数据时仅允许新增字段
+        try {
+          const check = await formApi.deleteCheck(id);
+          if (abortController.signal.aborted) return;
+          const count = Number(check?.dataCount ?? 0);
+          setTableDataCount(count);
+          setHasTableData(count > 0);
+          const rawDetailCounts = (check as any)?.detailDataCounts || {};
+          const counts: Record<number, number> = {};
+          Object.entries(rawDetailCounts).forEach(([key, value]) => {
+            counts[Number(key)] = Number(value ?? 0);
+          });
+          setDetailDataCounts(counts);
+        } catch (checkError) {
+          console.warn('[TableDesign] 表数据检查失败，按空表处理:', checkError);
+          setTableDataCount(0);
+          setHasTableData(false);
+          setDetailDataCounts({});
+        }
+
+        // 3. 加载字段定义
         const fieldsData = await fieldApi.getByFormId(id);
         if (abortController.signal.aborted) return;
 
@@ -1355,7 +1398,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         onChange={(val) => applyFieldHtmlTypeChange(index, record, change, val)}
         style={{ width: '100%' }}
         bordered={false}
-        disabled={record.isSystemField === 1}
+        disabled={record.isSystemField === 1 || isFieldLocked(record)}
       >
         {getFieldHtmlTypeOptions().map((o) => (
           <Select.Option key={o.value} value={o.value}>{stripOptionPrefix(o.label)}</Select.Option>
@@ -1416,7 +1459,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
               onChange={handleTypeChange}
               style={{ width: '100%', opacity: 0 }}
               bordered={false}
-              disabled={record.isSystemField === 1}
+              disabled={record.isSystemField === 1 || isFieldLocked(record)}
               suffixIcon={null}
             >
               {options}
@@ -1454,7 +1497,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           onChange={handleTypeChange}
           style={{ width: '100%' }}
           bordered={false}
-          disabled={record.isSystemField === 1 || !htmlType}
+          disabled={record.isSystemField === 1 || isFieldLocked(record) || !htmlType}
         >
           {options}
         </Select>
@@ -1482,6 +1525,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           record={record}
           index={index}
           field="fieldName"
+          disabled={isFieldLocked(record)}
           onChange={handleFieldChange}
         />
       ),
@@ -1497,6 +1541,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           record={record}
           index={index}
           field="fieldLabel"
+          disabled={isFieldLocked(record)}
           onChange={handleFieldChange}
         />
       ),
@@ -1526,7 +1571,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           placeholder="默认值"
           bordered={false}
           style={{ padding: 0 }}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isFieldLocked(record)}
         />
       ),
     },
@@ -1545,7 +1590,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           max={4000}
           bordered={false}
           style={{ width: '100%', padding: 0 }}
-          disabled={record.isSystemField === 1 || record.fieldHtmlType !== 1}
+          disabled={record.isSystemField === 1 || isFieldLocked(record) || record.fieldHtmlType !== 1}
           placeholder={record.fieldHtmlType === 1 ? '长度' : '仅文本字段'}
         />
       ),
@@ -1565,7 +1610,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           max={10}
           bordered={false}
           style={{ width: '100%', padding: 0 }}
-          disabled={record.isSystemField === 1 || !(record.fieldHtmlType === 1 && record.fieldType === 5)}
+          disabled={record.isSystemField === 1 || isFieldLocked(record) || !(record.fieldHtmlType === 1 && record.fieldType === 5)}
           placeholder={(record.fieldHtmlType === 1 && record.fieldType === 5) ? '小数位' : '仅浮点数'}
         />
       ),
@@ -1579,7 +1624,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         <Checkbox
           checked={value === 1}
           onChange={(e) => handleFieldChange(index, 'isRequired', e.target.checked ? 1 : 0)}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isFieldLocked(record)}
         />
       ),
     },
@@ -1593,7 +1638,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           checked={value === 1}
           size="small"
           onChange={(checked) => handleFieldChange(index, 'listDisplay', checked ? 1 : 0)}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isFieldLocked(record)}
         />
       ),
     },
@@ -1602,10 +1647,11 @@ const TableDesign: React.FC<TableDesignProps> = ({
       dataIndex: 'isReadOnly',
       key: 'isReadOnly',
       width: 80,
-      render: (value: number | undefined, __: any, index: number) => (
+      render: (value: number | undefined, record: any, index: number) => (
         <Switch
           checked={value !== 1}
           size="small"
+          disabled={isFieldLocked(record)}
           onChange={(checked) => handleFieldChange(index, 'isReadOnly', checked ? 0 : 1)}
         />
       ),
@@ -1619,7 +1665,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         if (!isSelect) return <span style={{ color: '#bbb' }}>—</span>;
         const optCount = (record.options && record.options.length) || 0;
         return (
-          <Button type="link" size="small" onClick={() => openOptionModal(index, false)}>
+          <Button type="link" size="small" disabled={isFieldLocked(record)} onClick={() => openOptionModal(index, false)}>
             选项{optCount > 0 ? `(${optCount})` : ''}
           </Button>
         );
@@ -1638,6 +1684,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
                 danger
                 size="small"
                 icon={<DeleteOutlined />}
+                disabled={isFieldLocked(record)}
                 onClick={() => handleDeleteField(record)}
               />
             </Tooltip>
@@ -1645,7 +1692,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         )
       ),
     },
-  ], [handleFieldChange]);
+  ], [handleFieldChange, isFieldLocked]);
 
   // 表格行选择配置
   const rowSelection = {
@@ -1654,8 +1701,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
       setSelectedRowKeys(newSelectedKeys);
     },
     getCheckboxProps: (record: any) => ({
-      disabled: record.isSystemField === 1, // 系统字段禁止勾选
-      style: record.isSystemField === 1 ? { cursor: 'not-allowed' } : {},
+      disabled: record.isSystemField === 1 || isFieldLocked(record),
+      style: record.isSystemField === 1 || isFieldLocked(record) ? { cursor: 'not-allowed' } : {},
     }),
   };
 
@@ -1679,6 +1726,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           record={record}
           index={index}
           field="fieldName"
+          disabled={isDetailFieldLocked(record)}
           onChange={(index, field, value) => handleDetailFieldChange(index, field, value)}
         />
       ),
@@ -1694,6 +1742,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           record={record}
           index={index}
           field="fieldLabel"
+          disabled={isDetailFieldLocked(record)}
           onChange={(index, field, value) => handleDetailFieldChange(index, field, value)}
         />
       ),
@@ -1723,7 +1772,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           placeholder="默认值"
           bordered={false}
           style={{ padding: 0 }}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isDetailFieldLocked(record)}
         />
       ),
     },
@@ -1742,7 +1791,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           max={4000}
           bordered={false}
           style={{ width: '100%', padding: 0 }}
-          disabled={record.isSystemField === 1 || record.fieldHtmlType !== 1}
+          disabled={record.isSystemField === 1 || isDetailFieldLocked(record) || record.fieldHtmlType !== 1}
           placeholder={record.fieldHtmlType === 1 ? '长度' : '仅文本字段'}
         />
       ),
@@ -1762,7 +1811,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           max={10}
           bordered={false}
           style={{ width: '100%', padding: 0 }}
-          disabled={record.isSystemField === 1 || !(record.fieldHtmlType === 1 && record.fieldType === 5)}
+          disabled={record.isSystemField === 1 || isDetailFieldLocked(record) || !(record.fieldHtmlType === 1 && record.fieldType === 5)}
           placeholder={(record.fieldHtmlType === 1 && record.fieldType === 5) ? '小数位' : '仅浮点数'}
         />
       ),
@@ -1776,7 +1825,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         <Checkbox
           checked={value === 1}
           onChange={(e) => handleDetailFieldChange(index, 'isRequired', e.target.checked ? 1 : 0)}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isDetailFieldLocked(record)}
         />
       ),
     },
@@ -1790,7 +1839,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           checked={value === 1}
           size="small"
           onChange={(checked) => handleDetailFieldChange(index, 'listDisplay', checked ? 1 : 0)}
-          disabled={record.isSystemField === 1}
+          disabled={record.isSystemField === 1 || isDetailFieldLocked(record)}
         />
       ),
     },
@@ -1803,7 +1852,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         if (!isSelect) return <span style={{ color: '#bbb' }}>—</span>;
         const optCount = (record.options && record.options.length) || 0;
         return (
-          <Button type="link" size="small" onClick={() => openOptionModal(index, true)}>
+          <Button type="link" size="small" disabled={isDetailFieldLocked(record)} onClick={() => openOptionModal(index, true)}>
             选项{optCount > 0 ? `(${optCount})` : ''}
           </Button>
         );
@@ -1822,6 +1871,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
                 danger
                 size="small"
                 icon={<DeleteOutlined />}
+                disabled={isDetailFieldLocked(record)}
                 onClick={() => handleDeleteDetailField(index)}
               />
             </Tooltip>
@@ -1829,7 +1879,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         )
       ),
     },
-  ], [handleDetailFieldChange]);
+  ], [handleDetailFieldChange, isDetailFieldLocked]);
 
   // 获取当前激活明细表的行选择配置
   const getDetailRowSelection = () => {
@@ -1843,8 +1893,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
         ));
       },
       getCheckboxProps: (record: any) => ({
-        disabled: record.isSystemField === 1,
-        style: record.isSystemField === 1 ? { cursor: 'not-allowed' } : {},
+        disabled: record.isSystemField === 1 || isDetailFieldLocked(record),
+        style: record.isSystemField === 1 || isDetailFieldLocked(record) ? { cursor: 'not-allowed' } : {},
       }),
     };
   };
@@ -2497,6 +2547,14 @@ const TableDesign: React.FC<TableDesignProps> = ({
               </Space>
             }
           >
+            {hasAnyTableData && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={`数据表已有数据（主表 ${tableDataCount} 条，明细表 ${Object.values(detailDataCounts).reduce((sum, count) => sum + count, 0)} 条），已存在字段不可修改或删除，只能新增字段。`}
+              />
+            )}
             {/* 字段属性子标签 */}
             <Tabs
               size="small"
