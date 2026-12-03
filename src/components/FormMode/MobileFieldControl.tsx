@@ -291,7 +291,8 @@ export const MobileFieldControl: React.FC<FieldControlBaseProps> = ({
   // ── 下拉选择：底部滚轮单选 ──
   if (controlType === 'select') {
     const opts = options.map((o) => ({ label: toStr(o.label), value: o.value }));
-    const columns = [{ options: opts }];
+    // antd-mobile Picker.columns 是二维数组 PickerColumn[][]：每个列本身是选项数组，不是 { options } 包装
+    const columns = [opts];
     const selected = opts.find((o) => String(o.value) === String(value ?? ''));
     return (
       <div className={wrapClass} style={style}>

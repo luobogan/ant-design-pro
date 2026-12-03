@@ -1016,6 +1016,25 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     console.log('[WF] before 写操作(approve/reject/urge), code=', code);
     setActing(true);
     try {
+      // 提交前先落库：approve 只把 variables 注入引擎，不写业务表/快照/明细表。
+      // 这里沿用「保存」按钮的同一条 /form/save 链路，把主表、detailRows 和当前节点快照同步好，
+      // 后续节点后动作（如 travel_finance_ledger init/recalc）才能从快照读到本次填写的明细。
+      if (code === 'submit' && !testMode && taskId) {
+        const inst: any = pickPayload(await getInstance(instanceId)) || {};
+        const saved: any = await saveFormData({
+          instanceId,
+          nodeKey,
+          taskId,
+          defId: inst.defId || pkg?.defId,
+          formId: inst.formId || pkg?.formId,
+          dataId: inst.dataId || pkg?.dataId,
+          fieldValues: variables,
+        });
+        if (saved?.success === false) {
+          message.error(saved?.msg || '表单保存失败，已取消提交');
+          return;
+        }
+      }
       const res: any =
         code === 'submit'
           ? await approveTask(taskId, { opinion, variables })
