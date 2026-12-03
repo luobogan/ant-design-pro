@@ -743,11 +743,50 @@ export interface WfCustomAction {
   actionName?: string;
   /** 接口动作标识（唯一，节点附加操作按此引用） */
   actionKey?: string;
-  /** 接口动作类文件：类全名，须实现 org.springblade.workflow.action.IWfCustomAction */
+  /** 接口动作类文件：类全名，须实现 org.springblade.workflow.spi.IWfCustomAction */
   className?: string;
   /** 参数设置（JSON 字符串：[{name,value,isDataSource}]） */
   paramsJson?: string;
+  /** 在线编辑的 Java 源码（开发版热加载；为空表示使用工程内已有类） */
+  sourceCode?: string;
+  /** 源码版本 */
+  sourceVersion?: number;
+  /** 源码审核状态：APPROVED生效 / PENDING待审核 / REJECTED已驳回 */
+  sourceStatus?: string;
+  /** 待审核的 Java 源码 */
+  pendingSourceCode?: string;
+  /** 待审核源码版本 */
+  pendingSourceVersion?: number;
   remark?: string;
+}
+
+/** 自定义接口动作审计日志 */
+export interface WfCustomActionAudit {
+  id?: number;
+  actionId?: number;
+  actionKey?: string;
+  actionName?: string;
+  className?: string;
+  sourceVersion?: number;
+  sourceHash?: string;
+  changeType?: string;
+  operatorId?: number;
+  operatorName?: string;
+  detail?: string;
+  createTime?: string;
+}
+
+/** 在线源码能力开关（配置由后端下发） */
+export interface CustomActionCapabilities {
+  dynamicSourceEnabled?: boolean;
+  approvalRequired?: boolean;
+}
+
+/** 查询在线源码能力开关 */
+export async function getCustomActionCapabilities() {
+  return request<ApiResponse<CustomActionCapabilities>>(`${WORKFLOW}/custom-action/capabilities`, {
+    method: 'GET',
+  });
 }
 
 /** 已注册的自定义接口动作列表（节点附加操作「自定义接口动作」下拉来源） */
@@ -755,11 +794,39 @@ export async function listCustomActions() {
   return request<ApiResponse<WfCustomAction[]>>(`${WORKFLOW}/custom-action/list`, { method: 'GET' });
 }
 
+/** 自定义接口动作详情（消息中心源码审核预览用） */
+export async function getCustomActionDetail(id: string | number) {
+  return request<ApiResponse<WfCustomAction>>(`${WORKFLOW}/custom-action/${id}`, { method: 'GET' });
+}
+
+/** 按类全名读取工程内 Java 源码（编辑时 sourceCode 为空的回显来源） */
+export async function getCustomActionSource(className: string) {
+  return request<ApiResponse<string>>(`${WORKFLOW}/custom-action/source`, {
+    method: 'GET',
+    params: { className },
+  });
+}
+
 /** 注册 / 更新自定义接口动作（标识唯一；类文件须为类全名且实现 IWfCustomAction） */
 export async function saveCustomAction(data: WfCustomAction) {
   return request<ApiResponse<boolean>>(`${WORKFLOW}/custom-action/save`, {
     method: 'POST',
     data,
+  });
+}
+
+/** 审核待生效的在线源码（approve=true 通过并热加载，false 驳回） */
+export async function auditCustomAction(id: string | number, approve: boolean, remark?: string) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/custom-action/audit/${id}`, {
+    method: 'POST',
+    data: { approve, remark },
+  });
+}
+
+/** 查询动作的审计日志 */
+export async function listCustomActionAudit(id: number) {
+  return request<ApiResponse<WfCustomActionAudit[]>>(`${WORKFLOW}/custom-action/audit/list/${id}`, {
+    method: 'GET',
   });
 }
 
@@ -2238,6 +2305,92 @@ export const odocSuperviseApi = {
     request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/supervise/${id}/remind`, { method: 'POST' }),
 };
 
+// ───────────── 流程督办（supervise） ─────────────
+// 与公文督办（odocSuperviseApi）不同：这里是流程级的「督办者设置」+ 运行时自动算人，
+// 对应 E9 路径设置 → 高级设置 → 督办设置 与 督办中心。
+export interface SuperviseConfigItem {
+  id?: any;
+  defId?: any;
+  opType: number;
+  opTypeName?: string;
+  objId?: string;
+  objName?: string;
+  bhxj?: number;
+  bhxjName?: string;
+  levelMin?: number;
+  levelMax?: number;
+  conditionJson?: string;
+  conditionCn?: string;
+  matrixJson?: string;
+  isForceRecall?: number;
+  enabled?: number;
+  sortNo?: number;
+  remark?: string;
+}
+
+export interface SuperviseItem {
+  id: any;
+  instanceId: any;
+  defId?: any;
+  title?: string;
+  /** 所属路径（流程名称） */
+  defName?: string;
+  currentNode?: string;
+  currentNodeName?: string;
+  supervisorId?: any;
+  supervisorName?: string;
+  starterId?: any;
+  starterName?: string;
+  /** 是否已督办（对应 E9 LOGTYPE='s'） */
+  supervised?: boolean;
+  logType?: string;
+  remark?: string;
+  lastRemindTime?: string;
+  createTime?: string;
+}
+
+export const superviseApi = {
+  /** 取督办者设置列表 */
+  listConfig: (defId: any) =>
+    request<ApiResponse<SuperviseConfigItem[]>>(`${WORKFLOW}/supervise/config`, {
+      method: 'GET',
+      params: { defId },
+    }),
+  /** 保存督办者设置（整表覆盖） */
+  saveConfig: (defId: any, configs: any[]) =>
+    request<ApiResponse<SuperviseConfigItem[]>>(`${WORKFLOW}/supervise/config`, {
+      method: 'POST',
+      params: { defId },
+      data: configs,
+    }),
+  /** 删除单条督办者设置 */
+  deleteConfig: (defId: any, id: any) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/supervise/config/${id}`, {
+      method: 'DELETE',
+      params: { defId },
+    }),
+  /** 督办列表：superviseType 0全部 1未督办 2已督办 3我被督办 */
+  list: (query: { superviseType?: number; title?: string; current?: number; size?: number }) =>
+    request<ApiResponse<PageResult<SuperviseItem>>>(`${WORKFLOW}/supervise/list`, {
+      method: 'GET',
+      params: query,
+    }),
+  /** 我作为督办人的未督办数量（角标） */
+  count: () => request<ApiResponse<number>>(`${WORKFLOW}/supervise/count`, { method: 'GET' }),
+  /** 督办：以督办人身份代替当前处理人推进流程 */
+  doSupervise: (id: any, opinion?: string) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/supervise/${id}/do`, {
+      method: 'POST',
+      params: { opinion },
+    }),
+  /** 催办提醒：推送消息中心给被督办人 */
+  remind: (id: any, opinion?: string) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/supervise/${id}/remind`, {
+      method: 'POST',
+      params: { opinion },
+    }),
+};
+
 // ───────────── 公文统计 / 监控（odoc report & monitor） ─────────────
 // 对应后端 WfOdocReportController。
 export interface OdocStatisticVO {
@@ -2799,6 +2952,12 @@ export interface OdocNumber {
   fillZero?: number;
   defIds?: string;
   mouldIds?: string;
+  /** 编号组成 JSON：分段配置 */
+  composeJson?: string;
+  /** 流水规则 JSON：流程/日期独立流水 */
+  serialRuleJson?: string;
+  /** 起始编号 JSON：按年/月起始流水 */
+  startSerialJson?: string;
   isOpen?: number;
   isUsed?: number;
 }
@@ -2816,30 +2975,120 @@ export const numberApi = {
     request<ApiResponse<OdocNumber>>(`${WORKFLOW}/odoc/number/rule`, { method: 'PUT', data: rule }),
   removeRule: (id: any) =>
     request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number/rule/${id}`, { method: 'DELETE' }),
+  permission: () =>
+    request<ApiResponse<Record<string, number>>>(`${WORKFLOW}/odoc/number/permission`, { method: 'GET' }),
 };
 
 // ───────────── 文号保留号（odoc number reserved） ─────────────
+export interface OdocNumberSeq {
+  id?: string;
+  numberId?: any;
+  defId?: any;
+  formId?: any;
+  yearId?: number;
+  monthId?: number;
+  dayId?: number;
+  fieldId?: any;
+  fieldValue?: string;
+  supSubCompanyId?: any;
+  subCompanyId?: any;
+  departmentId?: any;
+  serial?: number;
+}
+
+export const numberSeqApi = {
+  list: (numberId: any, maintenance = false) =>
+    request<ApiResponse<OdocNumberSeq[]>>(`${WORKFLOW}/odoc/number-seq/list`, {
+      method: 'GET',
+      params: { numberId, maintenance },
+    }),
+  save: (rows: OdocNumberSeq[], maintenance = false) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number-seq/save`, {
+      method: 'POST',
+      params: { maintenance },
+      data: rows,
+    }),
+};
+
+export interface OdocNumberAbbr {
+  id?: string;
+  numberId?: any;
+  abbrType?: string;
+  bizKey?: string;
+  name?: string;
+  code?: string;
+  enabled?: number;
+}
+
+export const numberAbbrApi = {
+  list: (numberId: any) =>
+    request<ApiResponse<OdocNumberAbbr[]>>(`${WORKFLOW}/odoc/number-abbr/list`, {
+      method: 'GET',
+      params: { numberId },
+    }),
+  save: (abbr: OdocNumberAbbr) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number-abbr`, { method: 'POST', data: abbr }),
+  remove: (id: any) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number-abbr/${id}`, { method: 'DELETE' }),
+};
+
 export interface OdocNumberReserved {
   id?: string;
   numberId?: any;
   serial?: number;
+  description?: string;
+  hasUsed?: number;
+  hasDeleted?: number;
   reservedBy?: any;
   expireTime?: string;
 }
 
+export const numberFormApi = {
+  assign: (instanceId: any, force = false, oldReservedId?: any) =>
+    request<ApiResponse<string>>(`${WORKFLOW}/odoc/number/form/assign`, {
+      method: 'POST',
+      params: { instanceId, force, oldReservedId },
+    }),
+  change: (instanceId: any, number: string, oldReservedId?: any, reservedId?: any) =>
+    request<ApiResponse<string>>(`${WORKFLOW}/odoc/number/form/change`, {
+      method: 'POST',
+      params: { instanceId, number, oldReservedId, reservedId },
+    }),
+  reserved: (defId: any) =>
+    request<ApiResponse<OdocNumberReserved[]>>(`${WORKFLOW}/odoc/number/form/reserved`, {
+      method: 'GET',
+      params: { defId },
+    }),
+};
+
 export const numberReservedApi = {
-  list: (numberId: any) =>
+  preview: (numberId: any, flowCodes: string) =>
+    request<ApiResponse<string[]>>(`${WORKFLOW}/odoc/number-reserved/preview`, {
+      method: 'GET',
+      params: { numberId, flowCodes },
+    }),
+  list: (numberId: any, maintenance = false) =>
     request<ApiResponse<OdocNumberReserved[]>>(`${WORKFLOW}/odoc/number-reserved/list`, {
       method: 'GET',
-      params: { numberId },
+      params: { numberId, maintenance },
     }),
-  reserve: (numberId: any, startSerial: number, endSerial: number, expireTime?: string) =>
+  reserve: (
+    numberId: any,
+    startSerial: number,
+    endSerial: number,
+    expireTime?: string,
+    description?: string,
+    maintenance = false,
+  ) =>
     request<ApiResponse<number>>(`${WORKFLOW}/odoc/number-reserved`, {
       method: 'POST',
-      params: { numberId, startSerial, endSerial, expireTime },
+      params: { numberId, startSerial, endSerial, expireTime, description, maintenance },
     }),
-  release: (id: any) =>
-    request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number-reserved/${id}`, { method: 'DELETE' }),
+  release: (id: any, maintenance = false) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/odoc/number-reserved/${id}`, {
+      method: 'DELETE',
+      params: { maintenance },
+    }),
 };
 
 // ───────────── AI 增强 L1（智能排版/范文/敏感词） ─────────────

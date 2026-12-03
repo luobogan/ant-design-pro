@@ -31,6 +31,10 @@ export interface SchemaFormProps {
   onRefreshDataSource?: (dataSourceKey?: string) => void;
   /** 点击「设计」按钮：进入详细设计界面配置已选表单的字段 */
   onFieldDesign?: (field: FormField, id: any) => void;
+  /** 外层已提供 Form 时，不再渲染嵌套 Form */
+  embedded?: boolean;
+  /** Form name，避免控件 id 污染 window 命名属性 */
+  name?: string;
 }
 
 /**
@@ -198,7 +202,9 @@ const BrowserBox: React.FC<{
 
   const labelMap = useMemo(() => {
     const m: Record<string, string> = {};
-    options.forEach((o) => (m[String(o.value)] = o.label));
+    options.forEach((o) => {
+      m[String(o.value)] = o.label;
+    });
     return m;
   }, [options]);
 
@@ -311,6 +317,8 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
   dataSourceRefreshKey,
   onRefreshDataSource,
   onFieldDesign,
+  embedded,
+  name,
 }) => {
   const values = Form.useWatch([], form) || {};
   const [dsOptions, setDsOptions] = useState<Record<string, FormFieldOption[]>>({});
@@ -408,9 +416,7 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
     return rules.length ? rules : undefined;
   };
 
-  return (
-    <Form form={form} labelCol={{ span: 5 }} wrapperCol={{ span: 19 }} style={{ paddingTop: 8 }}>
-      {fields.filter(isVisible).map((f) => {
+  const renderFields = () => fields.filter(isVisible).map((f) => {
         const pr = parseRules(f);
         const disabled = !!f.readOnly;
         switch (f.control) {
@@ -527,7 +533,15 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
           default:
             return null;
         }
-      })}
+  });
+
+  if (embedded) {
+    return <>{renderFields()}</>;
+  }
+
+  return (
+    <Form form={form} name={name || 'wfSchemaForm'} labelCol={{ span: 5 }} wrapperCol={{ span: 19 }} style={{ paddingTop: 8 }}>
+      {renderFields()}
     </Form>
   );
 };

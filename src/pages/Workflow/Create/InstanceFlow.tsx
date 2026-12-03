@@ -1061,8 +1061,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                 <b>已按默认值 0 参与条件判断</b>，审批路径可能与预期不符：
               </div>
               <ul style={{ margin: '0 0 8px', paddingLeft: 20 }}>
-                {items.map((s, i) => (
-                  <li key={i} style={{ marginBottom: 6 }}>{s}</li>
+                {items.map((s) => (
+                  <li key={s} style={{ marginBottom: 6 }}>{s}</li>
                 ))}
               </ul>
               <div style={{ color: 'var(--th-text-tertiary, #888)', fontSize: 12 }}>
@@ -1423,6 +1423,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                   <ApprovalFormRender
                     ref={formRef}
                     testMode={testMode}
+                    defId={preview ? previewDefId : pkg?.defId}
                     instanceId={preview ? undefined : instanceId}
                     previewDefId={preview ? previewDefId : undefined}
                     previewFormId={preview ? previewFormId : undefined}
@@ -1698,7 +1699,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                   <div style={{ flex: 1 }}>操作者</div>
                 </div>
                 {(rejectCandidates?.nodes || []).map((n: any) => (
-                  <label
+                  <div
                     key={n.nodeKey}
                     style={{
                       display: 'flex',
@@ -1716,7 +1717,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                       {n.nodeType === 0 ? '（退回发起人）' : ''}
                     </span>
                     <span style={{ flex: 1, color: '#1677ff' }}>{n.operators || '-'}</span>
-                  </label>
+                  </div>
                 ))}
               </Radio.Group>
             ) : (

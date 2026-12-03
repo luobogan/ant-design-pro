@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Result, Spin } from 'antd';
 import ExcelPreview, { NodePermissionResolver } from './ExcelPreview';
+import ProcessNumberControl from './ProcessNumberControl';
 import { collectFieldValues, expandInitialValues } from '../utils/collectFieldValues';
 // 自定义函数（workflow_formula）：公式结果进入提交载荷时需按表单作用域求值
 import { useCustomFunctionResolver } from '../utils/customFunctionRuntime';
@@ -125,6 +126,8 @@ const extractRenderError = (e: any): string => {
 export interface ApprovalFormRenderProps {
   /** 19 位雪花 ID：后端以字符串下发，务必保持字符串，转 number 会丢精度 */
   instanceId: string | number;
+  /** 流程定义ID（表单侧流程编号控件据此读取编号字段配置） */
+  defId?: any;
   taskId?: number;
   /** 传入则用它作为当前节点，否则用渲染包回传的 nodeKey */
   nodeKey?: string;
@@ -169,6 +172,7 @@ export interface ApprovalFormHandle {
 
 const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalFormRenderProps>(({
   instanceId,
+  defId,
   taskId,
   nodeKey,
   readOnly = true,
@@ -318,6 +322,24 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
     [layoutData, values],
   );
 
+  // 编号字段必填口径与 ExcelPreview 一致：节点权限优先，未配置时回退布局 fieldAttr/required。
+  const isNumberRequired = (fieldName: string): boolean => {
+    const perm = nodePermission?.(fieldName);
+    if (perm?.required != null) return perm.required;
+    if (!layoutData?.sheets) return false;
+    const sheetIds: string[] = layoutData.sheetOrder || Object.keys(layoutData.sheets);
+    for (const sid of sheetIds) {
+      const cellData = layoutData.sheets[sid]?.cellData || {};
+      for (const rowData of Object.values(cellData)) {
+        for (const cell of Object.values((rowData as any) || {})) {
+          const meta = (cell as any)?.fieldMeta;
+          if (meta?.fieldName === fieldName && (meta.fieldAttr === 3 || !!meta.required)) return true;
+        }
+      }
+    }
+    return false;
+  };
+
   if (loading || !done) {
     return (
       <div style={{ padding: 24, textAlign: 'center' }}>
@@ -341,7 +363,20 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
   }
 
   return (
-    <ExcelPreview
+    <>
+      <ProcessNumberControl
+        defId={defId}
+        instanceId={instanceId}
+        values={values}
+        readOnly={readOnly}
+        isFieldRequired={isNumberRequired}
+        onNumberChange={(fieldKey, number) => {
+          const next = { ...values, [fieldKey]: number };
+          setValues(next);
+          onValuesChange?.(next);
+        }}
+      />
+      <ExcelPreview
       ref={previewRef}
       layoutData={layoutData}
       open
@@ -372,6 +407,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
         onSubmit?.(vals, collectFieldValues(layoutData, vals, customFns));
       }}
     />
+    </>
   );
 });
 

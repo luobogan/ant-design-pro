@@ -30,6 +30,17 @@ export interface FormFieldBrief {
   scope: string;
   fieldName: string;
   fieldLabel: string;
+  /** 字段定义ID（workflow_billfield.id），用于定位选项等 */
+  fieldId?: string;
+  /**
+   * 字段HTML类型（自有编码空间，见 components/FormMode/fieldTypes.ts）：
+   * 1文本 2多行 3浏览按钮 4选择框 5附件 6复选框 7特殊 8布局 9正文
+   */
+  fieldHtmlType?: number;
+  /** 详细类型：htmlType=3 时为浏览按钮类型；htmlType=4 时 1下拉 2单选 3复选 */
+  fieldType?: number;
+  /** 浏览按钮类型（优先级高于 fieldType） */
+  browType?: number;
 }
 
 /** 出口变更信号：add=画布补连线，delete=画布删连线，move=画布把连线的目标端改接到新节点 */

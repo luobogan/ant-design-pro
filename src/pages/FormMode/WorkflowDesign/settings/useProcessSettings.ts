@@ -51,14 +51,18 @@ export function useProcessSettings(defId?: string | number, group?: ProcessSetti
       }
       setSaving(true);
       try {
-        const r: any = await saveProcessSettings(defId, group, next);
+        // 提交前从服务端取最新整组配置并合并，避免快速切换页签时旧 state 覆盖其它页签。
+        const currentRes: any = await getProcessSettings(defId, group).catch(() => null);
+        const current = (currentRes && pickPayload(currentRes)) || values || {};
+        const merged = { ...current, ...next };
+        const r: any = await saveProcessSettings(defId, group, merged);
         const api = r?.data && typeof r.data === 'object' && 'code' in r.data ? r.data : r;
         if (api?.success === false || (api?.code && api.code !== 200)) {
           message.error(api?.msg || '保存流程设置失败');
           return false;
         }
         message.success('保存成功');
-        setValues(next);
+        setValues(merged);
         return true;
       } catch (e: any) {
         message.error(e?.msg || '保存流程设置失败');

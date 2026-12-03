@@ -193,12 +193,9 @@ export const CUSTOM_PAGE_SETTINGS_FIELDS: FormField[] = [
 ];
 
 export const ADVANCED_SETTINGS_FIELDS: FormField[] = [
-  sw('forceRecallEnabled', '允许强制收回'),
-  sw('forceInterveneEnabled', '允许流程干预'),
   json('specialOperates', '特殊附加操作设置', 'JSON 对象：节点前/节点后/删除流程等附加操作'),
   json('plan', '流程计划', 'JSON 对象：计划节点与触发规则'),
   json('number', '流程编号', 'JSON 对象：复用 odoc 编号规则配置'),
-  json('supervise', '督办设置', 'JSON 对象：督办范围/规则'),
   json('createDoc', '流程创建文档', 'JSON 对象：建文设置'),
   json('subflow', '子流程', 'JSON 对象：子流程触发与回写规则'),
   json('displayLinkage', '显示属性联动', 'JSON 对象'),
@@ -214,7 +211,8 @@ export const ADVANCED_SETTINGS_FIELDS: FormField[] = [
   json('toData', '流程转数据', 'JSON 对象'),
   json('onlineSign', '在线签批', 'JSON 对象：复用 odoc 签批/签章配置'),
   json('encryptShare', '加密分享', 'JSON 对象'),
-  json('superviseSet', '督办设置', 'JSON 对象：既有规范 superviseSet'),
+  // 注：督办设置（superviseSet）已改为结构化编辑器，落 wf_supervise_config，
+  //     不再走 advanced_settings 的 JSON 文本，避免两套事实源。
   json('nodeSet', '节点信息', 'JSON 对象：既有规范 nodeSet'),
   json('addInOperate', '节点前后附加操作', 'JSON 对象：既有规范 addInOperate'),
   json('selectNextflow', '指定流转', 'JSON 对象：既有规范 selectNextflow'),
@@ -239,14 +237,253 @@ export const FORM_MANAGE_SETTINGS_FIELDS: FormField[] = ADVANCED_SETTINGS_FIELDS
   ['fieldGroup', 'fieldShowName', 'rowFieldRule', 'columnFieldRule'].includes(f.key),
 );
 
-/** 既有规范 独立 pathSet 路由：以高级设置中的 JSON 字段承载，避免新建 18 张表。 */
-export const PATHSET_SETTINGS_FIELDS: FormField[] = ADVANCED_SETTINGS_FIELDS.filter((f) =>
-  [
-    'superviseSet', 'nodeSet', 'addInOperate', 'selectNextflow', 'group', 'operatorSet', 'formLog',
-    'nodeMore', 'formContent', 'newShowTemplate', 'linkAgeViewAttr', 'workflowPlan', 'workflowToMode',
-    'workflowToDoc', 'functionManager', 'numberSet', 'browserData',
-  ].includes(f.key),
-);
+/** 高级设置页签定义：每个页签直接渲染业务字段，不再让用户手写 JSON。 */
+export interface AdvancedTabDef {
+  key: string;
+  label: string;
+  fields: FormField[];
+}
+
+const numberInput = (key: string, label: string, min = 0, max = 999999): FormField =>
+  txt(key, label, { control: 'number', min, max });
+
+export const ADVANCED_TAB_GROUPS: AdvancedTabDef[] = [
+  {
+    key: 'functionManager',
+    label: '功能管理',
+    fields: [
+      txt('nodeOperationMatrix', '节点操作矩阵', { control: 'textarea', rows: 4, placeholder: '节点Key=查看前收回,查看后收回,强制归档；每行一个节点' }),
+      sw('recallBeforeViewEnabled', '查看前收回'),
+      sw('recallAfterViewEnabled', '查看后收回'),
+      sw('forceArchiveEnabled', '强制归档'),
+      txt('forceRecallOperate', '强制收回附加操作', { control: 'textarea', rows: 3 }),
+      txt('deleteOperate', '流程删除附加操作', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'workflowPlan',
+    label: '流程计划',
+    fields: [
+      sw('planEnabled', '启用流程计划'),
+      num('planFrequency', '计划频率', [
+        { value: 'daily', label: '每天' },
+        { value: 'weekly', label: '每周' },
+        { value: 'monthly', label: '每月' },
+        { value: 'quarterly', label: '每季度' },
+        { value: 'yearly', label: '每年' },
+      ]),
+      num('planWeekday', '每周星期', [
+        { value: '1', label: '周一' }, { value: '2', label: '周二' }, { value: '3', label: '周三' },
+        { value: '4', label: '周四' }, { value: '5', label: '周五' }, { value: '6', label: '周六' },
+        { value: '0', label: '周日' },
+      ]),
+      num('planDayMode', '日期类型', [
+        { value: 'positive', label: '正数日' },
+        { value: 'countdown', label: '倒数日' },
+      ]),
+      numberInput('planDay', '第 N 天', 1, 31),
+      txt('planTime', '触发时间', { placeholder: 'HH:mm' }),
+      sw('planWorkdayOnly', '仅工作日触发'),
+      sw('planMessageRemind', '消息提醒'),
+      sw('planMailRemind', '邮件提醒'),
+    ],
+  },
+  {
+    key: 'numberSet',
+    label: '流程编号',
+    fields: [
+      { key: 'numberSetConfig', label: '流程编号配置', control: 'custom' },
+    ],
+  },
+  {
+    key: 'superviseSet',
+    label: '督办设置',
+    fields: [
+      // 督办设置为结构化编辑器（SuperviseSetSettings），不走通用表单：
+      // 「添加督办者设置」按类型/对象/范围/条件逐行配置，落 wf_supervise_config。
+      { key: 'superviseSetConfig', label: '督办者设置', control: 'custom' },
+    ],
+  },
+  {
+    key: 'createDoc',
+    label: '流程创建文档',
+    fields: [
+      sw('createDocEnabled', '流程发起时创建文档'),
+      txt('createDocMould', '文档模板', { placeholder: '模板 ID 或 Key' }),
+      txt('createDocDir', '目标目录', { placeholder: '目录 ID 或路径' }),
+      txt('createDocOwner', '文档所有者', { placeholder: '人员/部门 ID' }),
+      txt('createDocAttachment', '文档附件', { placeholder: '附件字段或文档 ID' }),
+      txt('createDocFieldMap', '字段映射', { control: 'textarea', rows: 3, placeholder: '流程字段=文档属性字段，每行一条' }),
+      txt('createDocBySubcompany', '按分部设置文档属性', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'subflow',
+    label: '子流程',
+    fields: [
+      sw('subflowEnabled', '启用子流程'),
+      num('subflowTriggerMode', '触发模式', [
+        { value: 'same', label: '触发相同流程' },
+        { value: 'different', label: '触发不同流程' },
+      ]),
+      txt('subflowEntries', '触发设置列表', { control: 'textarea', rows: 4, placeholder: '触发节点/子流程/条件，每行一条' }),
+      txt('subflowTriggerNode', '触发节点'),
+      txt('subflowTriggerCondition', '子流程触发条件', { control: 'textarea', rows: 3 }),
+      txt('subflowDefKey', '子流程定义 Key'),
+      sw('subflowPerHr', '每人力资源创建单独子流程'),
+      txt('subflowMultiHrField', '多人力资源字段'),
+      txt('subflowUnitField', '收发文单位字段'),
+      txt('subflowFieldMap', '字段映射', { control: 'textarea', rows: 3 }),
+      txt('subflowDataImport', '子流程数据导入', { control: 'textarea', rows: 3 }),
+      txt('subflowCreator', '子流程创建人'),
+      txt('subflowOpinionView', '主子流程意见查看设置'),
+      txt('subflowDetailSettings', '不同子流程详细设置', { control: 'textarea', rows: 3 }),
+      txt('subflowRuleRelation', '规则间关系'),
+      sw('subflowWaitAll', '全部子流程归档后继续'),
+    ],
+  },
+  {
+    key: 'displayLinkage',
+    label: '显示属性联动',
+    fields: [
+      sw('displayLinkageEnabled', '启用显示属性联动'),
+      txt('displayLinkageEntries', '显示属性列表', { control: 'textarea', rows: 4, placeholder: '条件/目标字段/目标属性，每行一条' }),
+      txt('displaySourceField', '来源字段'),
+      num('displayLinkageRule', '条件关系', [
+        { value: 'belong', label: '属于' },
+        { value: 'notBelong', label: '不属于' },
+        { value: 'include', label: '包含' },
+        { value: 'notInclude', label: '不包含' },
+        { value: 'checked', label: '选中' },
+        { value: 'notChecked', label: '不选中' },
+      ]),
+      multi('displayTargetFields', '目标字段', 'fields'),
+      txt('displayTargetAttrs', '目标显示属性', { placeholder: '隐藏/只读/必填，多个用逗号分隔' }),
+    ],
+  },
+  {
+    key: 'fieldLinkage',
+    label: '字段联动',
+    fields: [
+      sw('fieldLinkageEnabled', '启用字段联动'),
+      txt('fieldLinkageEntries', '字段联动列表', { control: 'textarea', rows: 4, placeholder: '触发/条件/赋值，每行一条' }),
+      txt('fieldLinkageCondition', '条件设置', { control: 'textarea', rows: 3 }),
+      txt('fieldLinkageAssign', '赋值设置', { control: 'textarea', rows: 3 }),
+      num('fieldLinkageTrigger', '触发设置', [
+        { value: 'onLoad', label: '表单加载' },
+        { value: 'onChange', label: '字段变化' },
+      ]),
+      num('fieldLinkageDataSource', '数据源', [
+        { value: 'system', label: '系统数据源' },
+        { value: 'custom', label: '自定义数据源' },
+      ]),
+      txt('fieldLinkageTable', '引用数据库表'),
+      txt('fieldLinkageAlias', '表别名'),
+      txt('fieldLinkageJoin', '表间关联关系', { placeholder: '如 a.locationid=b.id' }),
+    ],
+  },
+  {
+    key: 'saveAsDoc',
+    label: '流程存为文档',
+    fields: [
+      sw('saveAsDocEnabled', '允许存为文档'),
+      txt('saveAsDocFieldMap', '文档属性/流程字段映射', { control: 'textarea', rows: 4, placeholder: '文档属性字段=流程字段，每行一条' }),
+      txt('saveAsDocPath', '文档存放路径'),
+      txt('saveAsDocOwner', '文档所有者'),
+      txt('saveAsDocAttachment', '文档附件'),
+      txt('saveAsDocActionNode', '动作执行节点', { placeholder: '节点 Key，多个用逗号分隔' }),
+      txt('saveAsDocActionLink', '动作执行出口', { placeholder: '出口 ID，多个用逗号分隔' }),
+      txt('saveAsDocBySubcompany', '按分部设置文档属性', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'toSchedule',
+    label: '流程转日程',
+    fields: [
+      sw('toScheduleEnabled', '启用转日程'),
+      txt('toScheduleEntries', '转化列表', { control: 'textarea', rows: 4, placeholder: '规则名称/触发节点/启用状态，每行一条' }),
+      txt('toScheduleFieldMap', '流程字段到日程字段映射', { control: 'textarea', rows: 4, placeholder: '流程字段=日程字段，每行一条' }),
+      txt('scheduleTitleField', '日程标题字段'),
+      txt('scheduleStartTimeField', '开始时间字段'),
+      txt('scheduleEndTimeField', '结束时间字段'),
+      txt('scheduleAttendees', '参与人字段'),
+    ],
+  },
+  {
+    key: 'browseData',
+    label: '浏览数据定义',
+    fields: [
+      sw('browseDataEnabled', '启用浏览数据'),
+      txt('browseDataEntries', '浏览数据主表', { control: 'textarea', rows: 4, placeholder: '数据集Key/名称/范围，每行一条' }),
+      txt('browseDataOptions', '选项设置', { control: 'textarea', rows: 3 }),
+      txt('browseDataOptionName', '选项名称'),
+      txt('browseDataDefault', '默认值'),
+      txt('browseDataFixedValue', '固定值'),
+      txt('browseDataField', '模块表单字段/展示字段'),
+      num('browseDataDatePreset', '日期预设', [
+        { value: 'all', label: '全部' }, { value: 'yesterday', label: '昨天' }, { value: 'today', label: '今天' },
+        { value: 'tomorrow', label: '明天' }, { value: 'lastWeek', label: '上周' }, { value: 'thisWeek', label: '本周' },
+        { value: 'nextWeek', label: '下周' }, { value: 'thisMonth', label: '本月' }, { value: 'thisQuarter', label: '本季' },
+        { value: 'thisYear', label: '本年' }, { value: 'lastMonth', label: '上个月' },
+        { value: 'lastYear', label: '上一年' }, { value: 'range', label: '指定日期范围' },
+      ]),
+      txt('browseDataScope', '数据范围设置', { control: 'textarea', rows: 3 }),
+      txt('browseDataRootKey', '根节点主键值'),
+      txt('browseDataRole', '查看角色'),
+      txt('browseDataAdvancedSearch', '高级搜索条件', { control: 'textarea', rows: 3 }),
+      txt('browseDataShowTab', '显示 Tab 设置', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'customReport',
+    label: '自定义报表',
+    fields: [
+      sw('customReportEnabled', '启用自定义报表'),
+      txt('customReportEntries', '报表列表', { control: 'textarea', rows: 4, placeholder: '报表Key/名称/描述，每行一条' }),
+      txt('customReportOrg', '组织结构筛选'),
+      txt('customReportName', '报表名称', { placeholder: '不能包含单引号和双引号' }),
+      txt('customReportDesc', '报表描述'),
+      txt('customReportForm', '对应表单'),
+      txt('customReportPath', '相关路径'),
+      txt('customReportShare', '共享列表', { control: 'textarea', rows: 3 }),
+      txt('customReportDisplayColumns', '显示列设置', { control: 'textarea', rows: 3 }),
+      txt('customReportQueryFields', '默认查询条件字段', { control: 'textarea', rows: 3 }),
+      txt('customReportSort', '数据排序', { control: 'textarea', rows: 3 }),
+      txt('customReportTotal', '数据合计', { control: 'textarea', rows: 3 }),
+      txt('customReportSecurity', '安全级别设置', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'toData',
+    label: '流程转数据',
+    fields: [
+      sw('toDataEnabled', '启用流程转数据'),
+      txt('toDataTargetForm', '目标表单/模块'),
+      txt('toDataTrigger', '触发节点'),
+      num('toDataMode', '写入模式', [
+        { value: 'insert', label: '新增' },
+        { value: 'upsert', label: '新增或更新' },
+        { value: 'update', label: '更新' },
+      ]),
+      txt('toDataFieldMap', '字段映射', { control: 'textarea', rows: 3 }),
+    ],
+  },
+  {
+    key: 'onlineSign',
+    label: '在线签批',
+    fields: [
+      sw('onlineSignEnabled', '启用在线签批'),
+      num('onlineSignProvider', '签批方式', [
+        { value: 'local', label: '本地签批' },
+        { value: 'esign', label: '电子签章' },
+      ]),
+      txt('onlineSignField', '签批字段'),
+      txt('onlineSignSealKey', '签章 Key'),
+      txt('onlineSignCallback', '回调地址', { placeholder: '签批完成后回调' }),
+      sw('onlineSignBeforeAdvance', '签批完成后再流转'),
+    ],
+  },
+];
 
 export const SETTING_SCHEMAS: Record<ProcessSettingGroup, FormField[]> = {
   function: FUNCTION_SETTINGS_FIELDS,

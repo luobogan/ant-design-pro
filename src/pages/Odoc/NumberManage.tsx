@@ -21,7 +21,7 @@ function serialText(r: OdocNumber): string {
 }
 
 /**
- * 发文字号规则维护（对应 既有规范 odoc_numberManage / docNumber）。
+ * 流程编号规则维护（对应 既有规范 odoc_numberManage / docNumber）。
  * 对应后端 /odoc/number/rule(s)（WfOdocController）；定稿节点取号由 WfOdocNumberAssignListener 消费。
  */
 const OdocNumberManage: React.FC = () => {
@@ -46,7 +46,7 @@ const OdocNumberManage: React.FC = () => {
     }
   }, []);
 
-  // 机构代字字典（org_abbr），供文号「机关代字」下拉选择（按机构代字主数据）
+  // 机构代字字典（org_abbr），供编号规则「代字」下拉选择（按机构代字主数据）
   useEffect(() => {
     odocDictApi
       .list('org_abbr')
@@ -133,8 +133,8 @@ const OdocNumberManage: React.FC = () => {
   };
 
   const columns = [
-    { title: '文号名称', dataIndex: 'typeName', key: 'typeName', width: 140, render: (v: string) => v || '-' },
-    { title: '机关代字', dataIndex: 'prefix', key: 'prefix', width: 110, render: (v: string) => v || '-' },
+    { title: '规则名称', dataIndex: 'typeName', key: 'typeName', width: 140, render: (v: string) => v || '-' },
+    { title: '代字', dataIndex: 'prefix', key: 'prefix', width: 110, render: (v: string) => v || '-' },
     { title: '年份格式', key: 'year', width: 130, render: (_: any, r: OdocNumber) => yearText(r) || '-' },
     { title: '当前流水', key: 'serial', width: 120, render: (_: any, r: OdocNumber) => serialText(r) },
     { title: '位数', dataIndex: 'digit', key: 'digit', width: 70, render: (v: number) => v ?? '-' },
@@ -174,13 +174,13 @@ const OdocNumberManage: React.FC = () => {
     <div style={{ background: '#fff', padding: 16, borderRadius: 8 }}>
       <div style={{ marginBottom: 16 }}>
         <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
-          新增文号规则
+          新增编号规则
         </Button>
       </div>
       <Table<OdocNumber> rowKey="id" loading={loading} columns={columns} dataSource={list} pagination={false} />
 
       <Modal
-        title={current ? '编辑文号规则' : '新增文号规则'}
+        title={current ? '编辑编号规则' : '新增编号规则'}
         open={editOpen}
         onOk={handleSubmit}
         onCancel={() => setEditOpen(false)}
@@ -188,13 +188,13 @@ const OdocNumberManage: React.FC = () => {
         destroyOnHidden
       >
         <Form form={form} layout="vertical">
-          <Form.Item name="typeName" label="文号名称" rules={[{ required: true, message: '请输入文号名称' }]}>
+          <Form.Item name="typeName" label="规则名称" rules={[{ required: true, message: '请输入规则名称' }]}>
             <Input placeholder="如：普发文件" />
           </Form.Item>
           <Form.Item
             name="orgAbbrId"
             label="机构代字（字典）"
-            tooltip="从机构代字主数据下拉选择，选后自动填入下方「机关代字」；也可手填下方文本"
+            tooltip="从机构代字主数据下拉选择，选后自动填入下方「代字」；也可手填下方文本"
           >
             <Select
               allowClear
@@ -208,7 +208,7 @@ const OdocNumberManage: React.FC = () => {
               }}
             />
           </Form.Item>
-          <Form.Item name="prefix" label="机关代字" rules={[{ required: true, message: '请输入或选择机关代字' }]}>
+          <Form.Item name="prefix" label="代字" rules={[{ required: true, message: '请输入或选择代字' }]}>
             <Input placeholder="如：X政发（与机构代字字典一致）" />
           </Form.Item>
           <Form.Item name="showYear" label="显示年份" valuePropName="checked">
@@ -239,7 +239,7 @@ const OdocNumberManage: React.FC = () => {
             name="yearReset"
             label="跨年流水归零"
             valuePropName="checked"
-            tooltip="开=进入新历年流水从 1 重计；关=跨年累计不断号（如档案类文号）"
+            tooltip="开=进入新历年流水从 1 重计；关=跨年累计不断号（如档案类编号）"
           >
             <Switch />
           </Form.Item>

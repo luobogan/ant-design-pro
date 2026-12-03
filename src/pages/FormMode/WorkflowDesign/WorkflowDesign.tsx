@@ -38,15 +38,16 @@ import SimulateModal from './SimulateModal';
 import WorkflowTestModal from './WorkflowTestModal';
 import ProcessSetModal from '@/pages/Odoc/ProcessSetModal';
 import SettingForm from './settings/SettingForm';
+import ProcessNumberSettings from './settings/ProcessNumberSettings';
+import SuperviseSetSettings from './settings/SuperviseSetSettings';
 import {
   FUNCTION_SETTINGS_FIELDS,
   REMIND_SETTINGS_FIELDS,
   ANNEX_SETTINGS_FIELDS,
   OPINION_SETTINGS_FIELDS,
   CUSTOM_PAGE_SETTINGS_FIELDS,
-  ADVANCED_SETTINGS_FIELDS,
   FORM_MANAGE_SETTINGS_FIELDS,
-  PATHSET_SETTINGS_FIELDS,
+  ADVANCED_TAB_GROUPS,
 } from './settings/settingSchemas';
 // 「定位并高亮」指令类型：type-only import，运行时被擦除，不影响画布的懒加载
 import type { FocusEvt, SimulateEvt } from './BpmnDesigner';
@@ -110,8 +111,6 @@ const STATUS_TAG = (s?: number) => {
   }
 };
 
-const SIGN_ORDER = ['或签', '会签', '依次', '抄送不需提交', '抄送需提交'];
-const NODE_TYPE = ['创建', '审批', '提交', '归档', '等待', '自动'];
 
 /**
  * 默认流程画布：开始 → 创建(申请人填单) → 结束（带 BPMN DI 坐标，画布可直接渲染）。
@@ -304,7 +303,15 @@ const WorkflowDesignPage: React.FC = () => {
   // 流程卡片：解析路径类型(formmode 名)与表单名
   const [metaLabels, setMetaLabels] = useState<{ wftype?: string; formName?: string }>({});
   // 表单管理：当前表单的字段结构
-  const [formFieldList, setFormFieldList] = useState<{ scope: string; fieldName: string; fieldLabel: string }[]>([]);
+  const [formFieldList, setFormFieldList] = useState<{
+    scope: string;
+    fieldName: string;
+    fieldLabel: string;
+    fieldId?: string;
+    fieldHtmlType?: number;
+    fieldType?: number;
+    browType?: number;
+  }[]>([]);
   const [formDesignOpen, setFormDesignOpen] = useState(false);
   const [formDesignId, setFormDesignId] = useState<string>('');
   // 流程模拟运行弹窗（设计期校验：带模拟表单数据走查节点/网关条件）
@@ -511,9 +518,9 @@ const WorkflowDesignPage: React.FC = () => {
         });
       };
       pushPermIfMissing('main', requiredMap, attrMap);
-      detailRequired.forEach((rm, idx) =>
-        pushPermIfMissing(`dt${idx}`, rm, detailAttr.get(idx) ?? new Map<string, number>()),
-      );
+      detailRequired.forEach((rm, idx) => {
+        pushPermIfMissing(`dt${idx}`, rm, detailAttr.get(idx) ?? new Map<string, number>());
+      });
       if (!changed) return;
       setWfNodeExt(modeler, element, { ...ext, fieldPerm: nextPerms });
       // ④ 显式 saveBpmn 落库：与弹窗保存同款，不等 BpmnDesigner 700ms 自动保存
@@ -656,9 +663,9 @@ const WorkflowDesignPage: React.FC = () => {
         return !before || before.sortOrder !== n.sortOrder;
       });
       // 路线 B：排序写 BPMN `wf:node@sortOrder`，由画布自动保存（saveBpmn）落库
-      changed.forEach((n) =>
-        writeNodeExt(String(n.nodeKey), { sortOrder: String(n.sortOrder ?? 0) }),
-      );
+      changed.forEach((n) => {
+        writeNodeExt(String(n.nodeKey), { sortOrder: String(n.sortOrder ?? 0) });
+      });
     } catch {
       message.error('排序保存失败，已刷新列表');
       refreshNodes();
@@ -751,6 +758,12 @@ const WorkflowDesignPage: React.FC = () => {
             scope,
             fieldName: f.fieldName || f.fieldDbName,
             fieldLabel: f.fieldLabel || f.fieldName || f.fieldDbName,
+            // ⚠️ 字段类型必须透传：流程编号的「取值字段」要按类型过滤
+            //    （选择框字段只能选真正的选择框，浏览按钮只能选部门/分部类浏览按钮）
+            fieldId: f.id != null ? String(f.id) : undefined,
+            fieldHtmlType: Number(f.fieldHtmlType ?? f.fieldhtmltype ?? 0) || undefined,
+            fieldType: Number(f.fieldType ?? f.fieldtype ?? 0) || undefined,
+            browType: Number(f.browType ?? f.browtype ?? 0) || undefined,
           };
         });
         setFormFieldList(list);
@@ -1330,10 +1343,7 @@ const WorkflowDesignPage: React.FC = () => {
         linkCommand={linkCmd}
         focusEvt={focusEvt}
         simulateEvt={simulateEvt}
-        // 画布工具栏「模拟运行」入口：打开模拟弹窗（与「编辑」按钮并排）
-        onSimulate={() => setSimulateOpen(true)}
-        // 画布工具栏「流程测试」入口：打开流程测试弹窗
-        onTest={() => setTestOpen(true)}
+        // 设计期测试入口已关闭：只保留发布，端到端验证走正式实例
         createNodesEvt={createNodesEvt}
         deleteNodeEvt={deleteNodeEvt}
         onNodesCreated={handleNodesCreated}
@@ -1666,42 +1676,44 @@ const WorkflowDesignPage: React.FC = () => {
     >
       <Tabs
         size="small"
-        items={[
-          {
-            key: 'nodes',
-            label: '节点列表',
-            children: (
-              <>
-                <div style={{ color: 'var(--th-text-tertiary, #888)', fontSize: 12, marginBottom: 8 }}>
-                  点击节点行可在「流转设置 → 节点信息」中编辑该节点；字段权限矩阵同样在节点信息页签维护。
-                </div>
-                <Table
-                  rowKey={(r) => String(r.id)}
-                  size="small"
-                  dataSource={nodes}
-                  pagination={false}
-                  onRow={(record) => ({
-                    onClick: () => openNodePanel(record.nodeKey),
-                    style: { cursor: 'pointer' },
-                  })}
-                  columns={[
-                    { title: '节点', dataIndex: 'nodeName' },
-                    { title: 'Key', dataIndex: 'nodeKey' },
-                    { title: '审批方式', dataIndex: 'signOrder', render: (v) => SIGN_ORDER[v ?? 0] },
-                    { title: '节点类型', dataIndex: 'nodeType', render: (v) => NODE_TYPE[v ?? 0] },
-                  ]}
-                />
-              </>
-            ),
-          },
-          {
-            key: 'advancedSettings',
-            label: '高级配置',
-            children: current ? (
+        items={ADVANCED_TAB_GROUPS.map((tab) => ({
+          key: tab.key,
+          label: tab.label,
+          children: current ? (
+            tab.key === 'numberSet' ? (
+              <ProcessNumberSettings
+                defId={current.id}
+                links={links}
+                nodes={nodes}
+                formFields={(formFieldList || []).map((x: any) => ({
+                  scope: String(x.scope || 'main'),
+                  fieldName: String(x.fieldName || ''),
+                  fieldLabel: String(x.fieldLabel || x.fieldName || ''),
+                  fieldId: x.fieldId ? String(x.fieldId) : undefined,
+                  fieldHtmlType: Number(x.fieldHtmlType ?? 0) || undefined,
+                  fieldType: Number(x.fieldType ?? 0) || undefined,
+                  browType: Number(x.browType ?? 0) || undefined,
+                }))}
+                onDesignFields={() => {
+                  if (!current.formId) {
+                    message.warning('当前流程未关联表单，请先在「基础设置」选择表单');
+                    return;
+                  }
+                  setFormDesignId(String(current.formId));
+                  setFormDesignOpen(true);
+                }}
+                onSaved={() => {
+                  setFormRefresh((f) => f + 1);
+                  reloadCurrent();
+                }}
+              />
+            ) : tab.key === 'superviseSet' ? (
+              <SuperviseSetSettings defId={current.id} />
+            ) : (
               <SettingForm
                 defId={current.id}
                 group="advanced"
-                fields={ADVANCED_SETTINGS_FIELDS}
+                fields={tab.fields}
                 nodes={nodes}
                 fieldsSource={formFieldList}
                 onSaved={() => {
@@ -1709,26 +1721,9 @@ const WorkflowDesignPage: React.FC = () => {
                   reloadCurrent();
                 }}
               />
-            ) : null,
-          },
-          ...PATHSET_SETTINGS_FIELDS.map((f) => ({
-            key: f.key,
-            label: f.label || f.key,
-            children: current ? (
-              <SettingForm
-                defId={current.id}
-                group="advanced"
-                fields={[f]}
-                nodes={nodes}
-                fieldsSource={formFieldList}
-                onSaved={() => {
-                  setFormRefresh((v) => v + 1);
-                  reloadCurrent();
-                }}
-              />
-            ) : null,
-          })),
-        ]}
+            )
+          ) : null,
+        }))}
       />
     </Card>
   );

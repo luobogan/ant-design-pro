@@ -207,6 +207,7 @@ const WorkflowDefForm: React.FC<WorkflowDefFormProps> = ({
         <SchemaForm
           fields={fields}
           form={form}
+          name="wfDefinition"
           dataSources={dataSources}
           browserResolvers={browserResolvers}
           browserRefreshKey={browserRefreshKey}

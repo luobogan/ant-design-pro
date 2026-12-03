@@ -14,7 +14,7 @@ import {
   Tabs,
   message,
 } from 'antd';
-import { DeleteOutlined, HolderOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { pickPayload } from '@/utils/utils';
 import { listCustomActions, WfProcessNode, WfCustomAction } from '@/services/workflow';
 import { FormFieldBrief } from './LinkInfoPanel';
@@ -40,6 +40,8 @@ export interface NodeExtraOperateModalProps {
   defId: any;
   /** 目标设置项：节点前 / 节点后附加操作 */
   field: ExtraOperateField;
+  /** 自定义标题（流程级特殊附加操作复用同一弹窗时传入） */
+  displayLabel?: string;
   /** 所属节点（草稿行由调用方组装成带 extJson 的伪节点） */
   node?: WfProcessNode;
   /** 表单字段（「字段赋值」页签的字段下拉来源） */
@@ -94,8 +96,43 @@ const API_TARGET_META: Record<string, { field: 'target' | 'payload' | 'script'; 
     field: 'script',
     label: '脚本内容',
     ph: 'field:status=2（支持多行）',
-    hint: '按前缀分派执行（http(s):// / sql: / field:）',
+    hint: '按前缀分派执行（http(s):// / sql: / dml: / field: / set: / action:）；差旅业财联动请用下方快速模板',
   },
+};
+
+/** 差旅业财联动预设：按节点自动填入节点后脚本，避免实施人员手抄 action 命令。 */
+const TF_FINANCE_SCRIPTS: Record<string, string> = {
+  Task_Create: 'action:travel_finance_ledger|{"op":"init"}',
+  Task_DeptLeader: 'action:travel_finance_ledger|{"op":"init"}',
+  Task_Submit: 'action:travel_finance_ledger|{"op":"recalc"}',
+  Task_Deliver: 'action:travel_finance_ledger|{"op":"deliver"}',
+  Task_FinReview: 'action:travel_finance_ledger|{"op":"approve"}',
+  Task_PaymentDraft:
+    'action:travel_finance_ledger|{"op":"reserve","amount":"600.00"}\n' +
+    'action:travel_finance_ledger|{"op":"reserve","amount":"400.00"}',
+  Task_Cashier: 'action:travel_finance_ledger|{"op":"confirmAll"}',
+  Task_OaProgress: 'action:travel_finance_ledger|{"op":"project"}',
+};
+
+const TF_FINANCE_PRESETS = [
+  { value: 'auto', label: '按当前节点自动选择（推荐）' },
+  { value: 'Task_DeptLeader', label: '部门主管审批后：初始化台账' },
+  { value: 'Task_Submit', label: '提交报销后：后端重算' },
+  { value: 'Task_Deliver', label: '交接财务后：同源幂等' },
+  { value: 'Task_FinReview', label: '财务审核后：核准金额' },
+  { value: 'Task_PaymentDraft', label: '付款安排后：分次占用' },
+  { value: 'Task_Cashier', label: '出纳确认后：确认全部付款' },
+  { value: 'Task_OaProgress', label: 'OA回查后：回查投影' },
+];
+
+const TF_FINANCE_REMARK: Record<string, string> = {
+  init: '差旅业财联动：初始化台账并写入费用明细',
+  recalc: '差旅业财联动：按明细表重算申请金额',
+  deliver: '差旅业财联动：同源交接，重复提交复用原财务单',
+  approve: '差旅业财联动：写入财务核准金额',
+  reserve: '差旅业财联动：付款前校验可继续付款额度并占用',
+  confirmAll: '差旅业财联动：确认当前实例全部待确认付款',
+  project: '差旅业财联动：回查已付/占用/可继续付款并写最近确认时间',
 };
 
 /** 详情编辑弹窗（高级字段：脚本 / 执行失败时 / 备注 / 启用）——等价 既有规范 的「更多 »」 */
@@ -128,6 +165,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
   open,
   defId,
   field,
+  displayLabel,
   node,
   formFields,
   formBound,
@@ -152,8 +190,10 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
   const [apiTarget, setApiTarget] = useState('');
   /** 已注册的自定义接口动作（动作类型=自定义接口动作 时的下拉来源） */
   const [customActions, setCustomActions] = useState<WfCustomAction[]>([]);
-  /** 「注册自定义接口」弹窗 */
+  /** 「注册 / 编辑自定义接口」弹窗 */
   const [registerOpen, setRegisterOpen] = useState(false);
+  /** 传给注册弹窗的既有记录；不传表示新增 */
+  const [registerAction, setRegisterAction] = useState<WfCustomAction | undefined>();
 
   const loadCustomActions = () => {
     listCustomActions()
@@ -166,7 +206,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
   const [detailForm] = Form.useForm();
   const [detailType, setDetailType] = useState<string>('none');
 
-  const fieldLabel = field === 'preOperate' ? '节点前附加操作' : '节点后附加操作';
+  const fieldLabel = displayLabel || (field === 'preOperate' ? '节点前附加操作' : '节点后附加操作');
 
   /** 路线 B：extJson 优先读 BPMN `wf:node` 扩展；画布未就绪时回退父级传入的 node.extJson */
   const extJsonOfNode = (): string | undefined => {
@@ -273,7 +313,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
       key: newItemKey(),
       name,
       type: apiType,
-      failMode: 'continue',
+      failMode: apiType === 'script' && target.includes('travel_finance_ledger') ? 'stop' : 'continue',
       enabled: true,
       triggerOnReject: false,
     };
@@ -346,6 +386,48 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
     };
     patchItem(next.key, next);
     setEditing(undefined);
+  };
+
+  const resolveTfFinanceScript = (preset: string) => {
+    const nodeKey = preset === 'auto' ? String(node?.nodeKey || '') : preset;
+    const script = TF_FINANCE_SCRIPTS[nodeKey];
+    const label = TF_FINANCE_PRESETS.find((p) => p.value === nodeKey)?.label || nodeKey;
+    return { nodeKey, script, label };
+  };
+
+  const applyTfFinancePreset = (preset: string) => {
+    const { nodeKey, script, label } = resolveTfFinanceScript(preset);
+    if (!script) {
+      message.warning('当前节点没有差旅业财联动预设；请选择具体模板或自定义脚本');
+      return;
+    }
+    const op = (script.match(/"op":"([a-zA-Z]+)"/) || [])[1] || 'init';
+    detailForm.setFieldsValue({
+      name: `差旅业财联动-${label.split('：')[1] || label}`,
+      type: 'script',
+      target: '',
+      payload: '',
+      script,
+      failMode: 'stop',
+      remark: TF_FINANCE_REMARK[op] || '差旅业财联动节点后规则',
+      enabled: true,
+    });
+    setDetailType('script');
+    message.success('已按当前节点填入预设脚本，请确认后点「确定」');
+  };
+
+  const applyApiScriptPreset = (preset: string) => {
+    const { script, label } = resolveTfFinanceScript(preset);
+    if (!script) {
+      message.warning('当前节点没有差旅业财联动预设；请选择具体模板或自定义脚本');
+      return;
+    }
+    setApiType('script');
+    setApiTarget(script);
+    if (!apiName.trim()) {
+      setApiName(`差旅业财联动-${label.split('：')[1] || label}`);
+    }
+    message.success('已填入脚本，点「确定」加入列表后再点「保存」');
   };
 
   const detailLabels = DETAIL_TYPE_LABELS[detailType] || DETAIL_TYPE_LABELS.script;
@@ -534,6 +616,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
               key: 'api',
               label: '外部接口',
               children: (
+                <>
                 <Space wrap>
                   <Select
                     style={{ width: 180 }}
@@ -562,7 +645,7 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
                         value={apiTarget || undefined}
                         options={customActions.map((a) => ({
                           value: String(a.actionKey),
-                          label: `${a.actionName || a.actionKey}（${a.actionKey}）`,
+                          label: `${a.actionName || a.actionKey}（${a.actionKey}）${a.sourceStatus === 'PENDING' ? '［待审核］' : ''}`,
                         }))}
                         onChange={(v) => {
                           const key = v ? String(v) : '';
@@ -578,16 +661,35 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
                       <Button
                         icon={<PlusOutlined />}
                         title="注册自定义接口（Java 动作类）"
-                        onClick={() => setRegisterOpen(true)}
+                        onClick={() => {
+                          setRegisterAction(undefined);
+                          setRegisterOpen(true);
+                        }}
                       />
-                      <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>（Java 类）</span>
+                      <Button
+                        icon={<EditOutlined />}
+                        title="编辑选中的自定义接口动作"
+                        disabled={!apiTarget}
+                        onClick={() => {
+                          const act = customActions.find((a) => String(a.actionKey) === apiTarget);
+                          if (!act) {
+                            message.warning('请先选择要编辑的自定义接口动作');
+                            return;
+                          }
+                          setRegisterAction(act);
+                          setRegisterOpen(true);
+                        }}
+                      />
+                      <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>
+                        选中后可编辑/审核；新增动作类可加入工程，或开启在线源码后提交审核
+                      </span>
                     </>
                   ) : (
                     <Input
                       style={{ width: 300 }}
                       value={apiTarget}
                       onChange={(e) => setApiTarget(e.target.value)}
-                      placeholder={apiMeta.label}
+                      placeholder={apiType === 'script' ? 'action:travel_finance_ledger|{"op":"recalc"}' : apiMeta.label}
                       suffix={<SearchOutlined style={{ color: 'var(--th-text-quaternary, #bbb)' }} />}
                       allowClear
                     />
@@ -596,7 +698,37 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
                   <Button type="primary" onClick={addApiItem}>
                     确定
                   </Button>
+                  {apiType === 'script' && (
+                    <>
+                      <Select
+                        style={{ width: 260 }}
+                        options={TF_FINANCE_PRESETS}
+                        onChange={applyApiScriptPreset}
+                        placeholder="差旅业财联动快速模板"
+                        allowClear
+                      />
+                      <span style={{ fontSize: 12, color: 'var(--th-text-tertiary, #999)' }}>
+                        选模板自动填脚本；动作名称可留空
+                      </span>
+                    </>
+                  )}
                 </Space>
+                {apiType === 'script' && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginTop: 8 }}
+                    message="自定义脚本用法"
+                    description={
+                      <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+                        <div>动作名称：给这条操作起个名字，如“提交报销后重算”。</div>
+                        <div>脚本内容：填一条命令，如 <code>action:travel_finance_ledger|{"{"}"op":"recalc"{"}"}</code>。</div>
+                        <div>多行按行依次执行；建议选“差旅业财联动快速模板”自动生成。</div>
+                      </div>
+                    }
+                  />
+                )}
+                </>
               ),
             },
           ]}
@@ -683,6 +815,36 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
             <Select options={EXTRA_OPERATE_TYPES} onChange={(v) => setDetailType(String(v))} style={{ width: 220 }} />
           </Form.Item>
 
+          <Form.Item
+            label="快速模板（差旅业财联动）"
+            extra="选择后自动填入脚本、失败策略=中断和说明；普通流程不必使用"
+          >
+            <Select
+              options={TF_FINANCE_PRESETS}
+              onChange={applyTfFinancePreset}
+              placeholder="例如：按当前节点自动选择"
+              allowClear
+            />
+          </Form.Item>
+
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message="脚本示例"
+            description={
+              <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+                <div>初始化：<code>action:travel_finance_ledger|{"{"}"op":"init"{"}"}</code></div>
+                <div>重算：<code>action:travel_finance_ledger|{"{"}"op":"recalc"{"}"}</code></div>
+                <div>付款占用（多行按行执行）：</div>
+                <div><code>action:travel_finance_ledger|{"{"}"op":"reserve","amount":"600.00"{"}"}</code></div>
+                <div><code>action:travel_finance_ledger|{"{"}"op":"reserve","amount":"400.00"{"}"}</code></div>
+                <div>确认全部付款：<code>action:travel_finance_ledger|{"{"}"op":"confirmAll"{"}"}</code></div>
+                <div>建议挂在「节点后附加操作」；如用模板请选择「中断」，避免规则失败仍继续流转。</div>
+              </div>
+            }
+          />
+
           {detailType !== 'none' && (
             <>
               <Form.Item name="target" label={detailLabels.target}>
@@ -697,9 +859,12 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
           <Form.Item
             name="script"
             label="自定义脚本"
-            extra="前缀 http(s):// / sql: / dml: / field: / set: 会被执行器分派；支持多行，按行依次执行"
+            extra="前缀 http(s):// / sql: / dml: / field: / set: / action: 会被执行器分派；支持多行，按行依次执行。差旅业财联动请优先使用上方快速模板。"
           >
-            <Input.TextArea rows={4} placeholder={'// 例：\n// field:status=2\n// dml:update biz_order set status=2 where id=1'} />
+            <Input.TextArea
+              rows={4}
+              placeholder={'// 例：\n// field:status=2\n// dml:update biz_order set status=2 where id=1\n// action:travel_finance_ledger|{"op":"recalc"}'}
+            />
           </Form.Item>
 
           <Form.Item name="failMode" label="执行失败时">
@@ -728,7 +893,11 @@ const NodeExtraOperateModal: React.FC<NodeExtraOperateModalProps> = ({
       {/* 注册自定义接口（按）：登记 Java 动作类供「自定义接口动作」选用 */}
       <CustomActionRegisterModal
         open={registerOpen}
-        onClose={() => setRegisterOpen(false)}
+        action={registerAction}
+        onClose={() => {
+          setRegisterOpen(false);
+          setRegisterAction(undefined);
+        }}
         onSaved={(saved) => {
           loadCustomActions();
           if (saved?.actionKey) {

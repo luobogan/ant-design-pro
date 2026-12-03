@@ -124,7 +124,42 @@ export function pickFieldNameValues(values: AnyObj): AnyObj {
 }
 
 /**
- * 组装提交载荷：`{ 字段名键(直接来自 values) , 字段名键(由坐标键翻译) }`。
+ * 收集明细表所有行：`detailRows = { "1": [{item_key:"...", amount:"..."}, ...] }`。
+ *
+ * <p>`collectFieldValues` 只把明细表首个非空行摊成 `dt1__字段`，适合 UEL/必填校验；
+ * 业务明细必须保留所有行，故这里从坐标键 `dt{i}__r{n}__...` 还原整行，供后端写入明细表。</p>
+ */
+export function collectDetailRows(layoutData: any, values: AnyObj): Record<string, AnyObj[]> {
+  const index = buildMetaIndex(layoutData);
+  const grouped: Record<string, Record<number, AnyObj>> = {};
+  Object.keys(values || {}).forEach((key) => {
+    const m = /^dt(\d+)__r(\d+)__(.+?)__(\d+)__(\d+)$/.exec(key);
+    if (!m) return;
+    const dt = m[1];
+    const row = Number(m[2]);
+    const cellKey = `${m[3]}__${m[4]}__${m[5]}`;
+    const hit = index.get(cellKey);
+    if (!hit || hit.dtIdx == null) return;
+    const v = values[key];
+    if (isBlank(v)) return;
+    if (!grouped[dt]) grouped[dt] = {};
+    if (!grouped[dt][row]) grouped[dt][row] = {};
+    grouped[dt][row][hit.fieldName] = v;
+  });
+  const out: Record<string, AnyObj[]> = {};
+  Object.keys(grouped).forEach((dt) => {
+    const rows = Object.keys(grouped[dt])
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((r) => grouped[dt][r])
+      .filter((r) => Object.keys(r).length > 0);
+    if (rows.length) out[dt] = rows;
+  });
+  return out;
+}
+
+/**
+ * 组装提交载荷：`{ 字段名键(直接来自 values) , 字段名键(由坐标键翻译), detailRows }`。
  * 坐标键一律不进载荷。发起 / 测试发起 / 保存草稿 / 办理提交 统一用这个口径。
  */
 export function buildSubmitValues(
@@ -132,7 +167,12 @@ export function buildSubmitValues(
   values: AnyObj,
   customFns?: CustomFunctionResolver,
 ): AnyObj {
-  return { ...pickFieldNameValues(values), ...collectFieldValues(layoutData, values, customFns) };
+  const detailRows = collectDetailRows(layoutData, values);
+  return {
+    ...pickFieldNameValues(values),
+    ...collectFieldValues(layoutData, values, customFns),
+    ...(Object.keys(detailRows).length ? { detailRows } : {}),
+  };
 }
 
 /**

@@ -1,6 +1,8 @@
-import { Empty, Spin, Tag, theme } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Space, Spin, Tabs, Tag, message, theme } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onNewMessage } from '@/utils/messageSocket';
+import { auditCustomAction, getCustomActionDetail, WfCustomAction } from '@/services/workflow';
+import { pickPayload } from '@/utils/utils';
 import type { MessageVO, SessionVO } from '../../data';
 import { getMessages, markMessageRead } from '../../service';
 
@@ -29,8 +31,53 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const [loadingMore, setLoadingMore] = useState(false);
   const pageRef = useRef(1);
   const inFlight = useRef(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditAction, setAuditAction] = useState<WfCustomAction | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditRemark, setAuditRemark] = useState('');
 
   const sessionId = session?.id ? String(session.id) : undefined;
+
+  /** 消息中心打开源码审核预览：雪花 ID 用字符串传，不能 Number() */
+  const openAudit = (bizRefId: string) => {
+    setAuditLoading(true);
+    setAuditOpen(true);
+    setAuditRemark('');
+    getCustomActionDetail(bizRefId)
+      .then((res: any) => {
+        const detail = pickPayload(res) as WfCustomAction | null;
+        setAuditAction(detail && typeof detail === 'object' ? detail : null);
+      })
+      .catch(() => setAuditAction(null))
+      .finally(() => setAuditLoading(false));
+  };
+
+  const submitAudit = async (approve: boolean) => {
+    if (!auditAction?.id) return;
+    setAuditLoading(true);
+    try {
+      const res: any = await auditCustomAction(auditAction.id, approve, auditRemark.trim() || undefined);
+      if (res?.success === false || (res?.code != null && res.code !== 200 && res.code !== 0)) {
+        message.error(res?.msg || '审核失败');
+        return;
+      }
+      message.success(approve ? '源码已通过并生效' : '源码已驳回');
+      // 同 bizRefId 的通知卡片同步标记为已处理/已办结
+      setItems((prev) =>
+        prev.map((m) =>
+          m.bizRefType === 'WF_ACTION_AUDIT' && String(m.bizRefId) === String(auditAction.id)
+            ? { ...m, bizState: approve ? 1 : 2 }
+            : m,
+        ),
+      );
+      setAuditOpen(false);
+      setAuditAction(null);
+    } catch (e: any) {
+      message.error(e?.response?.data?.msg || e?.data?.msg || e?.message || '审核失败');
+    } finally {
+      setAuditLoading(false);
+    }
+  };
 
   const loadPage = useCallback(
     (page: number) => {
@@ -122,19 +169,30 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
         ) : (
           items.map((msg) => {
             const isTodo = msg.bizRefType === 'WF_TASK';
+            const isAudit = msg.bizRefType === 'WF_ACTION_AUDIT';
             // 状态标签（§10.6 规则 3 + 二期 T9）：后端回写 bizState 后不再是永久"待办"
-            const stateLabel = isTodo
+            const stateLabel = isAudit
               ? msg.bizState === 1
-                ? '已处理'
-                : '待办'
-              : msg.bizState === 2
-                ? '已办结'
-                : '办结';
-            const stateColor = isTodo
-              ? msg.bizState === 1
+                ? '已通过'
+                : msg.bizState === 2
+                  ? '已驳回'
+                  : '待审核'
+              : isTodo
+                ? msg.bizState === 1
+                  ? '已处理'
+                  : '待办'
+                : msg.bizState === 2
+                  ? '已办结'
+                  : '办结';
+            const stateColor = isAudit
+              ? msg.bizState
                 ? 'default'
                 : 'processing'
-              : 'success';
+              : isTodo
+                ? msg.bizState === 1
+                  ? 'default'
+                  : 'processing'
+                : 'success';
             const unread = msg.read === false;
             return (
               <div
@@ -151,7 +209,9 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
                     );
                     markMessageRead(String(msg.id));
                   }
-                  if (msg.bizRefType && msg.bizRefId) {
+                  if (msg.bizRefType === 'WF_ACTION_AUDIT' && msg.bizRefId) {
+                    openAudit(String(msg.bizRefId));
+                  } else if (msg.bizRefType && msg.bizRefId) {
                     onJump(msg.bizRefType, msg.bizRefId);
                   }
                 }}
@@ -220,6 +280,109 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
           </div>
         )}
       </div>
+      <Modal
+        title="源码审核预览"
+        open={auditOpen}
+        onCancel={() => {
+          setAuditOpen(false);
+          setAuditAction(null);
+        }}
+        width={900}
+        afterClose={() => setAuditAction(null)}
+        footer={
+          auditAction?.sourceStatus === 'PENDING' ? (
+            <Space>
+              <Button onClick={() => setAuditOpen(false)}>取消</Button>
+              <Button danger loading={auditLoading} onClick={() => submitAudit(false)}>
+                驳回
+              </Button>
+              <Button type="primary" loading={auditLoading} onClick={() => submitAudit(true)}>
+                通过并生效
+              </Button>
+            </Space>
+          ) : (
+            <Button onClick={() => setAuditOpen(false)}>关闭</Button>
+          )
+        }
+      >
+        {auditAction ? (
+          <>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`${auditAction.actionName || ''}（${auditAction.actionKey || ''}）`}
+              description={`类：${auditAction.className || ''}；版本：${auditAction.pendingSourceVersion ?? '-'}。通过后才编译热加载，驳回则保持原生效版本。`}
+            />
+            <Tabs
+              items={[
+                {
+                  key: 'pending',
+                  label: '待审核源码',
+                  children: (
+                    <pre
+                      style={{
+                        maxHeight: 420,
+                        overflow: 'auto',
+                        background: 'var(--th-fill-quaternary, #f6f8fa)',
+                        border: '1px solid var(--th-border, #eee)',
+                        borderRadius: 4,
+                        padding: 12,
+                        fontSize: 12,
+                        lineHeight: '18px',
+                      }}
+                    >
+                      {auditAction.pendingSourceCode || '（无待审核源码）'}
+                    </pre>
+                  ),
+                },
+                {
+                  key: 'current',
+                  label: '当前生效源码',
+                  children: (
+                    <pre
+                      style={{
+                        maxHeight: 420,
+                        overflow: 'auto',
+                        background: 'var(--th-fill-quaternary, #f6f8fa)',
+                        border: '1px solid var(--th-border, #eee)',
+                        borderRadius: 4,
+                        padding: 12,
+                        fontSize: 12,
+                        lineHeight: '18px',
+                      }}
+                    >
+                      {auditAction.sourceCode || '（使用工程 classpath 中的类）'}
+                    </pre>
+                  ),
+                },
+              ]}
+            />
+            {auditAction.sourceStatus === 'PENDING' ? (
+              <Input.TextArea
+                style={{ marginTop: 12 }}
+                rows={2}
+                placeholder="审核备注（可选，写入审计记录）"
+                value={auditRemark}
+                onChange={(e) => setAuditRemark(e.target.value)}
+              />
+            ) : (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginTop: 12 }}
+                message={`该源码已审核：${auditAction.sourceStatus || '-'}`}
+              />
+            )}
+          </>
+        ) : (
+          <div style={{ textAlign: 'center', padding: 24 }}>
+            <Spin spinning={auditLoading}>
+              <Empty description="未获取到源码详情" />
+            </Spin>
+          </div>
+        )}
+      </Modal>
     </Spin>
   );
 }

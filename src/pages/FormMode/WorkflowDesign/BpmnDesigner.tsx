@@ -1605,23 +1605,7 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
         <Button type={editMode ? 'default' : 'primary'} onClick={() => setEditMode((v) => !v)}>
           {editMode ? '完成编辑' : '编辑'}
         </Button>
-        {onSimulate && (
-          <Button icon={<PlayCircleOutlined />} onClick={onSimulate}>
-            模拟运行
-          </Button>
-        )}
-        {onTest && (
-          <Button icon={<ExperimentOutlined />} onClick={onTest}>
-            流程测试
-          </Button>
-        )}
-        <Button
-          icon={<ReloadOutlined />}
-          onClick={() => simResetRef.current?.()}
-          disabled={!simLogOpen && simLog.length === 0}
-        >
-          重置状态
-        </Button>
+        {/* 设计期测试入口已关闭：端到端验证走正式实例，不在设计器里跑模拟/测试 */}
         <Button
           icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
           onClick={toggleFullscreen}
@@ -1687,7 +1671,6 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
         {hasPerm('workflow_design_deploy') && (
           <Space size={4}>
             <Button onClick={handleDeploy}>发布</Button>
-            <Button onClick={handleTest}>测试</Button>
           </Space>
         )}
 

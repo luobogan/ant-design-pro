@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Descriptions, Divider, Input, message, Space, Tag } from 'antd';
+import { Button, Card, Descriptions, Divider, Input, message, Space, Switch, Tag } from 'antd';
 import { WfNodeLink, WfProcessNode } from '@/services/workflow';
 import { FormFieldBrief, LinkChange } from './LinkInfoPanel';
 import { useLinkActions } from './useLinkActions';
@@ -160,13 +160,15 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
             value={more.linkName}
             onChange={(e) => setMore({ ...more, linkName: e.target.value })}
           />
-          <Input
-            size="small"
-            disabled={locked}
-            addonBefore="生成编号"
-            value={more.numberRule}
-            onChange={(e) => setMore({ ...more, numberRule: e.target.value })}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 64, color: 'var(--th-text-secondary, #666)' }}>生成编号</span>
+            <Switch
+              size="small"
+              disabled={locked}
+              checked={String(more.numberRule) === '1'}
+              onChange={(checked) => setMore({ ...more, numberRule: checked ? '1' : '' })}
+            />
+          </div>
           <Input
             size="small"
             disabled={locked}
