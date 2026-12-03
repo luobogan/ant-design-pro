@@ -7,11 +7,7 @@ import {
   MenuOutlined,
   HolderOutlined,
   DatabaseOutlined,
-  FormOutlined,
-  SearchOutlined,
   FileTextOutlined,
-  ExportOutlined,
-  BarChartOutlined,
   LinkOutlined,
   KeyOutlined,
   AppstoreOutlined,
@@ -35,7 +31,6 @@ import {
   Tag,
   Tooltip,
   Table,
-  Checkbox,
   Row,
   Col,
   Divider,
@@ -43,9 +38,22 @@ import {
   Alert,
 } from 'antd';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { formApi, fieldApi, fieldOptionApi } from '@/services/formmode';
+import {
+  formApi,
+  fieldApi,
+  fieldOptionApi,
+  workflowBillApi,
+  formForeignKeyApi,
+  formIndexApi,
+} from '@/services/formmode';
 import { getFormDir, listModeDirs, moveFormToDir, type ModeDir } from '@/services/formmode/modeDirApi';
-import type { WorkflowBill, FieldDefinitionFormData, FieldOption } from '@/services/formmode/typings';
+import type {
+  WorkflowBill,
+  FieldDefinitionFormData,
+  FieldOption,
+  FormForeignKey,
+  FormIndex,
+} from '@/services/formmode/typings';
 import BrowserTypePreview from './components/BrowserTypePreview';
 import BrowserTypePicker from './components/BrowserTypePicker';
 import FieldOptionManager from '../FieldManage/components/FieldOptionManager';
@@ -81,7 +89,6 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 
 const { TabPane } = Tabs;
-const { TextArea } = Input;
 
 // 拖拽手柄上下文：将 setActivatorNodeRef/attributes/listeners 传递给列渲染器
 interface DragHandleValue {
@@ -543,6 +550,13 @@ const TableDesign: React.FC<TableDesignProps> = ({
   const [existingForms, setExistingForms] = useState<WorkflowBill[]>([]);
   const [selectedSourceFormId, setSelectedSourceFormId] = useState<string>('');
 
+  // 外键 / 索引配置
+  const [foreignKeys, setForeignKeys] = useState<FormForeignKey[]>([]);
+  const [indexes, setIndexes] = useState<FormIndex[]>([]);
+  const [configTab, setConfigTab] = useState('db');
+  const [fkScope, setFkScope] = useState(0);
+  const [indexScope, setIndexScope] = useState(0);
+
   useEffect(() => {
     listModeDirs().then(setModeDirs).catch(() => setModeDirs([]));
   }, []);
@@ -565,17 +579,14 @@ const TableDesign: React.FC<TableDesignProps> = ({
     }
   }, [resolvedId]);
 
-  // 新建表单时，加载已有表单列表（用于主表选择）
+  // 加载已有表单列表（新建表单选主表、外键配置选主表共用）
   useEffect(() => {
-    const formId = resolvedId;
-    if (!formId) {
-      formApi.getAll().then((forms) => {
-        setExistingForms(forms || []);
-      }).catch((err) => {
-        console.error('获取表单列表失败:', err);
-      });
-    }
-  }, [resolvedId]);
+    workflowBillApi.getAll().then((forms) => {
+      setExistingForms(forms || []);
+    }).catch((err) => {
+      console.error('获取表单列表失败:', err);
+    });
+  }, []);
 
   // 加载已有表单数据
   // 使用 AbortController 防止 React 18 StrictMode 下 effect 多次执行导致数据重复
@@ -587,11 +598,26 @@ const TableDesign: React.FC<TableDesignProps> = ({
     setLoading(true);
     setFields([]);
     setDetailTables([]);
+    setForeignKeys([]);
+    setIndexes([]);
 
     const abortController = new AbortController();
 
     const loadData = async (id: string) => {
       try {
+        // 0. 加载外键/索引配置（与字段配置独立，失败不阻断主流程）
+        try {
+          const [fkList, indexList] = await Promise.all([
+            formForeignKeyApi.getByFormId(id),
+            formIndexApi.getByFormId(id),
+          ]);
+          if (abortController.signal.aborted) return;
+          setForeignKeys(fkList || []);
+          setIndexes(indexList || []);
+        } catch (configError) {
+          console.warn('[TableDesign] 外键/索引配置加载失败:', configError);
+        }
+
         // 1. 加载表单定义
         const formData = await formApi.getById(id);
         if (abortController.signal.aborted) return;
@@ -893,17 +919,6 @@ const TableDesign: React.FC<TableDesignProps> = ({
     }
   }, [tableConfig.tableName]);
 
-
-  // 功能配置
-  const [featureConfig, setFeatureConfig] = useState({
-    enableAdd: true,
-    enableEdit: true,
-    enableDelete: true,
-    enableView: true,
-    enableImport: false,
-    enableExport: false,
-    enablePrint: false,
-  });
 
   // 拖拽传感器（添加 distance 约束，避免点击复选框时被拖拽拦截）
   const sensors = useSensors(
@@ -1391,6 +1406,52 @@ const TableDesign: React.FC<TableDesignProps> = ({
   const getDbTypeByFieldType = (htmlType: number, type: number): string =>
     getSharedDbTypeByFieldType(htmlType, type);
 
+  // ===== 外键 / 索引配置辅助 =====
+  const scopeOptions = [
+    { label: '主表', value: 0 },
+    ...detailTables.map((dt) => {
+      const match = dt.key.match(/dt-(\d+)/);
+      const idx = match ? Number(match[1]) : 0;
+      return { label: dt.config.tableName || `明细表${idx}`, value: idx };
+    }),
+  ];
+
+  const fieldsForScope = (scope: number): Partial<FieldDefinitionFormData>[] => {
+    if (scope === 0) return fields;
+    const dt = detailTables.find((item) => {
+      const match = item.key.match(/dt-(\d+)/);
+      return match && Number(match[1]) === scope;
+    });
+    return dt?.fields || [];
+  };
+
+  const foreignKeyTableOptions = (existingForms || [])
+    .filter((form) => String(form.id) !== String(resolvedId) && !!form.tableName)
+    .map((form) => ({
+      label: `${form.tableName}${form.formName ? `（${form.formName}）` : ''}`,
+      value: form.tableName as string,
+    }));
+
+  const upsertForeignKey = (scope: number, fieldCode: string, patch: Partial<FormForeignKey>) => {
+    setForeignKeys((prev) => {
+      const found = prev.find((item) => Number(item.detailTable || 0) === scope && item.fieldCode === fieldCode);
+      const rest = prev.filter((item) => !(Number(item.detailTable || 0) === scope && item.fieldCode === fieldCode));
+      const next: FormForeignKey = {
+        ...(found || {}),
+        detailTable: scope,
+        fieldCode,
+        mainTable: patch.mainTable ?? found?.mainTable ?? '',
+        mainField: patch.mainField ?? found?.mainField ?? 'id',
+      };
+      if (!next.mainTable || !next.mainField) return rest;
+      return [...rest, next];
+    });
+  };
+
+  const updateIndexAt = (index: number, patch: Partial<FormIndex>) => {
+    setIndexes((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  };
+
   // 字段类型列（主表/明细表共用同一份配置，避免两侧漂移）
   const buildFieldHtmlTypeColumn = (change: (index: number, field: string, value: any) => void) => ({
     title: '字段类型',
@@ -1622,47 +1683,6 @@ const TableDesign: React.FC<TableDesignProps> = ({
       ),
     },
     {
-      title: '必填',
-      dataIndex: 'isRequired',
-      key: 'isRequired',
-      width: 60,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Checkbox
-          checked={value === 1}
-          onChange={(e) => handleFieldChange(index, 'isRequired', e.target.checked ? 1 : 0)}
-          disabled={record.isSystemField === 1 || isFieldLocked(record)}
-        />
-      ),
-    },
-    {
-      title: '列表显示',
-      dataIndex: 'listDisplay',
-      key: 'listDisplay',
-      width: 80,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Switch
-          checked={value === 1}
-          size="small"
-          onChange={(checked) => handleFieldChange(index, 'listDisplay', checked ? 1 : 0)}
-          disabled={record.isSystemField === 1 || isFieldLocked(record)}
-        />
-      ),
-    },
-    {
-      title: '前端显示',
-      dataIndex: 'isReadOnly',
-      key: 'isReadOnly',
-      width: 80,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Switch
-          checked={value !== 1}
-          size="small"
-          disabled={isFieldLocked(record)}
-          onChange={(checked) => handleFieldChange(index, 'isReadOnly', checked ? 0 : 1)}
-        />
-      ),
-    },
-    {
       title: '选项',
       key: 'options',
       width: 90,
@@ -1819,33 +1839,6 @@ const TableDesign: React.FC<TableDesignProps> = ({
           style={{ width: '100%', padding: 0 }}
           disabled={record.isSystemField === 1 || isDetailFieldLocked(record) || !(record.fieldHtmlType === 1 && record.fieldType === 5)}
           placeholder={(record.fieldHtmlType === 1 && record.fieldType === 5) ? '小数位' : '仅浮点数'}
-        />
-      ),
-    },
-    {
-      title: '必填',
-      dataIndex: 'isRequired',
-      key: 'isRequired',
-      width: 60,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Checkbox
-          checked={value === 1}
-          onChange={(e) => handleDetailFieldChange(index, 'isRequired', e.target.checked ? 1 : 0)}
-          disabled={record.isSystemField === 1 || isDetailFieldLocked(record)}
-        />
-      ),
-    },
-    {
-      title: '列表显示',
-      dataIndex: 'listDisplay',
-      key: 'listDisplay',
-      width: 80,
-      render: (value: number | undefined, record: any, index: number) => (
-        <Switch
-          checked={value === 1}
-          size="small"
-          onChange={(checked) => handleDetailFieldChange(index, 'listDisplay', checked ? 1 : 0)}
-          disabled={record.isSystemField === 1 || isDetailFieldLocked(record)}
         />
       ),
     },
@@ -2216,6 +2209,20 @@ const TableDesign: React.FC<TableDesignProps> = ({
           const result = await formApi.syncTableStructureWithFields(formId, allFieldsToSync);
           if (result.success) {
             message.success(result.msg || '数据库表同步成功');
+            // 表结构同步完成后保存外键/索引配置（索引由后端同步物理 DDL）
+            try {
+              await formForeignKeyApi.save(
+                String(formId),
+                foreignKeys.filter(f => !!f.fieldCode && !!f.mainTable),
+              );
+              await formIndexApi.save(
+                String(formId),
+                indexes.filter(i => !!i.indexName && (i.indexFieldCodeList || []).length > 0),
+              );
+            } catch (configError: any) {
+              console.error('[TableDesign] 外键/索引保存失败:', configError);
+              message.error(`外键/索引保存失败: ${configError?.message || configError}`);
+            }
             if (result.warnings && result.warnings.length > 0) {
               result.warnings.forEach((warning: string) => {
                 message.warning(warning);
@@ -2400,14 +2407,6 @@ const TableDesign: React.FC<TableDesignProps> = ({
                 />
               </Col>
               <Col span={4}>
-                <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>表类型</label>
-                <Select defaultValue="1" style={{ width: '100%' }}>
-                  <Select.Option value="1">普通表</Select.Option>
-                  <Select.Option value="2">树形表</Select.Option>
-                  <Select.Option value="3">关联表</Select.Option>
-                </Select>
-              </Col>
-              <Col span={4}>
                 <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>状态</label>
                 <Switch
                   checked={tableConfig.status === 1}
@@ -2444,90 +2443,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
               </Col>
               <Col span={8}>
                 <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>表描述</label>
-                <TextArea
+                <Input.TextArea
                   value={tableConfig.description}
                   onChange={(e) => handleTableConfigChange('description', e.target.value)}
                   placeholder="输入表描述"
                   rows={2}
                 />
-              </Col>
-              <Col span={8}>
-                <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>表分类</label>
-                <Select defaultValue="1" style={{ width: '100%' }}>
-                  <Select.Option value="1">业务表</Select.Option>
-                  <Select.Option value="2">系统表</Select.Option>
-                  <Select.Option value="3">字典表</Select.Option>
-                </Select>
-              </Col>
-              <Col span={8}>
-                <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>主题类型</label>
-                <Select defaultValue="default" style={{ width: '100%' }}>
-                  <Select.Option value="default">默认主题</Select.Option>
-                  <Select.Option value="dark">深色主题</Select.Option>
-                  <Select.Option value="light">浅色主题</Select.Option>
-                </Select>
-              </Col>
-            </Row>
-          </Card>
-
-          {/* ---- 功能配置 ---- */}
-          <Card title="功能配置" size="small" style={{ marginBottom: 16 }}>
-            <Row gutter={[16, 8]}>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableAdd}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableAdd: e.target.checked }))}
-                >
-                  新增
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableEdit}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableEdit: e.target.checked }))}
-                >
-                  修改
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableDelete}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableDelete: e.target.checked }))}
-                >
-                  删除
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableView}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableView: e.target.checked }))}
-                >
-                  查看
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableImport}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableImport: e.target.checked }))}
-                >
-                  导入
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enableExport}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enableExport: e.target.checked }))}
-                >
-                  导出
-                </Checkbox>
-              </Col>
-              <Col span={3}>
-                <Checkbox
-                  checked={featureConfig.enablePrint}
-                  onChange={(e) => setFeatureConfig(prev => ({ ...prev, enablePrint: e.target.checked }))}
-                >
-                  打印
-                </Checkbox>
               </Col>
             </Row>
           </Card>
@@ -2562,21 +2483,212 @@ const TableDesign: React.FC<TableDesignProps> = ({
               />
             )}
             {/* 字段属性子标签 */}
-            <Tabs
-              size="small"
-              tabBarStyle={{ marginBottom: 12 }}
-              items={[
-                { key: 'db', label: <span><DatabaseOutlined />数据库属性</span> },
-                { key: 'page', label: <span><FormOutlined />页面属性</span> },
-                { key: 'query', label: <span><SearchOutlined />查询属性</span> },
-                { key: 'dict', label: <span><FileTextOutlined />字典配置</span> },
-                { key: 'import', label: <span><ExportOutlined />导入导出</span> },
-                { key: 'stats', label: <span><BarChartOutlined />统计配置</span> },
-                { key: 'fk', label: <span><LinkOutlined />外键</span> },
-                { key: 'index', label: <span><KeyOutlined />索引</span> },
-              ]}
-            />
+            {(() => {
+              const scopedIndexes = indexes
+                .map((item, i) => ({ ...item, _originIndex: i }))
+                .filter((item) => Number(item.detailTable || 0) === indexScope);
+              const indexFieldOptions = fieldsForScope(indexScope)
+                .filter((f) => !!f.fieldName)
+                .map((f) => ({
+                  label: `${f.fieldName}${f.fieldLabel ? `（${f.fieldLabel}）` : ''}`,
+                  value: f.fieldName as string,
+                }));
 
+              return (
+                <Tabs
+                  size="small"
+                  activeKey={configTab}
+                  onChange={setConfigTab}
+                  tabBarStyle={{ marginBottom: 12 }}
+                  items={[
+                    { key: 'db', label: <span><DatabaseOutlined />数据库属性</span> },
+                    {
+                      key: 'fk',
+                      label: <span><LinkOutlined />外键</span>,
+                      children: (
+                        <div>
+                          <Space style={{ marginBottom: 12 }}>
+                            <span>作用表：</span>
+                            <Select
+                              size="small"
+                              style={{ width: 220 }}
+                              value={fkScope}
+                              options={scopeOptions}
+                              onChange={(value) => setFkScope(Number(value))}
+                            />
+                            <span style={{ color: '#999', fontSize: 12 }}>
+                              外键为元数据配置，不生成物理 FOREIGN KEY 约束
+                            </span>
+                          </Space>
+                          <Table
+                            size="small"
+                            bordered
+                            pagination={false}
+                            rowKey={(record) => String(record.fieldName || '')}
+                            dataSource={fieldsForScope(fkScope).filter((f) => !!f.fieldName)}
+                            columns={[
+                              { title: '字段编码', dataIndex: 'fieldName', width: 180 },
+                              { title: '字段名称', dataIndex: 'fieldLabel', width: 180 },
+                              {
+                                title: '外键-主表名',
+                                key: 'mainTable',
+                                width: 280,
+                                render: (_: any, record: any) => {
+                                  const code = String(record.fieldName || '');
+                                  const current = foreignKeys.find(
+                                    (item) => Number(item.detailTable || 0) === fkScope && item.fieldCode === code,
+                                  );
+                                  return (
+                                    <Select
+                                      size="small"
+                                      allowClear
+                                      showSearch
+                                      style={{ width: '100%' }}
+                                      placeholder="请选择主表"
+                                      value={current?.mainTable || undefined}
+                                      options={foreignKeyTableOptions}
+                                      onChange={(value) => upsertForeignKey(fkScope, code, { mainTable: value })}
+                                    />
+                                  );
+                                },
+                              },
+                              {
+                                title: '外键-主键字段',
+                                key: 'mainField',
+                                width: 160,
+                                render: (_: any, record: any) => {
+                                  const code = String(record.fieldName || '');
+                                  const current = foreignKeys.find(
+                                    (item) => Number(item.detailTable || 0) === fkScope && item.fieldCode === code,
+                                  );
+                                  return (
+                                    <Select
+                                      size="small"
+                                      style={{ width: '100%' }}
+                                      value={current?.mainField || 'id'}
+                                      options={[{ label: 'id（主键）', value: 'id' }]}
+                                      onChange={(value) => upsertForeignKey(fkScope, code, { mainField: value })}
+                                    />
+                                  );
+                                },
+                              },
+                            ]}
+                          />
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'index',
+                      label: <span><KeyOutlined />索引</span>,
+                      children: (
+                        <div>
+                          <Space style={{ marginBottom: 12 }}>
+                            <span>作用表：</span>
+                            <Select
+                              size="small"
+                              style={{ width: 220 }}
+                              value={indexScope}
+                              options={scopeOptions}
+                              onChange={(value) => setIndexScope(Number(value))}
+                            />
+                            <Button
+                              size="small"
+                              type="primary"
+                              icon={<PlusOutlined />}
+                              onClick={() => setIndexes((prev) => [
+                                ...prev,
+                                {
+                                  detailTable: indexScope,
+                                  indexName: '',
+                                  indexType: 'normal',
+                                  indexFieldCodeList: [],
+                                },
+                              ])}
+                            >
+                              新增索引
+                            </Button>
+                            <span style={{ color: '#999', fontSize: 12 }}>
+                              保存时同步物理索引，删除索引只处理本页配置过的名称
+                            </span>
+                          </Space>
+                          <Table
+                            size="small"
+                            bordered
+                            pagination={false}
+                            rowKey={(record) => `index-${record._originIndex}`}
+                            dataSource={scopedIndexes}
+                            columns={[
+                              {
+                                title: '索引名称',
+                                key: 'indexName',
+                                width: 200,
+                                render: (_: any, record: any) => (
+                                  <Input
+                                    size="small"
+                                    value={record.indexName}
+                                    placeholder="idx_xxx"
+                                    onChange={(e) => updateIndexAt(record._originIndex, { indexName: e.target.value })}
+                                  />
+                                ),
+                              },
+                              {
+                                title: '索引类型',
+                                key: 'indexType',
+                                width: 140,
+                                render: (_: any, record: any) => (
+                                  <Select
+                                    size="small"
+                                    style={{ width: '100%' }}
+                                    value={record.indexType || 'normal'}
+                                    options={[
+                                      { label: '普通索引', value: 'normal' },
+                                      { label: '唯一索引', value: 'unique' },
+                                    ]}
+                                    onChange={(value) => updateIndexAt(record._originIndex, { indexType: value })}
+                                  />
+                                ),
+                              },
+                              {
+                                title: '索引字段',
+                                key: 'indexFieldCodeList',
+                                render: (_: any, record: any) => (
+                                  <Select
+                                    size="small"
+                                    mode="multiple"
+                                    style={{ width: '100%' }}
+                                    placeholder="请选择字段"
+                                    value={record.indexFieldCodeList || []}
+                                    options={indexFieldOptions}
+                                    onChange={(value) => updateIndexAt(record._originIndex, { indexFieldCodeList: value })}
+                                  />
+                                ),
+                              },
+                              {
+                                title: '操作',
+                                key: 'action',
+                                width: 80,
+                                render: (_: any, record: any) => (
+                                  <Button
+                                    type="link"
+                                    size="small"
+                                    danger
+                                    icon={<DeleteOutlined />}
+                                    onClick={() => setIndexes((prev) => prev.filter((_, i) => i !== record._originIndex))}
+                                  />
+                                ),
+                              },
+                            ]}
+                          />
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              );
+            })()}
+
+            {configTab === 'db' && (
+              <>
             {/* 字段表格 */}
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext
@@ -2618,6 +2730,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
             </DndContext>
 
             <Divider />
+              </>
+            )}
 
             {/* ---- 明细表区域 ---- */}
             <Card
