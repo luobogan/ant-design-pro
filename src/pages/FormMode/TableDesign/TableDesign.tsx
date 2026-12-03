@@ -300,9 +300,10 @@ const TableDesign: React.FC<TableDesignProps> = ({
   const getDefaultSystemFields = (): Partial<FieldDefinitionFormData>[] => {
     return [
       {
+        // 系统逻辑删除标记：下拉框「是 / 否」，DB 列保持 int（1=是，0=否）
         fieldName: 'is_deleted',
         fieldLabel: '是否删除',
-        fieldHtmlType: 6,
+        fieldHtmlType: 4,
         fieldType: 1,
         fieldDbType: 'int',
         fieldLength: 0,
@@ -315,6 +316,10 @@ const TableDesign: React.FC<TableDesignProps> = ({
         isSystemField: 1,
         listDisplay: 1,
         isMain: 1, // 明确标记为主表字段
+        options: [
+          { optionValue: '1', optionLabel: '是', listOrder: 1, isDefault: 0 },
+          { optionValue: '0', optionLabel: '否', listOrder: 2, isDefault: 1 },
+        ],
       },
       {
         fieldName: 'update_time',
@@ -763,11 +768,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
   }, [resolvedId]);
 
   // 创建明细表默认字段（id + 主表外键）
+  // 与主表 id / tenant_id 同口径：权威编码 1-1「文本字段 / 单行文本」，DB 仍为 bigint
   const createDefaultDetailFields = (mainTableName: string): Partial<FieldDefinitionFormData>[] => [
     {
       fieldName: 'id',
       fieldLabel: '主键',
-      fieldHtmlType: 6,
+      fieldHtmlType: 1,
       fieldType: 1,
       fieldDbType: 'bigint',
       fieldLength: 128,
@@ -783,7 +789,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
     {
       fieldName: 'main_id',
       fieldLabel: '主表ID',
-      fieldHtmlType: 2,
+      fieldHtmlType: 1,
       fieldType: 1,
       fieldDbType: 'bigint',
       fieldLength: 128,
