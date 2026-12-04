@@ -28,6 +28,7 @@ import NodeExtraOperateModal from './NodeExtraOperateModal';
 import { FormFieldBrief } from './LinkInfoPanel';
 import {
   isSettingConfigured,
+  isExtraOperateConfigured,
   SETTING_DEFS,
   settingConfiguredCount,
   SettingDef,
@@ -385,7 +386,10 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
 
   const activeDef = SETTING_DEFS.find((d) => d.key === settingKey);
 
-  const isConfigured = (def: SettingDef) => isSettingConfigured(def, settings[def.key]);
+  const isConfigured = (def: SettingDef) =>
+    def.key === 'preOperate' || def.key === 'postOperate'
+      ? isExtraOperateConfigured(settings[def.key])
+      : isSettingConfigured(def, settings[def.key]);
 
   const saveSetting = async () => {
     if (!settingKey) return;
