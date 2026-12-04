@@ -19,6 +19,8 @@ import type {
   FormStatus,
   FieldStatus,
   FieldOption,
+  FormForeignKey,
+  FormIndex,
 } from './typings';
 
 // 导出类型
@@ -1019,5 +1021,41 @@ export const customFormulaApi = {
    */
   remove: async (id: number) => {
     return request(`${API_BASE_PATH}/formula/${id}`, { method: 'DELETE' });
+  },
+};
+
+/** 表单外键配置（TableDesign 外键列使用） */
+export const formForeignKeyApi = {
+  getByFormId: async (formId: string | number): Promise<FormForeignKey[]> => {
+    const response = await request<BladeResponse<FormForeignKey[]>>(
+      `${API_BASE_PATH}/form-foreign-key/by-form/${formId}`,
+      { method: 'GET' },
+    );
+    return response?.data || [];
+  },
+  save: async (formId: string | number, list: FormForeignKey[]) => {
+    return request<BladeResponse<boolean>>(`${API_BASE_PATH}/form-foreign-key/save`, {
+      method: 'POST',
+      params: { formId: String(formId) },
+      data: list,
+    });
+  },
+};
+
+/** 表单索引配置（TableDesign 索引列使用） */
+export const formIndexApi = {
+  getByFormId: async (formId: string | number): Promise<FormIndex[]> => {
+    const response = await request<BladeResponse<FormIndex[]>>(
+      `${API_BASE_PATH}/form-index/by-form/${formId}`,
+      { method: 'GET' },
+    );
+    return response?.data || [];
+  },
+  save: async (formId: string | number, list: FormIndex[]) => {
+    return request<BladeResponse<boolean>>(`${API_BASE_PATH}/form-index/save`, {
+      method: 'POST',
+      params: { formId: String(formId) },
+      data: list,
+    });
   },
 };

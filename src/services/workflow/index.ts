@@ -682,8 +682,12 @@ export async function removeDefinition(id: number) {
   });
 }
 
-export async function listNodes(id: number | string) {
-  return request<ApiResponse<WfProcessNode[]>>(`${WORKFLOW}/definition/${id}/nodes`, { method: 'GET' });
+export async function listNodes(id: number | string, design = false) {
+  return request<ApiResponse<WfProcessNode[]>>(`${WORKFLOW}/definition/${id}/nodes`, {
+    method: 'GET',
+    // 设计器保存只写草稿；design=true 读草稿，避免面板/角标回退到旧部署配置
+    params: design ? { design: true } : undefined,
+  });
 }
 
 /** @deprecated 路线B：操作者已下沉 BPMN `wf:node/wf:operator`，勿再调用。 */
@@ -2339,6 +2343,10 @@ export interface SuperviseItem {
   currentNodeName?: string;
   supervisorId?: any;
   supervisorName?: string;
+  /** 未操作者（当前节点尚未办理的人，对应 E9 第6列） */
+  unoperatorNames?: string;
+  /** 我是否关注了本实例（对应 E9 workflow_attention，用于第4页签与星标） */
+  attended?: boolean;
   starterId?: any;
   starterName?: string;
   /** 是否已督办（对应 E9 LOGTYPE='s'） */
@@ -2377,6 +2385,12 @@ export const superviseApi = {
     }),
   /** 我作为督办人的未督办数量（角标） */
   count: () => request<ApiResponse<number>>(`${WORKFLOW}/supervise/count`, { method: 'GET' }),
+  /** 关注/取消关注某条督办实例（E9 workflow_attention 语义） */
+  toggleAttention: (id: any) =>
+    request<ApiResponse<boolean>>(`${WORKFLOW}/supervise/${id}/attention`, { method: 'POST' }),
+  /** 我关注的实例ID列表 */
+  attentionIds: () =>
+    request<ApiResponse<any[]>>(`${WORKFLOW}/supervise/attention/ids`, { method: 'GET' }),
   /** 督办：以督办人身份代替当前处理人推进流程 */
   doSupervise: (id: any, opinion?: string) =>
     request<ApiResponse<boolean>>(`${WORKFLOW}/supervise/${id}/do`, {

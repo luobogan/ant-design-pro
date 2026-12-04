@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Alert, Badge, Form, Input, Modal, Tabs, message } from 'antd';
+import { Alert, Badge, Button, Form, Input, Modal, Tabs, Tooltip, message } from 'antd';
+import { StarFilled, StarOutlined } from '@ant-design/icons';
 import StandardTable from '@/components/StandardTable';
 import { superviseApi } from '@/services/workflow';
 import type { SuperviseItem } from '@/services/workflow';
@@ -13,7 +14,8 @@ import type { SuperviseItem } from '@/services/workflow';
  * <b>不能</b>人工为某条实例手工发起，也<b>没有</b>办理期限（时限属独立的节点超时设置）；
  * 因此本页面<b>没有</b>「发起督办」入口，也不需要填写实例 ID。</p>
  *
- * <p><b>页签</b>（对齐 E9）：全部 / 未督办 / 已督办 / 我被督办。</p>
+ * <p><b>页签</b>（对齐 E9 GetTreeCmd）：全部 / 未督办 / 已督办 / 我的关注。
+ * 「我的关注」= 我作为督办人的记录中，被我标记关注的那些（E9 tabid=3 + workflow_attention）。</p>
  *
  * <p><b>「督办」动作</b>：以督办人身份代替当前处理人推进流程
  * （E9 {@code DoSuperviseCmd} 走 {@code flowNextNode}），成功后该条记录标记为已督办。</p>
@@ -24,7 +26,7 @@ const TAB_TYPE: Record<string, number> = {
   all: 0,
   todo: 1,
   done: 2,
-  supervised: 3,
+  attention: 3,
 };
 
 const Supervise: React.FC = () => {
@@ -105,6 +107,13 @@ const Supervise: React.FC = () => {
     { title: '创建人', dataIndex: 'starterName', hideInSearch: true },
     { title: '创建时间', dataIndex: 'createTime', hideInSearch: true },
     { title: '当前节点', dataIndex: 'currentNodeName', hideInSearch: true },
+    {
+      title: '未操作者',
+      dataIndex: 'unoperatorNames',
+      hideInSearch: true,
+      ellipsis: true,
+      render: (_, r) => r.unoperatorNames || <span style={{ color: '#999' }}>-</span>,
+    },
     { title: '督办人', dataIndex: 'supervisorName', hideInSearch: true },
     {
       title: '状态',
@@ -132,6 +141,22 @@ const Supervise: React.FC = () => {
           <a key="remind" onClick={() => openAction('remind', record)}>
             催办提醒
           </a>,
+          <Tooltip key="attention" title={record.attended ? '取消关注' : '关注（我的关注页签）'}>
+            <Button
+              type="link"
+              size="small"
+              icon={record.attended ? <StarFilled /> : <StarOutlined />}
+              onClick={async () => {
+                try {
+                  const res: any = await superviseApi.toggleAttention(record.instanceId);
+                  message.success(res?.data ? '已关注' : '已取消关注');
+                  actionRef.current?.reload();
+                } catch (e: any) {
+                  message.error(e?.msg || e?.message || '操作失败');
+                }
+              }}
+            />
+          </Tooltip>,
         ];
       },
     },
@@ -158,7 +183,7 @@ const Supervise: React.FC = () => {
           { key: 'all', label: '全部' },
           { key: 'todo', label: `未督办（${count}）` },
           { key: 'done', label: '已督办' },
-          { key: 'supervised', label: '我被督办' },
+          { key: 'attention', label: '我的关注' },
         ]}
       />
       <StandardTable<SuperviseItem>

@@ -41,6 +41,7 @@ import {
   getToken,
   setButtons,
   getButtons,
+  getRoutes,
   isModelViewMenuCode,
   isModelAaeMenuCode,
 } from '@/utils/authority';
@@ -620,20 +621,36 @@ export function render(oldRender: () => void) {
         if (statusOf(lastErr) === 401) {
           pushToLoginWithRedirect();
         } else {
-          console.error('动态菜单拉取失败（已重试）：', lastErr);
-          message.error('菜单加载失败（网络/服务波动），正在自动刷新恢复...');
-          extraRoutes = [];
-          // 自动恢复：非 401 的瞬时失败（服务重启窗口/代理抖动）重试 3 次仍失败时，
-          // 若直接进应用会得到「空菜单 + 404 死页」，用户只能手动刷新。
-          // 这里延时 2s 自动刷新一次；用 sessionStorage 做guard，避免刷新后仍失败导致循环。
-          try {
-            const guardKey = 'menu_reload_guard';
-            if (!sessionStorage.getItem(guardKey)) {
-              sessionStorage.setItem(guardKey, String(Date.now()));
-              setTimeout(() => window.location.reload(), 2000);
+          // ⚠️ 动态菜单接口（/blade-system/menu/routes）在 dev 长期因 blade-system 注册抖动而 404，
+          // 而登录时已把同一份路由落盘到 sword-routes（Login.tsx setRoutes）。
+          // 旧实现直接 extraRoutes=[] + 2s 后 reload：reload 并不会让 blade-system 恢复，
+          // 反而打断首次导航（page.goto ERR_ABORTED）、把「直接访问 /workflow/supervise」
+          // 等深链渲染成门户首页。改为优先用缓存路由继续构建路由表；只有无 token 或
+          // 缓存为空（真正的首次登录尚未落盘）才保留 reload 兜底。
+          const cached = getToken() ? getRoutes() : [];
+          if (cached.length) {
+            console.warn('动态菜单拉取失败，回退 sword-routes 缓存（%d 条）', cached.length);
+            extraRoutes = formatRoutes(cached);
+            // 按钮数据同理：缓存有就继续用，没有再尝试拉一次（下方按钮分支会处理）
+            // 清掉历史 guard：本次已用缓存恢复，不应让旧 guard 挡住下次真实故障的 reload
+            try {
+              sessionStorage.removeItem('menu_reload_guard');
+            } catch {
+              /* ignore */
             }
-          } catch (e) {
-            console.warn('设置自动刷新 guard 失败', e);
+          } else {
+            console.error('动态菜单拉取失败（已重试）：', lastErr);
+            message.error('菜单加载失败（网络/服务波动），正在自动刷新恢复...');
+            extraRoutes = [];
+            try {
+              const guardKey = 'menu_reload_guard';
+              if (!sessionStorage.getItem(guardKey)) {
+                sessionStorage.setItem(guardKey, String(Date.now()));
+                setTimeout(() => window.location.reload(), 2000);
+              }
+            } catch (e) {
+              console.warn('设置自动刷新 guard 失败', e);
+            }
           }
         }
       } else {

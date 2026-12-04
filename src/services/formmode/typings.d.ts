@@ -2,6 +2,28 @@
  * 表单建模模块类型定义
  */
 
+/** 表单外键配置（对应 FormForeignKey 实体） */
+export interface FormForeignKey {
+  id?: number;
+  formId?: number | string;
+  /** 0=主表，>0=明细表号 */
+  detailTable?: number;
+  fieldCode?: string;
+  mainTable?: string;
+  mainField?: string;
+}
+
+/** 表单索引配置（对应 FormIndex 实体；前端用数组编辑，保存时由后端统一序列化） */
+export interface FormIndex {
+  id?: number;
+  formId?: number | string;
+  /** 0=主表，>0=明细表号 */
+  detailTable?: number;
+  indexName?: string;
+  indexFieldCodeList?: string[];
+  indexType?: string;
+}
+
 // ==================== 枚举定义 ====================
 
 /** 字段HTML类型（fieldHtmlType）编码，与字段类型单一来源保持一致 */

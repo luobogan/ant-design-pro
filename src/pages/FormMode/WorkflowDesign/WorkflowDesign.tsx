@@ -590,7 +590,7 @@ const WorkflowDesignPage: React.FC = () => {
     loadMeta(def);
     try {
       const [nodeRes, linkRes, bpmnRes] = await Promise.all([
-        listNodes(def.id!),
+        listNodes(def.id!, true),
         listLinks(def.id!),
         getBpmn(def.id!),
       ]);
@@ -631,7 +631,7 @@ const WorkflowDesignPage: React.FC = () => {
 
   const refreshNodes = () => {
     if (current?.id == null) return;
-    listNodes(current.id)
+    listNodes(current.id, true)
       .then((r: any) => setNodes(pickPayload(r) || []))
       .catch(() => {});
   };

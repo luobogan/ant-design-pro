@@ -580,6 +580,17 @@ export const isSettingConfigured = (def: SettingDef, val: any): boolean => {
   });
 };
 
+/** 已配置条数：附加操作/菜单/字段数组按数组长度，其余按 1 项计。 */
+export const settingConfiguredCount = (def: SettingDef, val: any): number => {
+  if (def.key === 'preOperate' || def.key === 'postOperate') {
+    return extraOperateCount(val);
+  }
+  if (!isSettingConfigured(def, val)) return 0;
+  const first = def.fields[0]?.name;
+  const fv = first ? val?.[first] : undefined;
+  return Array.isArray(fv) ? fv.length : 1;
+};
+
 /** 设置项的一句话摘要（列表单元格展示） */
 export const settingSummary = (def: SettingDef, val: any): string => {
   if (val == null) return '';
@@ -618,14 +629,12 @@ export const settingSummary = (def: SettingDef, val: any): string => {
 export const configuredBadges = (node?: WfProcessNode | null): string[] => {
   const s = nodeSettings(node);
   const out: string[] = [];
-  if (isExtraOperateConfigured(s.preOperate)) out.push('前附加操作');
-  if (isExtraOperateConfigured(s.postOperate)) out.push('后附加操作');
-  if (s.timeout?.hours > 0) out.push('超时设置');
-  if (s.subflow?.flowKey) out.push('子流程');
-  if (s.appointFlow?.mode) out.push('指定流转');
-  if (Array.isArray(s.operateMenu?.menus) && s.operateMenu.menus.length) out.push('操作菜单');
-  if (s.exceptionHandle?.way) out.push('异常处理');
-  if (s.secondAuth?.required) out.push('二次认证');
-  if (s.fieldCheck?.script) out.push('字段校验');
+  if (s.formContent?.mode) out.push('表单内容');
+  SETTING_DEFS.forEach((def) => {
+    // 结束节点上多数设置不生效，不把它们算进角标，避免误导
+    if (String(node?.nodeType) === '3' && def.key !== 'titleDisplay') return;
+    const count = settingConfiguredCount(def, s[def.key]);
+    if (count > 0) out.push(count > 1 ? `${def.label}×${count}` : def.label);
+  });
   return out;
 };

@@ -16,7 +16,7 @@ import {
   Tabs,
   Tag,
 } from 'antd';
-import { CheckCircleFilled, SettingOutlined } from '@ant-design/icons';
+import { SettingOutlined } from '@ant-design/icons';
 import { WfNodeOperator, WfProcessNode } from '@/services/workflow';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { getWfNodeExt, setWfNodeExt, WfFieldPerm } from './bpmnExtension';
@@ -26,7 +26,13 @@ import NodeOperatorModal, { describeOperatorCondition } from './NodeOperatorModa
 import NodeOperateMenuModal from './NodeOperateMenuModal';
 import NodeExtraOperateModal from './NodeExtraOperateModal';
 import { FormFieldBrief } from './LinkInfoPanel';
-import { isSettingConfigured, SETTING_DEFS, SettingDef, SettingField } from './nodeSettings';
+import {
+  isSettingConfigured,
+  SETTING_DEFS,
+  settingConfiguredCount,
+  SettingDef,
+  SettingField,
+} from './nodeSettings';
 import {
   BHXJ,
   MERGE_TYPES,
@@ -719,13 +725,31 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       ) : null}
       <div style={{ border: '1px solid var(--th-border, #f0f0f0)', borderRadius: 6, overflow: 'hidden' }}>
         <div style={ROW_STYLE}>
-          <span>表单内容</span>
-          <span style={{ color: 'var(--th-primary, #1677ff)' }}>
-            {settings.formContent?.mode
-              ? FORM_CONTENT_OPTIONS.find((o) => o.value === settings.formContent?.mode)?.label ||
-                String(settings.formContent?.mode)
-              : '未设置'}
-          </span>
+          <span>表单布局设计</span>
+          <Space size={4}>
+            {settings.formContent?.mode ? (
+              <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                已设置 ·{' '}
+                {FORM_CONTENT_OPTIONS.find((o) => o.value === settings.formContent?.mode)?.label ||
+                  String(settings.formContent?.mode)}
+              </Tag>
+            ) : (
+              <Tag style={{ marginInlineEnd: 0, color: 'var(--th-text-quaternary, #bbb)' }}>未设置</Tag>
+            )}
+            <Button
+              type="link"
+              size="small"
+              disabled={!formId || !nodeKey}
+              onClick={() => {
+                if (!nodeKey) return;
+                // 与「节点信息 → 设计」同一入口：先选显示模式，再进入 Excel 布局设计器
+                if (onDesignFormContent && node) onDesignFormContent(node);
+                else onOpenLayout?.(nodeKey);
+              }}
+            >
+              设计
+            </Button>
+          </Space>
         </div>
         {visibleSettingDefs.map((d) => (
           <div key={d.key} style={ROW_STYLE}>
@@ -742,48 +766,31 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
                   else setSettingKey(d.key);
                 }}
               />
-              {isConfigured(d) && <CheckCircleFilled style={{ color: 'var(--th-success, #52c41a)' }} />}
+              {isConfigured(d) ? (
+                <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                  已设置{settingConfiguredCount(d, settings[d.key]) > 1
+                    ? ` · ${settingConfiguredCount(d, settings[d.key])} 项`
+                    : ''}
+                </Tag>
+              ) : (
+                <Tag style={{ marginInlineEnd: 0, color: 'var(--th-text-quaternary, #bbb)' }}>未设置</Tag>
+              )}
             </Space>
           </div>
         ))}
       </div>
       <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 6 }}>
         设置项即时写入节点扩展属性（extJson.settings），点击齿轮图标配置。
+        {!formId ? ' 该流程尚未绑定表单，无法设计表单布局。' : formName ? ` 当前绑定表单：${formName}。` : ''}
       </div>
     </>
-  );
-
-  const layoutTab = (
-    <div>
-      <Button
-        type="primary"
-        size="small"
-        disabled={!formId || !nodeKey}
-        onClick={() => {
-          if (!nodeKey) return;
-          // 与「节点信息 → 设计」保持一致：先弹「设置表单内容」弹框（显示模式 / 显示模板设置），
-          // 再由框内「初始化 / 显示模板」进入 Excel 布局设计器。未接线时才回退为直接进设计器。
-          if (onDesignFormContent && node) onDesignFormContent(node);
-          else onOpenLayout?.(nodeKey);
-        }}
-      >
-        {onDesignFormContent ? '设置表单内容' : '生成表单布局'}
-        {node ? `（${node.nodeName}）` : ''}
-      </Button>
-      {!formId && (
-        <div style={{ color: 'var(--th-text-tertiary, #999)', marginTop: 8, fontSize: 12 }}>
-          该流程尚未绑定表单，无法生成 Excel 布局
-        </div>
-      )}
-      {formName && <div style={{ color: 'var(--th-text-tertiary, #888)', marginTop: 8, fontSize: 12 }}>当前绑定表单：{formName}</div>}
-    </div>
   );
 
   return (
     <>
       <Tabs
         size="small"
-        activeKey={activeTab}
+        activeKey={activeTab === 'layout' ? 'settings' : activeTab}
         onChange={onTabChange}
         items={[
           { key: 'base', label: '基本属性', children: baseTab },
@@ -793,7 +800,6 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
           // 此页签若保留，用户在此的修改会被下一次布局保存覆盖（互相打架）。
           // permTab / savePerms / permMap 相关代码保留，便于后续恢复。
           { key: 'settings', label: '节点设置', children: settingsTab },
-          { key: 'layout', label: '表单布局', children: layoutTab },
         ]}
       />
 
