@@ -2,28 +2,6 @@
  * 表单建模模块类型定义
  */
 
-/** 表单外键配置（对应 FormForeignKey 实体） */
-export interface FormForeignKey {
-  id?: number;
-  formId?: number | string;
-  /** 0=主表，>0=明细表号 */
-  detailTable?: number;
-  fieldCode?: string;
-  mainTable?: string;
-  mainField?: string;
-}
-
-/** 表单索引配置（对应 FormIndex 实体；前端用数组编辑，保存时由后端统一序列化） */
-export interface FormIndex {
-  id?: number;
-  formId?: number | string;
-  /** 0=主表，>0=明细表号 */
-  detailTable?: number;
-  indexName?: string;
-  indexFieldCodeList?: string[];
-  indexType?: string;
-}
-
 // ==================== 枚举定义 ====================
 
 /** 字段HTML类型（fieldHtmlType）编码，与字段类型单一来源保持一致 */
@@ -513,4 +491,32 @@ export interface BrowserTypeInfo {
   url?: string;
   /** 类型描述 */
   description?: string;
+}
+
+/** 表单外键配置（元数据配置，不生成物理外键约束） */
+export interface FormForeignKey {
+  id?: string | number;
+  formId?: string;
+  /** 0=主表，>0=明细表序号 */
+  detailTable?: number;
+  /** 本表外键字段编码 */
+  fieldCode: string;
+  /** 外键主表名 */
+  mainTable: string;
+  /** 外键主键字段 */
+  mainField: string;
+}
+
+/** 表单索引配置 */
+export interface FormIndex {
+  id?: string | number;
+  formId?: string;
+  /** 0=主表，>0=明细表序号 */
+  detailTable?: number;
+  /** 索引名称 */
+  indexName: string;
+  /** normal | unique */
+  indexType: string;
+  /** 索引字段编码列表（UI 使用数组，提交时逗号拼接） */
+  indexFieldCodeList: string[];
 }

@@ -38,14 +38,8 @@ import {
   Alert,
 } from 'antd';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import {
-  formApi,
-  fieldApi,
-  fieldOptionApi,
-  workflowBillApi,
-  formForeignKeyApi,
-  formIndexApi,
-} from '@/services/formmode';
+import { formApi, fieldApi, fieldOptionApi, workflowBillApi } from '@/services/formmode';
+import { formForeignKeyApi, formIndexApi } from '@/services/formmode/dbConfigApi';
 import { getFormDir, listModeDirs, moveFormToDir, type ModeDir } from '@/services/formmode/modeDirApi';
 import type {
   WorkflowBill,
@@ -1453,7 +1447,10 @@ const TableDesign: React.FC<TableDesignProps> = ({
   };
 
   // 字段类型列（主表/明细表共用同一份配置，避免两侧漂移）
-  const buildFieldHtmlTypeColumn = (change: (index: number, field: string, value: any) => void) => ({
+  const buildFieldHtmlTypeColumn = (
+    change: (index: number, field: string, value: any) => void,
+    isDetail: boolean,
+  ) => ({
     title: '字段类型',
     dataIndex: 'fieldHtmlType',
     key: 'fieldHtmlType',
@@ -1465,7 +1462,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
         onChange={(val) => applyFieldHtmlTypeChange(index, record, change, val)}
         style={{ width: '100%' }}
         bordered={false}
-        disabled={record.isSystemField === 1 || isFieldLocked(record)}
+        disabled={record.isSystemField === 1
+          || (isDetail ? isDetailFieldLocked(record) : isFieldLocked(record))}
       >
         {getFieldHtmlTypeOptions().map((o) => (
           <Select.Option key={o.value} value={o.value}>{stripOptionPrefix(o.label)}</Select.Option>
@@ -1500,11 +1498,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
       if (htmlType === 3) {
         const currentLabel = getBrowserTypeLabel(effectiveType) || '未知类型';
         const systemLocked = record.isSystemField === 1;
+        // 预览与修改分离：有数据或系统字段时禁止改类型，但预览始终可用
+        const typeLocked = systemLocked || (isDetail ? isDetailFieldLocked(record) : isFieldLocked(record));
         return (
           <div style={{ display: 'inline-block', width: '100%', position: 'relative' }}>
             <div
               onClick={(e) => {
-                if (systemLocked) return;
                 e.stopPropagation();
                 e.preventDefault();
                 setBrowserPreviewField({ label: currentLabel, type: effectiveType || 1 });
@@ -1512,11 +1511,11 @@ const TableDesign: React.FC<TableDesignProps> = ({
               }}
               style={{
                 position: 'absolute', top: 0, left: 0, width: 'calc(100% - 28px)', height: '100%',
-                zIndex: 2, cursor: systemLocked ? 'default' : 'pointer', display: 'flex', alignItems: 'center',
-                color: systemLocked ? '#999' : '#1890ff', textDecoration: systemLocked ? 'none' : 'underline',
+                zIndex: 2, cursor: 'pointer', display: 'flex', alignItems: 'center',
+                color: '#1890ff', textDecoration: 'underline',
                 paddingLeft: 8, fontSize: 13,
               }}
-              title={systemLocked ? '系统字段不可修改' : '点击预览'}
+              title="点击预览"
             >
               {currentLabel}
             </div>
@@ -1526,14 +1525,14 @@ const TableDesign: React.FC<TableDesignProps> = ({
               onChange={handleTypeChange}
               style={{ width: '100%', opacity: 0 }}
               bordered={false}
-              disabled={record.isSystemField === 1 || isFieldLocked(record)}
+              disabled={typeLocked}
               suffixIcon={null}
             >
               {options}
             </Select>
             <div
               onClick={(e) => {
-                if (systemLocked) return;
+                if (typeLocked) return;
                 e.stopPropagation();
                 e.preventDefault();
                 setPickerContext({
@@ -1547,10 +1546,10 @@ const TableDesign: React.FC<TableDesignProps> = ({
               }}
               style={{
                 position: 'absolute', top: 0, right: 0, width: 28, height: '100%',
-                zIndex: 2, cursor: systemLocked ? 'default' : 'pointer', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', color: systemLocked ? '#ccc' : '#999', background: '#fff',
+                zIndex: 2, cursor: typeLocked ? 'default' : 'pointer', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', color: typeLocked ? '#ccc' : '#999', background: '#fff',
               }}
-              title={systemLocked ? '系统字段不可修改' : '点击选择浏览按钮类型'}
+              title={typeLocked ? '字段已有数据或系统字段，不可修改' : '点击选择浏览按钮类型'}
             >
               <DownOutlined />
             </div>
@@ -1564,7 +1563,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
           onChange={handleTypeChange}
           style={{ width: '100%' }}
           bordered={false}
-          disabled={record.isSystemField === 1 || isFieldLocked(record) || !htmlType}
+          disabled={record.isSystemField === 1
+            || (isDetail ? isDetailFieldLocked(record) : isFieldLocked(record))
+            || !htmlType}
         >
           {options}
         </Select>
@@ -1613,7 +1614,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         />
       ),
     },
-    buildFieldHtmlTypeColumn(handleFieldChange),
+    buildFieldHtmlTypeColumn(handleFieldChange, false),
     buildFieldTypeColumn(handleFieldChange, false),
     {
       title: '数据库类型',
@@ -1718,7 +1719,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         )
       ),
     },
-  ], [handleFieldChange, isFieldLocked]);
+  ], [handleFieldChange, isFieldLocked, isDetailFieldLocked]);
 
   // 表格行选择配置
   const rowSelection = {
@@ -1773,7 +1774,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         />
       ),
     },
-    buildFieldHtmlTypeColumn(handleDetailFieldChange),
+    buildFieldHtmlTypeColumn(handleDetailFieldChange, true),
     buildFieldTypeColumn(handleDetailFieldChange, true),
     {
       title: '数据库类型',
@@ -1878,7 +1879,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         )
       ),
     },
-  ], [handleDetailFieldChange, isDetailFieldLocked]);
+  ], [handleDetailFieldChange, isFieldLocked, isDetailFieldLocked]);
 
   // 获取当前激活明细表的行选择配置
   const getDetailRowSelection = () => {
