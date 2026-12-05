@@ -181,6 +181,9 @@ export function buildSubmitValues(
  * <p>历史数据里两种键都可能存在：旧办理页（FieldRenderer）与测试页顶部场景表单
  * 写的是字段名键；Excel 布局路径写的是坐标键。ExcelPreview 的 initialValues 按坐标读，
  * 故这里把字段名键补成坐标键（坐标键已有值时以坐标键为准，不覆盖）。</p>
+ *
+ * <p>明细表支持 detailRows（物理明细表读回）多行展开：dt{idx}__r{n}__ 坐标键，
+ * 与 collectDetailRows 写入口径对称；同时兼容旧的单行 dt{idx}__{fieldName} 键。</p>
  */
 export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
   if (!layoutData || !data) return data || {};
@@ -211,6 +214,9 @@ export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
     const sub = detailTables[k];
     const sheets = sub?.sheets;
     if (!sheets) return;
+    // 多行明细：detailRows[idx] = [{字段:值}, ...]（物理明细表读回口径），
+    // 逐行展开成 dt{idx}__r{n}__{sheetId}__{r}__{c}，与 collectDetailRows 的收集口径对称。
+    const rows: AnyObj[] = Array.isArray(data.detailRows?.[k]) ? data.detailRows[k] : [];
     (sub.sheetOrder || Object.keys(sheets)).forEach((sid: string) => {
       const sheet = sheets[sid];
       const cellData = sheet?.cellData || {};
@@ -218,9 +224,17 @@ export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
         Object.entries((rowData as AnyObj) || {}).forEach(([c, cell]) => {
           const meta = (cell as any)?.fieldMeta;
           if (!isFieldMeta(meta)) return;
-          const byName = data[`dt${idx}__${meta.fieldName}`];
+          const fieldName = String(meta.fieldName);
+          // ① 多行明细：每行独立命名空间
+          rows.forEach((row, n) => {
+            const v = row?.[fieldName];
+            if (isBlank(v)) return;
+            const cellKey = `dt${idx}__r${n}__${sheet.id ?? sid}__${r}__${c}`;
+            if (isBlank(out[cellKey])) out[cellKey] = v;
+          });
+          // ② 兼容旧的单行字段名键 dt{idx}__{fieldName}（只对应首行）
+          const byName = data[`dt${idx}__${fieldName}`];
           if (isBlank(byName)) return;
-          // 明细表：字段名键只对应首行（row 0）
           const cellKey = `dt${idx}__r0__${sheet.id ?? sid}__${r}__${c}`;
           if (isBlank(out[cellKey])) out[cellKey] = byName;
         });

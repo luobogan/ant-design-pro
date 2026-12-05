@@ -800,6 +800,41 @@ export const formDataApi = {
   },
 
   /**
+   * 读取明细表物理行（编辑态多行回显）：返回 { 明细表号: [行数据] }
+   */
+  getDetailData: async (formId: string, dataId: string) => {
+    return request<BladeResponse<Record<string, any[]>>>(
+      `${FORM_DATA_BASE_URL}/by-form/detail?formId=${formId}&dataId=${dataId}`,
+      { method: 'GET' },
+    );
+  },
+
+  /**
+   * Excel 批量导入预览（不落库）：表单字段映射 + 流程级无需导入字段过滤
+   */
+  previewExcelImport: async (formId: string, file: File, skipFields?: string[], detailTable?: number) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (skipFields?.length) form.append('skipFields', skipFields.join(','));
+    if (detailTable != null) form.append('detailTable', String(detailTable));
+    return request<BladeResponse<any>>(`${FORM_DATA_BASE_URL}/${formId}/excel-import`, {
+      method: 'POST',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+
+  /**
+   * 确认 Excel 导入：批量写入业务表
+   */
+  confirmExcelImport: async (formId: string, rows: any[]) => {
+    return request<BladeResponse<number>>(`${FORM_DATA_BASE_URL}/${formId}/excel-import/confirm`, {
+      method: 'POST',
+      data: rows,
+    });
+  },
+
+  /**
    * 获取表单字段定义
    */
   getFieldDefinitions: async (formId: string) => {

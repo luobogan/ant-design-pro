@@ -130,6 +130,11 @@
           "isAttr": true
         },
         {
+          "name": "isDefault",
+          "type": "String",
+          "isAttr": true
+        },
+        {
           "name": "conditionCn",
           "type": "String",
           "isAttr": true
@@ -241,6 +246,11 @@
         },
         {
           "name": "isMustPass",
+          "type": "String",
+          "isAttr": true
+        },
+        {
+          "name": "isDefault",
           "type": "String",
           "isAttr": true
         },

@@ -221,7 +221,9 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
     try {
       const ext = getWfNodeExt(element) || {};
       const next: any = { ...ext };
-      if (patch.nodeType != null) next.nodeType = String(patch.nodeType);
+      // 网关类型由 BPMN 元素决定；忽略任何试图改写它的提交，避免本地 nodes 与画布漂移
+      const gatewayElement = String(element.businessObject?.$type || '').includes('Gateway');
+      if (patch.nodeType != null && !gatewayElement) next.nodeType = String(patch.nodeType);
       if (patch.signOrder != null) next.signOrder = String(patch.signOrder);
       if (patch.mergeType != null) next.mergeType = String(patch.mergeType);
       if (patch.sortOrder != null) next.sortOrder = String(patch.sortOrder);
@@ -230,7 +232,8 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       if (patch.nodeName != null && element.businessObject?.name !== patch.nodeName) {
         modeler.get('modeling').updateProperties(element, { name: patch.nodeName });
       }
-      onPatch?.(nodeKey, patch);
+      const safePatch = gatewayElement ? { ...patch, nodeType: undefined } : patch;
+      onPatch?.(nodeKey, safePatch);
     } catch {
       message.error('保存失败');
     }
@@ -407,12 +410,21 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
           } as any)
         : undefined;
 
+  /** 网关（nodeType=7）：引擎自动流转，不生成任务，操作者/节点设置均不适用 */
+  const isGatewayNode = (r: any) => Number(r?.nodeType) === 7;
+  const gatewayNa = (tip: string) => (
+    <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }} title={tip}>
+      —
+    </span>
+  );
+
   /**
    * 前/后附加操作单元格：摘要 + 「设置」。
    * 按——附加操作是独立弹窗（选类型 / 填目标内容 / 写脚本 / 失败处理），
    * 行内单行输入框既装不下也无法表达类型与失败策略。
    */
   const renderExtraCell = (r: any, field: 'preOperate' | 'postOperate') => {
+    if (isGatewayNode(r)) return gatewayNa('网关不生成任务，附加操作不适用');
     const summary = extraOperateSummary(nodeSettings(r)[field]);
     const onEdit = () =>
       isDraft(r)
@@ -457,19 +469,20 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       align: 'center',
       render: (_: any, r: WfProcessNode) => {
         const draft = isDraft(r);
+        const noDrag = draft || isGatewayNode(r);
         return (
           <span
-            draggable={!draft}
-            title={draft ? '保存后可拖动排序' : '按住拖动调整节点顺序'}
+            draggable={!noDrag}
+            title={draft ? '保存后可拖动排序' : isGatewayNode(r) ? '网关不生成任务，无需排序' : '按住拖动调整节点顺序'}
             style={{
-              cursor: draft ? 'not-allowed' : 'grab',
-              color: draft ? 'var(--th-border, #d9d9d9)' : 'var(--th-text-quaternary, #8c8c8c)',
+              cursor: noDrag ? 'not-allowed' : 'grab',
+              color: noDrag ? 'var(--th-border, #d9d9d9)' : 'var(--th-text-quaternary, #8c8c8c)',
               display: 'inline-flex',
               alignItems: 'center',
             }}
             onClick={(e) => e.stopPropagation()}
             onDragStart={(e) => {
-              if (draft) {
+              if (noDrag) {
                 e.preventDefault();
                 return;
               }
@@ -544,6 +557,10 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
               setDraftRows((prev) => prev.map((d, idx) => (idx === i ? { ...d, nodeType: v } : d)));
             }}
           />
+        ) : isGatewayNode(r) ? (
+          <Tag color="blue" title="网关类型由 BPMN 元素决定，不可修改">
+            网关（自动流转）
+          </Tag>
         ) : (
           <Select
             size="small"
@@ -561,6 +578,9 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       __draftAware: true,
       render: (_: any, r: WfProcessNode) => {
         if (isDraft(r)) return '-';
+        if (isGatewayNode(r)) {
+          return <Tag color="default" title="网关由引擎自动流转，不参与模拟测试">—（自动流转）</Tag>;
+        }
         const ts = r.testStatus;
         if (ts === 1) return <Tag color="green">通过</Tag>;
         if (ts === 2) return <Tag color="red">未通过</Tag>;
@@ -571,6 +591,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       title: '操作者',
       width: 120,
       render: (_: any, r: WfProcessNode) => {
+        if (isGatewayNode(r)) return gatewayNa('网关不生成任务，无需配置操作者');
         const ops = isDraft(r) ? r.operators || [] : operatorsMap[r.nodeKey!] || [];
         const onEdit = () =>
           isDraft(r) ? setOpDraftIndex(r._draftIndex as number) : setOpNodeKey(r.nodeKey!);
@@ -590,6 +611,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       title: '表单内容',
       width: 160,
       render: (_: any, r: WfProcessNode) => {
+        if (isGatewayNode(r)) return gatewayNa('网关不生成任务，无需配置表单内容/布局');
         // 「普通模式」已临时屏蔽，且流程测试 / 模拟运行会校验「表单内容」是否已设置，
         // 故这里**如实展示存储值**：未设置 → 占位「未设置」（会被测试判不通过）；
         // 存量为 normal → 回显灰色「普通模式（已屏蔽）」。
@@ -657,11 +679,9 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
          * 收口为「不适用」并去掉设置入口 —— 相比直接改数据模型（把归档人/归档文案提级到流程定义、
          * endEvent 退回纯连接器）风险低得多，后者仍待 D 组「结束节点配置收敛」单独排期。</p>
          */
-        if (r.nodeType === 3) {
-          return (
-            <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }} title="归档（结束）事件不生成任务，操作菜单不适用">
-              —
-            </span>
+        if (r.nodeType === 3 || isGatewayNode(r)) {
+          return gatewayNa(
+            isGatewayNode(r) ? '网关不生成任务，操作菜单不适用' : '归档（结束）事件不生成任务，操作菜单不适用',
           );
         }
         const labels = operateMenuLabels(nodeSettings(r).operateMenu);
@@ -697,6 +717,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
       title: def.label,
       width: 140,
       render: (_: any, r: WfProcessNode) => {
+        if (isGatewayNode(r)) return gatewayNa(`网关不生成任务，${def.label}不适用`);
         const val = nodeSettings(r)[def.key];
         const done = isSettingConfigured(def, val);
         const onSet = () =>
@@ -719,26 +740,30 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
     {
       title: '超时设置',
       width: 110,
-      render: (_: any, r: WfProcessNode) =>
-        isDraft(r) ? (
+      render: (_: any, r: WfProcessNode) => {
+        if (isGatewayNode(r)) return gatewayNa('网关不生成任务，超时规则不适用');
+        return isDraft(r) ? (
           <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>草稿</span>
         ) : (
           <Button type="link" size="small" onClick={() => setTimeoutNode(r)}>
             超时规则
           </Button>
-        ),
+        );
+      },
     },
     {
       title: '自定义操作',
       width: 110,
-      render: (_: any, r: WfProcessNode) =>
-        isDraft(r) ? (
+      render: (_: any, r: WfProcessNode) => {
+        if (isGatewayNode(r)) return gatewayNa('网关不生成任务，自定义操作不适用');
+        return isDraft(r) ? (
           <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>草稿</span>
         ) : (
           <Button type="link" size="small" onClick={() => setCustomNode(r)}>
             自定义操作
           </Button>
-        ),
+        );
+      },
     },
     {
       title: '操作',
@@ -766,7 +791,11 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
             </Button>
             <Popconfirm
               title="移除节点"
-              description="将同时删除该节点的操作者、字段权限、明细权限、出口连线与布局，是否继续？"
+              description={
+                isGatewayNode(r)
+                  ? '将同时删除该网关两侧的出口连线，是否继续？'
+                  : '将同时删除该节点的操作者、字段权限、明细权限、出口连线与布局，是否继续？'
+              }
               okText="删除"
               okButtonProps={{ danger: true }}
               cancelText="取消"

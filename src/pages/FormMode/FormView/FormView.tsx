@@ -1,4 +1,4 @@
-import { PlusOutlined, ReloadOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, DeleteOutlined, EyeOutlined, EditOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useLocation, useNavigate, useParams, useSearchParams } from '@umijs/max';
 import { usePageButtons } from '@/hooks/usePageButtons';
@@ -14,6 +14,8 @@ import {
   Space,
   Table,
   Tag,
+  Upload,
+  Alert,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -58,6 +60,11 @@ const FormDataList: React.FC = () => {
   const [userRightTypes, setUserRightTypes] = useState<number[]>([]);
   // 表单选择器（无 formId 时展示，供菜单入口直接进入）
   const [allForms, setAllForms] = useState<Array<{ id: string; formName: string; status?: number }>>([]);
+  // Excel 批量导入预览（流程级 fieldNotImport 由调用方传入，兼容 URL ?defId=）
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState<any>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [skipFieldsText, setSkipFieldsText] = useState('');
   const [formsLoading, setFormsLoading] = useState(false);
 
   const [pagination, setPagination] = useState({
@@ -294,6 +301,56 @@ const FormDataList: React.FC = () => {
     });
   };
 
+  // Excel 导入：预览（不落库）→ 确认批量写库
+  const handleImportPreview = async (file: File) => {
+    if (!formId) return false;
+    setImportLoading(true);
+    try {
+      // 优先用 URL ?defId= 指定的流程级 fieldNotImport；无 defId 时用弹窗手填
+      const defId = searchParams.get('defId');
+      let skips = skipFieldsText
+        .split(/[,，;；\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (defId) {
+        try {
+          const { getProcessSettings } = await import('@/services/workflow');
+          const res: any = await getProcessSettings(defId, 'function');
+          const cfg = res?.data ?? res ?? {};
+          if (Array.isArray(cfg.fieldNotImport) && cfg.fieldNotImport.length) {
+            skips = Array.from(new Set([...skips, ...cfg.fieldNotImport]));
+          }
+        } catch (e) {
+          console.warn('读取流程级导入规则失败，使用手填字段', e);
+        }
+      }
+      const res: any = await dataApi.previewExcelImport(formId, file, skips);
+      setImportPreview(res?.data ?? res);
+      setImportOpen(true);
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || 'Excel 解析失败');
+    } finally {
+      setImportLoading(false);
+    }
+    return false; // 阻止 antd Upload 自动上传
+  };
+
+  const handleImportConfirm = async () => {
+    if (!formId || !importPreview?.rows?.length) return;
+    setImportLoading(true);
+    try {
+      const res: any = await dataApi.confirmExcelImport(formId, importPreview.rows);
+      message.success(`成功导入 ${res?.data ?? 0} 条`);
+      setImportOpen(false);
+      setImportPreview(null);
+      fetchData();
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || '导入失败');
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
   // 动态生成表格列
   const generateColumns = (): ColumnsType<FormDataRecord> => {
     const columns: ColumnsType<FormDataRecord> = [
@@ -416,6 +473,13 @@ const FormDataList: React.FC = () => {
               新增
             </Button>
           )}
+          {hasPermission('formmode_add') && (
+            <Upload accept=".xlsx" showUploadList={false} beforeUpload={handleImportPreview}>
+              <Button icon={<UploadOutlined />} loading={importLoading}>
+                Excel 导入
+              </Button>
+            </Upload>
+          )}
           <Button icon={<ReloadOutlined />} onClick={handleRefresh}>
             刷新
           </Button>
@@ -467,6 +531,50 @@ const FormDataList: React.FC = () => {
           }}
         />
       </Card>
+
+      <Modal
+        title="Excel 批量导入预览"
+        open={importOpen}
+        onCancel={() => { setImportOpen(false); setImportPreview(null); }}
+        onOk={handleImportConfirm}
+        okText={`确认导入 ${importPreview?.rows?.length ?? 0} 条`}
+        okButtonProps={{ loading: importLoading, disabled: !importPreview?.rows?.length }}
+        width={900}
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="表头需与表单字段名或数据库列名一致；未匹配列、流程级「无需导入字段」及只读字段会被跳过。"
+        />
+        <div style={{ marginBottom: 12 }}>
+          <span style={{ marginRight: 8 }}>无需导入字段（逗号分隔）：</span>
+          <Input
+            style={{ width: 420 }}
+            placeholder="如 flowno,remark"
+            value={skipFieldsText}
+            onChange={(e) => setSkipFieldsText(e.target.value)}
+          />
+        </div>
+        <Table
+          size="small"
+          rowKey={(r: any) => String(r._excelRow ?? Math.random())}
+          dataSource={importPreview?.rows ?? []}
+          pagination={{ pageSize: 5 }}
+          columns={[
+            { title: 'Excel行', dataIndex: '_excelRow', width: 80 },
+            ...Object.keys(importPreview?.rows?.[0] ?? {})
+              .filter((k) => k !== '_excelRow')
+              .slice(0, 8)
+              .map((k) => ({ title: k, dataIndex: k, ellipsis: true })),
+          ]}
+        />
+        {!!importPreview?.skippedFields?.length && (
+          <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
+            已跳过列：{importPreview.skippedFields.join('、')}
+          </div>
+        )}
+      </Modal>
     </PageContainer>
   );
 };

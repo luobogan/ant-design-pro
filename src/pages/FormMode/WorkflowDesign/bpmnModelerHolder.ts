@@ -9,9 +9,17 @@
  */
 
 let activeModeler: any = null;
+const listeners = new Set<(modeler: any) => void>();
 
 export const setActiveModeler = (modeler: any): void => {
   activeModeler = modeler;
+  listeners.forEach((listener) => listener(modeler));
 };
 
 export const getActiveModeler = (): any => activeModeler;
+
+/** 画布就绪/销毁通知；面板可借此在晚挂载或画布重建后重新读取 BPMN 配置 */
+export const onActiveModelerChange = (listener: (modeler: any) => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};

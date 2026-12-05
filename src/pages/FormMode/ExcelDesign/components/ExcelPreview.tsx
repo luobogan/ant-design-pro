@@ -1,7 +1,8 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useProcessRuntimeSettings } from '@/pages/FormMode/WorkflowDesign/settings/useProcessRuntimeSettings';
+import { dataApi } from '@/services/formmode';
 import dayjs from 'dayjs';
-import { Modal, Button, Space, Typography, Form, Input, Select, DatePicker, Checkbox, Radio, InputNumber, Tag, message, Table, Segmented } from 'antd';
+import { Modal, Button, Space, Typography, Form, Input, Select, DatePicker, Checkbox, Radio, InputNumber, Tag, message, Table, Segmented, Upload, Alert } from 'antd';
 import {
   PrinterOutlined,
   DownloadOutlined,
@@ -14,6 +15,7 @@ import {
   DeleteOutlined,
   CopyOutlined,
   InfoCircleOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 // 布局级代码块（可执行脚本）：按表单加载时 loadScript() 注入执行脚本的行为
 import { LAYOUT_SCRIPT_HOST_ID, getLayoutScript, runLayoutScript } from '../utils/runLayoutScript';
@@ -1868,6 +1870,7 @@ const DetailBlock: React.FC<{
   /** 节点字段权限解析器（审批态渲染包下发，detail 同主表按字段名解析） */
   nodePermission?: NodePermissionResolver;
   onAddRow: () => void;
+  onImportExcel?: () => void;
   onCopyRow: (rowIdx: number) => void;
   onDeleteRow: (rowIdx: number) => void;
   /** 已选中的行号（批量删除，按check_mode_{groupid}） */
@@ -1891,6 +1894,7 @@ const DetailBlock: React.FC<{
   readOnly,
   nodePermission,
   onAddRow,
+  onImportExcel,
   onCopyRow,
   onDeleteRow,
   selectedRows,
@@ -2037,6 +2041,11 @@ const DetailBlock: React.FC<{
           >
             删除选中{selected.length > 0 ? `(${selected.length})` : ''}
           </Button>
+          {onImportExcel && (
+            <Button size="small" icon={<UploadOutlined />} onClick={onImportExcel} disabled={detailReadOnly}>
+              Excel 导入
+            </Button>
+          )}
           <Button size="small" type="dashed" icon={<PlusOutlined />} onClick={onAddRow} disabled={detailReadOnly}>
             新增行
           </Button>
@@ -2295,12 +2304,113 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   const [formValues, setFormValues] = useState<Record<string, any>>(() => initialValues ?? {});
   const [errors, setErrors] = useState<Record<string, boolean>>({});
 
+  // ── 明细表 Excel 导入（P1）：上传 → 预览 → 确认写入 dt{idx}__r{n}__ 坐标键 ──
+  const [detailImportIdx, setDetailImportIdx] = useState<number | null>(null);
+  const [detailImportPreview, setDetailImportPreview] = useState<any>(null);
+  const [detailImportLoading, setDetailImportLoading] = useState(false);
+
+  const handleDetailImportFile = useCallback(async (file: File) => {
+    const idx = detailImportIdx;
+    if (idx == null || !formId) return false;
+    setDetailImportLoading(true);
+    try {
+      const res: any = await dataApi.previewExcelImport(String(formId), file, undefined, idx);
+      setDetailImportPreview(res?.data ?? res);
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || 'Excel 解析失败');
+    } finally {
+      setDetailImportLoading(false);
+    }
+    return false;
+  }, [detailImportIdx, formId]);
+
+  const confirmDetailImport = useCallback(() => {
+    const idx = detailImportIdx;
+    const rows = detailImportPreview?.rows;
+    if (idx == null || !Array.isArray(rows) || !rows.length || !layoutData) return;
+    // 用明细表布局的第一批 fieldMeta 单元格坐标作为导入值的落点；
+    // 每个导入行占一个独立命名空间 dt{idx}__r{n}__。
+    const sub = (layoutData as any).detailTables?.[String(idx)];
+    const cells: Array<{ cellKey: string; fieldName: string }> = [];
+    (sub?.sheetOrder || Object.keys(sub?.sheets || {})).forEach((sid: string) => {
+      const sheet = sub?.sheets?.[sid];
+      Object.entries(sheet?.cellData || {}).forEach(([r, rowData]: [string, any]) => {
+        Object.entries(rowData || {}).forEach(([c, cell]: [string, any]) => {
+          const meta = (cell as any)?.fieldMeta;
+          if (meta?.fieldName && (meta.cellType == null || meta.cellType === '' || meta.cellType === 'field')) {
+            cells.push({ cellKey: `${sheet.id ?? sid}__${r}__${c}`, fieldName: String(meta.fieldName) });
+          }
+        });
+      });
+    });
+    setFormValues((prev) => {
+      const next = { ...prev };
+      const offset = detailRowCounts[idx] ?? 1; // 追加到现有行之后
+      rows.forEach((row: any, i: number) => {
+        const n = offset + i;
+        cells.forEach(({ cellKey, fieldName }) => {
+          const v = row[fieldName];
+          if (v !== undefined && v !== null && v !== '') next[`dt${idx}__r${n}__${cellKey}`] = v;
+        });
+      });
+      return next;
+    });
+    setDetailRowCounts((prev) => ({ ...prev, [idx]: (prev[idx] ?? 1) + rows.length }));
+    message.success(`已导入 ${rows.length} 行明细，请核对后保存`);
+    setDetailImportPreview(null);
+    setDetailImportIdx(null);
+  }, [detailImportIdx, detailImportPreview, layoutData, detailRowCounts]);
+
+  const detailImportModal = (
+    <Modal
+      title={`导入明细表 ${detailImportIdx ?? ''} - Excel`}
+      open={detailImportIdx != null}
+      onCancel={() => { setDetailImportIdx(null); setDetailImportPreview(null); }}
+      onOk={confirmDetailImport}
+      okText={`追加 ${detailImportPreview?.rows?.length ?? 0} 行`}
+      okButtonProps={{ disabled: !detailImportPreview?.rows?.length, loading: detailImportLoading }}
+      width={800}
+      destroyOnHidden
+    >
+      <Alert type="info" showIcon style={{ marginBottom: 12 }}
+        message="表头需与明细表字段名一致；导入行会追加到现有明细行之后，请核对后保存。" />
+      <Upload accept=".xlsx" showUploadList={false} beforeUpload={handleDetailImportFile}>
+        <Button icon={<UploadOutlined />} loading={detailImportLoading}>选择 Excel 文件</Button>
+      </Upload>
+      {!!detailImportPreview?.rows?.length && (
+        <Table size="small" style={{ marginTop: 12 }}
+          rowKey={(r: any) => String(r._excelRow ?? Math.random())}
+          dataSource={detailImportPreview.rows}
+          pagination={{ pageSize: 5 }}
+          columns={[
+            { title: '行', dataIndex: '_excelRow', width: 60 },
+            ...Object.keys(detailImportPreview.rows[0] || {})
+              .filter((k) => k !== '_excelRow')
+              .slice(0, 6)
+              .map((k) => ({ title: k, dataIndex: k, ellipsis: true })),
+          ]}
+        />
+      )}
+    </Modal>
+  );
+
   // 弹窗打开时重置（审批态保留注入的初始值）
   useEffect(() => {
     if (open) {
-      setFormValues(initialValues ?? {});
+      const injected = initialValues ?? {};
+      setFormValues(injected);
       setErrors({});
-      setDetailRowCounts({});
+      // 明细多行回显：从 initialValues 的 dt{idx}__r{n}__ 坐标键推断各表明细行数。
+      // 旧实现恒置 {}（默认 1 行），导致保存过的多行明细重开后只显示第一行。
+      const inferred: Record<number, number> = {};
+      Object.keys(injected).forEach((k) => {
+        const m = /^dt(\d+)__r(\d+)__/.exec(k);
+        if (!m) return;
+        const idx = Number(m[1]);
+        const n = Number(m[2]);
+        inferred[idx] = Math.max(inferred[idx] ?? 1, n + 1);
+      });
+      setDetailRowCounts(inferred);
       setDetailSelectedRows({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2608,6 +2718,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               readOnly={readOnly}
               nodePermission={nodePermission}
               onAddRow={() => handleAddDetailRow(b.idx)}
+              onImportExcel={formId && !readOnly ? () => setDetailImportIdx(b.idx) : undefined}
               onCopyRow={(n) => handleCopyDetailRow(b.idx, n)}
               onDeleteRow={(n) => handleDeleteDetailRow(b.idx, n)}
               selectedRows={detailSelectedRows[b.idx] ?? []}
@@ -2669,6 +2780,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               readOnly={readOnly}
               nodePermission={nodePermission}
               onAddRow={() => handleAddDetailRow(b.idx)}
+              onImportExcel={formId && !readOnly ? () => setDetailImportIdx(b.idx) : undefined}
               onCopyRow={(n) => handleCopyDetailRow(b.idx, n)}
               onDeleteRow={(n) => handleDeleteDetailRow(b.idx, n)}
               selectedRows={detailSelectedRows[b.idx] ?? []}
@@ -2817,6 +2929,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
           </div>
           <div className="excel-preview-content">{content}</div>
         </div>
+        {detailImportModal}
       </>
     );
   }
@@ -2839,6 +2952,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
       }}
     >
       {content}
+      {detailImportModal}
     </Modal>
   );
 });

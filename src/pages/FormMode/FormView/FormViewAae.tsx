@@ -8,7 +8,7 @@ import { getFormLayout } from '@/services/formmode/formLayoutApi';
 import type { FormDataFormData } from '@/services/formmode/typings';
 import { useRuntimeFieldPerm } from './hooks/useRuntimeFieldPerm';
 import ExcelPreview, { type ExcelPreviewHandle } from '../ExcelDesign/components/ExcelPreview';
-import { collectFieldValues, expandInitialValues, pickFieldNameValues } from '../ExcelDesign/utils/collectFieldValues';
+import { buildSubmitValues, expandInitialValues } from '../ExcelDesign/utils/collectFieldValues';
 
 /** 把后端 layoutJson（可能是 JSON 字符串）规范成 ExcelPreview 可消费的布局对象 */
 const normalizeLayoutData = (raw: any): any | null => {
@@ -81,7 +81,11 @@ const DataAae: React.FC = () => {
       setFieldConfigured(!!configured);
 
       if (hasData && dataId) {
-        const formData = await dataApi.getById(formId, dataId);
+        const [formData, detailResult] = await Promise.all([
+          dataApi.getById(formId, dataId),
+          // 明细表物理行读回（编辑态多行回显；新数据无 dataId 不发请求）
+          dataApi.getDetailData(formId, dataId).catch(() => ({})),
+        ]);
         if (formData) {
           const values: Record<string, any> = {};
           const valueMap = (formData as any).fieldValues;
@@ -89,6 +93,15 @@ const DataAae: React.FC = () => {
             const key = (field.fieldDbName || field.fieldName) as string;
             values[key] = valueMap ? valueMap[key] : (formData as any)[key];
           });
+          // 明细读回：后端用物理表名作键（formtable_main_9_dt1），
+          // 需转成明细表号（"1"）才能与 expandInitialValues 的 dt{idx}__r{n}__ 口径对齐。
+          const detail = (detailResult as any)?.data ?? detailResult ?? {};
+          const byIdx: Record<string, any[]> = {};
+          Object.keys(detail || {}).forEach((tableName) => {
+            const m = /_dt(\d+)$/.exec(tableName);
+            if (m && Array.isArray(detail[tableName])) byIdx[m[1]] = detail[tableName];
+          });
+          if (Object.keys(byIdx).length) values.detailRows = byIdx;
           setInitialFieldValues(values);
         }
       } else {
@@ -146,7 +159,9 @@ const DataAae: React.FC = () => {
     }
     try {
       setLoading(true);
-      const fieldValues = pickFieldNameValues({ ...values, ...collectFieldValues(layoutData, values) });
+      // buildSubmitValues 同时收集主表字段与明细行（detailRows），
+      // 旧实现 pickFieldNameValues 会丢掉 detailRows → 明细表永不落库
+      const fieldValues = buildSubmitValues(layoutData, values);
       const formData: FormDataFormData = {
         id: isEditMode && dataId ? dataId : undefined,
         formId,

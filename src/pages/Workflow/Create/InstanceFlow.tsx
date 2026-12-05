@@ -1581,11 +1581,20 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                                     {(() => {
                                       const receiverNames =
                                         l.nextHandlerNames?.trim() || resolveHandlerNames(l.nextHandlerIds);
-                                      return receiverNames ? (
-                                        <div style={{ fontSize: 12, color: '#8c8c8c' }}>
-                                          接收人：{receiverNames}
-                                        </div>
-                                      ) : null;
+                                      return (
+                                        <>
+                                          {receiverNames ? (
+                                            <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                                              接收人：{receiverNames}
+                                            </div>
+                                          ) : null}
+                                          {l.routeDecision ? (
+                                            <div style={{ fontSize: 12, color: '#1677ff' }}>
+                                              路由：{l.routeDecision}
+                                            </div>
+                                          ) : null}
+                                        </>
+                                      );
                                     })()}
                                   </div>
                                 ),

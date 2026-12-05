@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Descriptions, Divider, Input, message, Space, Switch, Tag } from 'antd';
 import { WfNodeLink, WfProcessNode } from '@/services/workflow';
 import { FormFieldBrief, LinkChange } from './LinkInfoPanel';
-import { useLinkActions } from './useLinkActions';
+import { isDefaultCapableGateway, useLinkActions } from './useLinkActions';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { findSequenceFlow, getWfLinkExt, setWfLinkExt } from './bpmnExtension';
 
@@ -38,11 +38,13 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
   onChanged,
   onLocate,
 }) => {
-  // 与 LinkInfoPanel 一致：所有节点测试通过后才允许编辑出口属性
-  const allTested = nodes.length > 0 && nodes.every((n) => n.testStatus === 1);
+  // 与 LinkInfoPanel 一致：网关（nodeType=7）由引擎自动流转、没有操作者/表单，
+  // 不参与「模拟运行」测试闸门；若计入会导致 allTested 恒为 false，出口条件永远无法编辑。
+  const testableNodes = nodes.filter((n) => Number(n.nodeType) !== 7);
+  const allTested = testableNodes.length > 0 && testableNodes.every((n) => n.testStatus === 1);
   const locked = !allTested;
 
-  const { openCond, confirmDelete, modal } = useLinkActions(defId, nodes, formFields, {
+  const { openCond, confirmDelete, modal, toggleDefault } = useLinkActions(defId, nodes, formFields, {
     onPatch,
     onChanged,
     locked,
@@ -144,6 +146,21 @@ const LinkDetail: React.FC<LinkDetailProps> = ({
             {currentLink.isMustPass === 1 ? <Tag color="blue">必经</Tag> : '否'}
           </Descriptions.Item>
           <Descriptions.Item label="排序">{currentLink.sortOrder ?? 0}</Descriptions.Item>
+          <Descriptions.Item label="默认出口">
+            {currentLink.isDefault === 1 ? (
+              <Tag color="gold">默认</Tag>
+            ) : (
+              <Button
+                type="link"
+                size="small"
+                style={{ padding: 0 }}
+                disabled={locked || !isDefaultCapableGateway(getActiveModeler(), String(currentLink.fromNodeKey))}
+                onClick={() => toggleDefault(currentLink, true, onPatch)}
+              >
+                设为默认
+              </Button>
+            )}
+          </Descriptions.Item>
           <Descriptions.Item label="流转条件">
             {currentLink.conditionCn || currentLink.conditionExpr || (
               <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>未设置</span>

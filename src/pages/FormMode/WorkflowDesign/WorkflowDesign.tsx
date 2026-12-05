@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import FreePoolSetting from './FreePoolSetting';
-import { Button, Card, Descriptions, Dropdown, Empty, message, Modal, Select, Slider, Space, Switch, Table, Tag, Tabs } from 'antd';
+import { Alert, Button, Card, Descriptions, Dropdown, Empty, message, Modal, Select, Slider, Space, Switch, Table, Tag, Tabs } from 'antd';
 import {
   activateVersion,
   deployDefinition,
@@ -881,8 +881,27 @@ const WorkflowDesignPage: React.FC = () => {
         }
         // 后端发布门禁的非阻断「配置提示」随 msg 返回，管理员需看见以修正配置
         const tip = typeof r?.msg === 'string' && r.msg.includes('配置提示') ? r.msg : '';
-        if (tip) message.warning(tip, 8);
-        else message.success('发布成功');
+        if (tip) {
+          const body = tip.match(/配置提示：([^）]*)/)?.[1] || tip;
+          const items = body.split('；').map((s) => s.trim()).filter(Boolean);
+          Modal.confirm({
+            title: '发布成功，但有配置提示',
+            content: (
+              <div style={{ maxHeight: 320, overflow: 'auto' }}>
+                <div style={{ marginBottom: 6, color: 'var(--th-text-secondary, #666)', fontSize: 12 }}>
+                  请确认以下配置是否符合预期；网关/出口配置不当会造成分支不可解释或流程悬挂。
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {items.map((item: string, i: number) => <li key={i} style={{ marginBottom: 4 }}>{item}</li>)}
+                </ul>
+              </div>
+            ),
+            okText: '我知道了',
+            cancelButtonProps: { style: { display: 'none' } },
+          });
+        } else {
+          message.success('发布成功');
+        }
       })
       .catch((e: any) => message.error(e?.msg || '发布失败'));
   };
@@ -1398,6 +1417,15 @@ const WorkflowDesignPage: React.FC = () => {
             />
           </div>
         )}
+        {current?.procDefId ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 8 }}
+            message="设计器保存只更新草稿，运行期仍读已部署模型"
+            description="网关类型、出口条件/默认出口等改动在「发布」前不会影响实际流转；请勿把草稿与已部署配置混为一谈。"
+          />
+        ) : null}
         <div
           className={`wf-flow-layout${debugProps ? ' debug-props' : ''}`}
           style={{ '--dbg-split': `${debugSplit}%` } as React.CSSProperties}

@@ -163,6 +163,8 @@ export interface WfNodeExt {
 export interface WfLinkExt {
   isReject?: string;
   isMustPass?: string;
+  /** '1'=默认出口；BPMN gateway.default 仍是唯一事实源，此字段只用于展示同步 */
+  isDefault?: string;
   conditionCn?: string;
   sortOrder?: string;
   viaGateway?: string;
@@ -364,6 +366,7 @@ export const getWfLinkExt = (element: any): WfLinkExt | null => {
   return {
     isReject: str(link.isReject),
     isMustPass: str(link.isMustPass),
+    isDefault: str(link.isDefault),
     conditionCn: str(link.conditionCn),
     sortOrder: str(link.sortOrder),
     viaGateway: str(link.viaGateway),
@@ -646,6 +649,7 @@ export const setWfLinkExt = (modeler: any, element: any, ext: WfLinkExt | null) 
   const link = moddle.create('wf:Link', {
     isReject: ext.isReject,
     isMustPass: ext.isMustPass,
+    isDefault: ext.isDefault,
     conditionCn: ext.conditionCn,
     sortOrder: ext.sortOrder,
     viaGateway: ext.viaGateway,

@@ -416,6 +416,8 @@ export interface WfNodeLink {
   toNodeKey?: string;
   isReject?: number;
   isMustPass?: number;
+  /** 是否默认出口 1=是（以 BPMN gateway.default 为事实源） */
+  isDefault?: number;
   conditionExpr?: string;
   conditionCn?: string;
   sortOrder?: number;

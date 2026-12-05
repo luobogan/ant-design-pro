@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -18,7 +18,7 @@ import {
 } from 'antd';
 import { SettingOutlined } from '@ant-design/icons';
 import { WfNodeOperator, WfProcessNode } from '@/services/workflow';
-import { getActiveModeler } from './bpmnModelerHolder';
+import { getActiveModeler, onActiveModelerChange } from './bpmnModelerHolder';
 import { getWfNodeExt, setWfNodeExt, WfFieldPerm } from './bpmnExtension';
 import { readNodeOperators } from './nodeOperatorIO';
 import { PersonOrgValueText } from '@/components/FormMode/PersonOrgPicker';
@@ -153,10 +153,92 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   const [ext, setExt] = useState<Record<string, any>>({});
   const [settingKey, setSettingKey] = useState<string | undefined>();
 
+  /** 网关配置：复杂网关 activationCondition + 事件网关下游中间捕获事件 */
+  const [gatewayKind, setGatewayKind] = useState('');
+  const [gatewayCfg, setGatewayCfg] = useState<{
+    activation: string;
+    events: { id: string; name: string; type: string; timerKind: string; timerValue: string; refName: string }[];
+  }>({ activation: '', events: [] });
+  /** 当前网关配置的归属，防止跨节点串写 */
+  const gatewayCfgOwner = useRef<{ nodeKey?: string; boId?: string; type?: string } | null>(null);
+  const [gatewayDirty, setGatewayDirty] = useState(false);
+
   const settings: Record<string, any> = useMemo(
     () => (ext.settings && typeof ext.settings === 'object' ? ext.settings : {}),
     [ext],
   );
+
+  // 选中网关时，从画布真实 BPMN 元素读取网关子类型和下游中间捕获事件定义。
+  // 先清空再读取，保证切换节点/画布未就绪时不会残留上一个网关的配置。
+  useEffect(() => {
+    let disposed = false;
+    setGatewayKind('');
+    setGatewayCfg({ activation: '', events: [] });
+    setGatewayDirty(false);
+    gatewayCfgOwner.current = null;
+
+    const reload = () => {
+      if (disposed) return;
+      if (Number(node?.nodeType) !== 7 || !nodeKey) return;
+      const modeler: any = getActiveModeler();
+      const el = modeler?.get('elementRegistry')?.get(nodeKey);
+      const bo: any = el?.businessObject;
+      if (!bo) return;
+      setGatewayKind(String(bo.$type || ''));
+      const events = (bo.outgoing || [])
+        .map((f: any) => f?.targetRef)
+        .filter(
+          (t: any) =>
+            t &&
+            (String(t.$type || '').includes('IntermediateCatchEvent') ||
+              String(t.$type || '').includes('ReceiveTask')),
+        )
+        .map((t: any) => {
+          const ed: any = (t.eventDefinitions || [])[0];
+          const rawType = String(ed?.$type || '');
+          const type = rawType.includes('Timer')
+            ? 'Timer'
+            : rawType.includes('Message')
+              ? 'Message'
+              : rawType.includes('Signal')
+                ? 'Signal'
+                : rawType || 'None';
+          let timerKind = 'timeDuration';
+          let timerValue = '';
+          if (type === 'Timer') {
+            if (ed.timeDate) timerKind = 'timeDate';
+            else if (ed.timeCycle) timerKind = 'timeCycle';
+            timerValue = ed.timeDuration?.body || ed.timeDate?.body || ed.timeCycle?.body || '';
+          }
+          return {
+            id: String(t.id || ''),
+            name: String(t.name || t.id || ''),
+            type,
+            timerKind,
+            timerValue,
+            refName: String(ed?.messageRef?.name || ed?.signalRef?.name || ''),
+          };
+        });
+      setGatewayCfg({ activation: String(bo.activationCondition?.body || ''), events });
+      gatewayCfgOwner.current = {
+        nodeKey,
+        boId: String(bo.id || ''),
+        type: String(bo.$type || ''),
+      };
+      setGatewayDirty(false);
+    };
+
+    reload();
+    const modeler: any = getActiveModeler();
+    const eventBus: any = modeler?.get?.('eventBus');
+    eventBus?.on('commandStack.changed', reload);
+    const offModeler = onActiveModelerChange(() => reload());
+    return () => {
+      disposed = true;
+      eventBus?.off?.('commandStack.changed', reload);
+      offModeler();
+    };
+  }, [nodeKey, node?.nodeType]);
 
   /**
    * 字段权限用的字段清单：按 `scope|fieldName` 去重（防御性）。
@@ -290,9 +372,11 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
     const v = await baseForm.validateFields();
     setSavingBase(true);
     try {
+      // 网关类型由 BPMN 元素决定，前端写入无效且会污染本地节点状态
+      const gatewayNode = Number(node?.nodeType) === 7;
       const patch: Partial<WfProcessNode> = {
         nodeName: v.nodeName,
-        nodeType: v.nodeType,
+        ...(gatewayNode ? {} : { nodeType: v.nodeType }),
         signOrder: v.signOrder,
         mergeType: v.mergeType,
         passNum: v.passNum,
@@ -313,7 +397,9 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       const cur = getWfNodeExt(element) || {};
       setWfNodeExt(modeler, element, {
         ...cur,
-        nodeType: v.nodeType != null ? String(v.nodeType) : cur.nodeType,
+        ...(gatewayNode
+          ? {}
+          : { nodeType: v.nodeType != null ? String(v.nodeType) : cur.nodeType }),
         signOrder: v.signOrder != null ? String(v.signOrder) : cur.signOrder,
         mergeType: v.mergeType != null ? String(v.mergeType) : cur.mergeType,
         passNum: v.passNum != null ? String(v.passNum) : cur.passNum,
@@ -476,7 +562,11 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
             <Input />
           </Form.Item>
           <Form.Item name="nodeType" label="节点类型">
-            <Select options={NODE_TYPES} />
+            {Number(node?.nodeType) === 7 ? (
+              <Input readOnly title="网关类型由 BPMN 元素决定，不可修改" />
+            ) : (
+              <Select options={NODE_TYPES} />
+            )}
           </Form.Item>
           <Form.Item name="signOrder" label="审批方式">
             <Select options={SIGN_ORDERS} />
@@ -709,6 +799,286 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   // 「节点前/后附加操作」独立弹窗（既有规范 形态）
   const [extraField, setExtraField] = useState<'preOperate' | 'postOperate' | undefined>();
 
+  /** 把网关配置写回画布 BPMN；画布 commandStack.changed 会自动触发 saveBpmn */
+  const saveGatewayConfig = () => {
+    const modeler: any = getActiveModeler();
+    const element = modeler?.get('elementRegistry')?.get(nodeKey);
+    const bo: any = element?.businessObject;
+    if (!bo) {
+      message.error('画布未就绪，无法保存网关配置');
+      return;
+    }
+    // 防止从网关 A 切到网关 B 时，用 A 的残留配置写坏 B 的下游事件
+    const owner = gatewayCfgOwner.current;
+    if (
+      !owner ||
+      owner.nodeKey !== nodeKey ||
+      owner.boId !== String(bo.id || '') ||
+      owner.type !== String(bo.$type || '')
+    ) {
+      setGatewayKind('');
+      setGatewayCfg({ activation: '', events: [] });
+      gatewayCfgOwner.current = null;
+      message.error('网关配置尚未就绪，请重新选择该节点');
+      return;
+    }
+    const moddle: any = modeler.get('moddle');
+    const modeling: any = modeler.get('modeling');
+    const isComplex = String(bo.$type || '').includes('ComplexGateway');
+    const isEventBased = String(bo.$type || '').includes('EventBasedGateway');
+    if (!isComplex && !isEventBased) {
+      message.info('当前网关类型无需专用配置');
+      return;
+    }
+
+    if (isComplex) {
+      const body = gatewayCfg.activation.trim();
+      modeling.updateProperties(element, {
+        activationCondition: body ? moddle.create('bpmn:Expression', { body }) : undefined,
+      });
+    }
+
+    if (isEventBased) {
+      if (gatewayCfg.events.length === 0) {
+        message.warning('当前网关没有已识别的下游中间捕获事件，请先在画布上追加并连线');
+        return;
+      }
+      const registry: any = modeler.get('elementRegistry');
+      const rootElement: any = modeler.get('canvas').getRootElement();
+      const rootBo: any = rootElement?.businessObject;
+      const allowedIds = new Set(
+        (bo.outgoing || [])
+          .map((f: any) => String(f?.targetRef?.id || ''))
+          .filter(Boolean),
+      );
+      let hit = 0;
+      let skipped = 0;
+      gatewayCfg.events.forEach((ev) => {
+        if (!allowedIds.has(ev.id)) {
+          skipped++;
+          return;
+        }
+        // 无法识别的事件定义保持原样，绝不写空数组清掉原有配置
+        if (ev.type.startsWith('bpmn:')) {
+          skipped++;
+          return;
+        }
+        const catchElement = registry.get(ev.id);
+        if (!catchElement) {
+          skipped++;
+          return;
+        }
+        let def: any = null;
+        if (ev.type === 'Timer') {
+          def = moddle.create('bpmn:TimerEventDefinition');
+          def[ev.timerKind || 'timeDuration'] = moddle.create('bpmn:Expression', {
+            body: ev.timerValue || '',
+          });
+        } else if (ev.type === 'Message' || ev.type === 'Signal') {
+          const isMessage = ev.type === 'Message';
+          const typeName = isMessage ? 'bpmn:Message' : 'bpmn:Signal';
+          const name = ev.refName || (isMessage ? '消息' : '信号');
+          const refId = `${isMessage ? 'Message' : 'Signal'}_${ev.id}`;
+          let ref = (rootBo?.rootElements || []).find(
+            (x: any) => x.id === refId || (x.$type === typeName && x.name === name),
+          );
+          if (!ref && rootBo) {
+            ref = moddle.create(typeName, { id: refId, name });
+            modeling.updateModdleProperties(rootElement, rootBo, {
+              rootElements: [...(rootBo.rootElements || []), ref],
+            });
+          } else if (ref && ref.name !== name) {
+            modeling.updateModdleProperties(rootElement, ref, { name });
+          }
+          def = moddle.create(isMessage ? 'bpmn:MessageEventDefinition' : 'bpmn:SignalEventDefinition');
+          if (isMessage) def.messageRef = ref;
+          else def.signalRef = ref;
+        } else if (ev.type === 'None') {
+          def = null;
+        }
+        if (def) {
+          modeling.updateProperties(catchElement, { eventDefinitions: [def] });
+        } else if (ev.type === 'None') {
+          modeling.updateProperties(catchElement, { eventDefinitions: [] });
+        } else {
+          skipped++;
+          return;
+        }
+        hit++;
+      });
+      if (hit === 0) {
+        message.error('未找到可写的下游事件，配置未保存');
+        return;
+      }
+      if (skipped > 0) {
+        message.warning(`${skipped} 个事件不属于当前网关或类型暂不支持，已保留原定义`);
+      }
+    }
+    message.success('网关配置已保存');
+  };
+
+  const gatewayTypeName: Record<string, string> = {
+    'bpmn:ExclusiveGateway': '排他网关',
+    'bpmn:ParallelGateway': '并行网关',
+    'bpmn:InclusiveGateway': '包容网关',
+    'bpmn:EventBasedGateway': '事件网关',
+    'bpmn:ComplexGateway': '复杂网关',
+  };
+
+  const gatewayTip = gatewayKind.includes('ExclusiveGateway')
+    ? '排他网关按出口条件选择唯一分支；条件都不成立时走默认出口。分支条件与默认出口请在「出口信息」里配置。'
+    : gatewayKind.includes('InclusiveGateway')
+      ? '包容网关会让所有满足条件的出口同时执行；条件都不成立时走默认出口。请在「出口信息」里配置。'
+      : gatewayKind.includes('ParallelGateway')
+        ? '并行网关所有出口同时执行，入口等待所有到达分支；不需要配置条件。请检查分叉/汇聚是否成对。'
+        : gatewayKind.includes('EventBasedGateway')
+          ? '事件网关由下游中间捕获事件（定时器/消息/信号）触发；请在下方配置事件类型，并在画布上追加对应事件。'
+          : gatewayKind.includes('ComplexGateway')
+            ? '复杂网关的 activationCondition 当前 Flowable 不消费，仅作 BPMN 扩展记录；如需复杂汇聚请改用排他/包容网关组合。'
+            : '任务节点配置（操作者/操作菜单/前后附加操作等）对网关无效；请在「出口信息」配置分支。';
+
+  const gatewayTab = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <Alert type="info" showIcon message="网关由引擎自动流转" description={gatewayTip} />
+      <div style={{ fontSize: 12 }}>
+        网关类型：<Tag color="blue">{gatewayTypeName[gatewayKind] || gatewayKind || '网关'}</Tag>
+      </div>
+
+      {gatewayKind.includes('ComplexGateway') ? (
+        <div>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 8 }}
+            message="当前 Flowable 不消费 activationCondition"
+            description="该表达式仅写入 BPMN 作为扩展记录，不影响路由；如需复杂汇聚，请改用排他/包容网关组合或二开引擎。"
+          />
+          <div style={{ fontSize: 12, marginBottom: 4 }}>激活条件（activationCondition，UEL 表达式）</div>
+          <Input.TextArea
+            size="small"
+            rows={3}
+            value={gatewayCfg.activation}
+            placeholder="${amount > 1000}"
+            onChange={(e) => {
+              setGatewayCfg((s) => ({ ...s, activation: e.target.value }));
+              setGatewayDirty(true);
+            }}
+          />
+          <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 4 }}>
+            留空表示不写入该属性；写入后也不会影响 Flowable 的路由判断。
+          </div>
+        </div>
+      ) : null}
+
+      {gatewayKind.includes('EventBasedGateway') ? (
+        <div>
+          <div style={{ fontSize: 12, marginBottom: 4 }}>下游中间捕获事件</div>
+          {gatewayCfg.events.length === 0 ? (
+            <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12 }}>
+              该事件网关后面没有中间捕获事件，请先在画布上追加中间捕获事件并连线。
+            </div>
+          ) : (
+            gatewayCfg.events.map((ev, idx) => (
+              <div
+                key={ev.id}
+                style={{
+                  border: '1px solid var(--th-border, #f0f0f0)',
+                  borderRadius: 4,
+                  padding: 8,
+                  marginBottom: 6,
+                }}
+              >
+                <div style={{ fontSize: 12, marginBottom: 6 }}>分支 {idx + 1}：{ev.name}</div>
+                <Space size={4} wrap>
+                  <Select
+                    size="small"
+                    style={{ width: 110 }}
+                    value={ev.type}
+                    options={[
+                      { label: '不设置', value: 'None' },
+                      { label: '定时器', value: 'Timer' },
+                      { label: '消息', value: 'Message' },
+                      { label: '信号', value: 'Signal' },
+                    ]}
+                    onChange={(type) => {
+                      setGatewayCfg((s) => ({
+                        ...s,
+                        events: s.events.map((x, i) => (i === idx ? { ...x, type } : x)),
+                      }));
+                      setGatewayDirty(true);
+                    }}
+                  />
+                  {ev.type === 'Timer' ? (
+                    <>
+                      <Select
+                        size="small"
+                        style={{ width: 100 }}
+                        value={ev.timerKind}
+                        options={[
+                          { label: '持续时间', value: 'timeDuration' },
+                          { label: '指定日期', value: 'timeDate' },
+                          { label: '周期', value: 'timeCycle' },
+                        ]}
+                        onChange={(timerKind) => {
+                          setGatewayCfg((s) => ({
+                            ...s,
+                            events: s.events.map((x, i) => (i === idx ? { ...x, timerKind } : x)),
+                          }));
+                          setGatewayDirty(true);
+                        }}
+                      />
+                      <Input
+                        size="small"
+                        style={{ width: 150 }}
+                        value={ev.timerValue}
+                        placeholder="P1D / 2026-12-31T00:00:00"
+                        onChange={(e) => {
+                          setGatewayCfg((s) => ({
+                            ...s,
+                            events: s.events.map((x, i) =>
+                              i === idx ? { ...x, timerValue: e.target.value } : x,
+                            ),
+                          }));
+                          setGatewayDirty(true);
+                        }}
+                      />
+                    </>
+                  ) : null}
+                  {ev.type === 'Message' || ev.type === 'Signal' ? (
+                    <Input
+                      size="small"
+                      style={{ width: 170 }}
+                      value={ev.refName}
+                      placeholder={ev.type === 'Message' ? '消息名称' : '信号名称'}
+                      onChange={(e) => {
+                        setGatewayCfg((s) => ({
+                          ...s,
+                          events: s.events.map((x, i) =>
+                            i === idx ? { ...x, refName: e.target.value } : x,
+                          ),
+                        }));
+                        setGatewayDirty(true);
+                      }}
+                    />
+                  ) : null}
+                </Space>
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Button type="primary" size="small" onClick={saveGatewayConfig}>
+          保存网关配置
+        </Button>
+        {gatewayDirty ? (
+          <span style={{ color: 'var(--th-warning, #faad14)', fontSize: 12 }}>有未保存修改</span>
+        ) : null}
+      </div>
+    </div>
+  );
+
   const settingsTab = (
     <>
       {nodeType === 3 ? (
@@ -790,20 +1160,33 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
     </>
   );
 
+  // 网关（nodeType=7）由引擎自动流转，不生成任务：运行期不读操作者/节点设置，
+  // 设计期校验也跳过。这里把这两个页签置灰，避免用户做无效配置。
+  const isGateway = Number(node?.nodeType) === 7;
+  const effectiveTab =
+    isGateway && (activeTab === 'operator' || activeTab === 'settings' || activeTab === 'layout')
+      ? 'base'
+      : !isGateway && activeTab === 'gateway'
+        ? 'base'
+        : activeTab === 'layout'
+          ? 'settings'
+          : activeTab;
+
   return (
     <>
       <Tabs
         size="small"
-        activeKey={activeTab === 'layout' ? 'settings' : activeTab}
+        activeKey={effectiveTab}
         onChange={onTabChange}
         items={[
           { key: 'base', label: '基本属性', children: baseTab },
-          { key: 'operator', label: '操作者', children: operatorTab },
+          { key: 'operator', label: '操作者', children: operatorTab, disabled: isGateway },
           // 「字段权限」页签先隐藏不展示（2026-10-10）：布局设计器已是字段权限唯一控制入口，
           // 布局保存会自动把 fieldAttr 全量联动到 BPMN wf:fieldPerm（见 WorkflowDesign#syncLayoutRequiredToBpmn）；
           // 此页签若保留，用户在此的修改会被下一次布局保存覆盖（互相打架）。
           // permTab / savePerms / permMap 相关代码保留，便于后续恢复。
-          { key: 'settings', label: '节点设置', children: settingsTab },
+          { key: 'settings', label: '节点设置', children: settingsTab, disabled: isGateway },
+          ...(isGateway ? [{ key: 'gateway', label: '网关配置', children: gatewayTab }] : []),
         ]}
       />
 

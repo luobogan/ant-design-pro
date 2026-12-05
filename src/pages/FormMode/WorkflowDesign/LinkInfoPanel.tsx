@@ -18,7 +18,7 @@ import { scopeLabel } from './wfDict';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { findSequenceFlow, getWfLinkExt, setWfLinkExt } from './bpmnExtension';
 import LinkDetail from './LinkDetail';
-import { useLinkActions } from './useLinkActions';
+import { isDefaultCapableGateway, useLinkActions } from './useLinkActions';
 
 /** 阻止行内控件的点击冒泡到 Table 的 onRow.onClick */
 const stop = (e: React.MouseEvent) => e.stopPropagation();
@@ -119,7 +119,7 @@ const LinkInfoPanel: React.FC<LinkInfoPanelProps> = ({
   const locked = !allTested;
 
   // 出口的「流转条件编辑弹窗 / 删除确认」：表格行内操作与右侧栏（LinkDetail）共用
-  const { openCond, confirmDelete, modal } = useLinkActions(defId, nodes, formFields, {
+  const { openCond, confirmDelete, modal, toggleDefault } = useLinkActions(defId, nodes, formFields, {
     onPatch,
     onChanged,
     locked,
@@ -324,6 +324,39 @@ const LinkInfoPanel: React.FC<LinkInfoPanelProps> = ({
       },
     },
     {
+      title: '默认出口',
+      dataIndex: 'isDefault',
+      width: 92,
+      render: (_: any, r: WfNodeLink) => {
+        if (r.id === -1) return '-';
+        const toType = nodes.find((n) => n.nodeKey === r.toNodeKey)?.nodeType;
+        if (Number(toType) === 7) {
+          return (
+            <Tooltip title="Flowable 只看网关出线条件，进入网关的线不参与条件判断">
+              <Tag color="default">网关入线</Tag>
+            </Tooltip>
+          );
+        }
+        if (!isDefaultCapableGateway(getActiveModeler(), String(r.fromNodeKey))) {
+          return <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>—</span>;
+        }
+        return (
+          <Button
+            type="link"
+            size="small"
+            style={{ padding: 0 }}
+            disabled={locked}
+            onClick={(e) => {
+              stop(e);
+              toggleDefault(r, r.isDefault !== 1, onPatch);
+            }}
+          >
+            {r.isDefault === 1 ? <Tag color="gold">默认</Tag> : '设为默认'}
+          </Button>
+        );
+      },
+    },
+    {
       title: '排序',
       dataIndex: 'sortOrder',
       width: '9%',
@@ -376,8 +409,24 @@ const LinkInfoPanel: React.FC<LinkInfoPanelProps> = ({
     },
   ];
 
+  const hasImplicitFallback = visibleLinks.some(
+    (l) =>
+      isDefaultCapableGateway(getActiveModeler(), String(l.fromNodeKey)) &&
+      !l.conditionExpr &&
+      l.isDefault !== 1,
+  );
+
   return (
     <div>
+      {hasImplicitFallback ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 8 }}
+          message="存在隐式兜底出口"
+          description="排他/包容网关的无条件出口会被当作兜底分支，但条件都不成立时才走它。建议显式设为默认出口并填写中文说明。"
+        />
+      ) : null}
       {locked && (
         <Alert
           type="warning"

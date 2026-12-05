@@ -136,7 +136,7 @@ const SimulateModal: React.FC<SimulateModalProps> = ({
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        message="模拟运行用于设计期校验：本次按「全量走查」从起点出发遍历所有分支，校验流程图是否连通、有无死路（线画错/漏连）；全部走通后方可生成出口属性。"
+        message="模拟运行用于设计期校验：本次按「全量走查」从起点出发遍历所有分支，校验流程图是否连通、有无死路（线画错/漏连）；网关由引擎自动流转、不参与测试；全部走通后方可生成出口属性。"
       />
 
       <Alert
@@ -184,7 +184,8 @@ const SimulateModal: React.FC<SimulateModalProps> = ({
                   title: '测试状态',
                   dataIndex: 'status',
                   width: 100,
-                  render: (s: number) => testStatusTag(s),
+                  render: (s: number, r: any) =>
+                    Number(r?.nodeType) === 7 ? <Tag>自动流转</Tag> : testStatusTag(s),
                 },
                 {
                   title: '说明',
