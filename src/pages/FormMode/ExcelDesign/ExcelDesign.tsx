@@ -707,14 +707,17 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   /** 读主表某单元格上的标签页元素配置 */
   const readTabCellConfig = useCallback(
-    (row: number, col: number): Record<string, any> | null => {
-      // 布局可能是标准形态（sheets.*）也可能是画布回传的 parentData 形态（顶层 cellData），
-      // 两种都要能读到「标签页元素」所在格，否则双击打不开页签编辑面。
-      // 优先读设计器实时元数据（cellFieldMetaMap）：刚插入标签页、自动保存尚未回流 layoutData 时也能立即打开。
-      // mainGridApiRef 仅在打开子画布时才赋值，首次双击需回退到 window 上的主画布 API。
-      const grid: any = mainGridApiRef.current || (window as any).univerExcelGrid;
-      const liveMeta: any = grid?.getCellFieldMeta?.(row, col);
-      if (liveMeta?.cellType === 'element' && liveMeta?.elementType === 'tab') return liveMeta.elementConfig || {};
+    (row: number, col: number, sourceGrid?: any): Record<string, any> | null => {
+      // 必须优先读「发出双击的画布实例」，不能拿可能过期的 mainGridApiRef：
+      // 否则该格已被清空，旧实例仍返回元素元数据，导致双击继续弹框。
+      const grid: any = sourceGrid || mainGridApiRef.current || (window as any).univerExcelGrid;
+      if (typeof grid?.getCellFieldMeta === 'function') {
+        const liveMeta: any = grid.getCellFieldMeta(row, col);
+        if (liveMeta?.cellType === 'element' && liveMeta?.elementType === 'tab') return liveMeta.elementConfig || {};
+        // 实时网格是权威：格子已被清掉就不能再从旧 layoutData 里把元素配置读回来弹框
+        return null;
+      }
+      // 仅在网格 API 尚未就绪时才回退读 layoutData（如首次加载竞态）
       for (const cellData of collectCellDataMaps(layoutData)) {
         const meta = cellData?.[String(row)]?.[String(col)]?.fieldMeta;
         if (meta?.cellType === 'element' && meta?.elementType === 'tab') return meta.elementConfig || {};
@@ -726,14 +729,14 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   /** 双击单元格（按`spread.bind(CellDoubleClick)`）：标签页单元格 → 打开页签编辑面 */
   const handleCellDoubleClick = useCallback(
-    (row: number, col: number) => {
-      const raw = readTabCellConfig(row, col);
+    (row: number, col: number, sourceGrid?: any) => {
+      const raw = readTabCellConfig(row, col, sourceGrid);
       if (!raw) {
         // 非标签页格：元素格按类型分流——
         // 可内联编辑元素（note/detailTitle/detailTail/sumName/serialNum/barcode）
         // 直接在单元格上改内容，双击不弹配置框，避免与 Univer 编辑态冲突；
         // 配置型元素（link/text/multilang/图片/Iframe/门户等）双击打开属性编辑弹窗。
-        const grid: any = mainGridApiRef.current || (window as any).univerExcelGrid;
+        const grid: any = sourceGrid || mainGridApiRef.current || (window as any).univerExcelGrid;
         // 公式格：按双击公式格打开「插入公式」弹框，回显表达式与配置。
         // 走事件桥接而非直接调回调，避免本回调（定义在弹框 handler 之前）出现 TDZ 依赖。
         if (grid?.getCellFormulaCfg?.(row, col)) {

@@ -42,7 +42,6 @@ import {
   CodeOutlined,
   PictureOutlined,
   LinkOutlined,
-  GlobalOutlined,
   ApiOutlined,
   FunctionOutlined,
   ClearOutlined,
@@ -162,13 +161,7 @@ export const INSERT_DEFS: InsertDef[] = [
     mode: 'element',
     fields: getElementFields('link'),
   },
-  {
-    key: 'multilang',
-    label: '多语言标签',
-    icon: <GlobalOutlined />,
-    mode: 'element',
-    fields: getElementFields('multilang'),
-  },
+  // 暂时隐藏「多语言标签」插入入口；保留 elementSchema 兼容已有布局
   {
     key: 'iframe',
     label: 'Iframe区域',

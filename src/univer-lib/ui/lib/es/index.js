@@ -4294,6 +4294,8 @@ const submenuOverlapOffset = 2;
 const submenuVisualGap = 20;
 const CONTEXT_MENU_SUBMENU_CLOSE_DELAY = 500;
 const CONTEXT_MENU_SUBMENU_PORTAL_ATTR = "data-u-context-menu-submenu";
+// ExcelDesign 补丁：右键菜单同一时刻只允许一个子菜单，避免快速划过时多个子菜单叠在一起
+let excelDesignActiveSubmenuClose = null;
 function isNonSelectableLabel(label) {
 	return typeof label === "object" && (label === null || label === void 0 ? void 0 : label.selectable) === false;
 }
@@ -4442,6 +4444,10 @@ function ContextMenuMenuItem(props) {
 	const selectionsFromObservable = useObservable(isObservable(selectorItem.selections) ? selectorItem.selections : void 0);
 	const [inputValue, setInputValue] = useState(value);
 	const [submenuVisible, setSubmenuVisible] = useState(false);
+	const closeOwnSubmenu = useCallback(() => {
+		setSubmenuVisible(false);
+		setSubmenuPositionReady(false);
+	}, []);
 	const [submenuPosition, setSubmenuPosition] = useState({
 		left: 0,
 		top: 0
@@ -4482,13 +4488,17 @@ function ContextMenuMenuItem(props) {
 		clearSubmenuCloseTimer();
 		submenuCloseTimerRef.current = setTimeout(() => {
 			submenuCloseTimerRef.current = null;
+			if (excelDesignActiveSubmenuClose === closeOwnSubmenu) excelDesignActiveSubmenuClose = null;
 			setSubmenuVisible(false);
 		}, 500);
 	}, [clearSubmenuCloseTimer]);
 	useEffect(() => {
 		setInputValue(value);
 	}, [value]);
-	useEffect(() => () => clearSubmenuCloseTimer(), [clearSubmenuCloseTimer]);
+	useEffect(() => () => {
+		clearSubmenuCloseTimer();
+		if (excelDesignActiveSubmenuClose === closeOwnSubmenu) excelDesignActiveSubmenuClose = null;
+	}, [clearSubmenuCloseTimer, closeOwnSubmenu]);
 	useEffect(() => {
 		if (!submenuVisible) {
 			setSubmenuPositionReady(false);
@@ -4574,7 +4584,18 @@ function ContextMenuMenuItem(props) {
 		onMouseEnter: () => {
 			clearSubmenuCloseTimer();
 			if (hasSubmenu && !disabled) {
-				setSubmenuPositionReady(false);
+				// ExcelDesign 补丁：打开本项前立即关掉其它项的子菜单，避免多个子菜单叠在一起
+				if (excelDesignActiveSubmenuClose && excelDesignActiveSubmenuClose !== closeOwnSubmenu) excelDesignActiveSubmenuClose();
+				excelDesignActiveSubmenuClose = closeOwnSubmenu;
+				// 先用父菜单项矩形给出初始坐标，避免 portal 等下一帧测量期间不可见
+				const menuItemRect = menuItemElementRef.current?.getBoundingClientRect?.();
+				if (menuItemRect) {
+					setSubmenuPlacement("right");
+					setSubmenuPosition({ left: menuItemRect.right - submenuOverlapOffset, top: menuItemRect.top });
+					setSubmenuPositionReady(true);
+				} else {
+					setSubmenuPositionReady(false);
+				}
 				setSubmenuVisible(true);
 			}
 		},
@@ -4597,8 +4618,10 @@ function ContextMenuMenuItem(props) {
 			title: compact && typeof menuItem.tooltip === "string" ? localeService.t(menuItem.tooltip) : void 0,
 			onClick: () => {
 				clearSubmenuCloseTimer();
-				if (hasSubmenu) {
-					if (canExecuteItem) {
+			if (hasSubmenu) {
+				if (excelDesignActiveSubmenuClose && excelDesignActiveSubmenuClose !== closeOwnSubmenu) excelDesignActiveSubmenuClose();
+				excelDesignActiveSubmenuClose = closeOwnSubmenu;
+				if (canExecuteItem) {
 						const item = menuItem;
 						onOptionSelect === null || onOptionSelect === void 0 || onOptionSelect({
 							commandId: item.commandId,
@@ -4609,7 +4632,14 @@ function ContextMenuMenuItem(props) {
 						});
 						return;
 					}
-					setSubmenuPositionReady(false);
+					const menuItemRect = menuItemElementRef.current?.getBoundingClientRect?.();
+					if (menuItemRect) {
+						setSubmenuPlacement("right");
+						setSubmenuPosition({ left: menuItemRect.right - submenuOverlapOffset, top: menuItemRect.top });
+						setSubmenuPositionReady(true);
+					} else {
+						setSubmenuPositionReady(false);
+					}
 					setSubmenuVisible(true);
 					return;
 				}

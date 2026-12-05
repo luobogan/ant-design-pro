@@ -4716,19 +4716,23 @@ const ClearSelectionAllCommand = {
 		const sheetInterceptorService = accessor.get(SheetInterceptorService);
 		const redoMutations = [];
 		const undoMutations = [];
-		// ── ExcelDesign 补丁：清除范围命中「明细表标记格 / 配置型元素格」时整体取消 ──
-		// 覆盖 Delete/Backspace 键、右键「清除内容/清除全部」、工具栏清除按钮。
-		// ★ 字段格 / 标签格不再拦截：允许用 Delete/Backspace 直接删除单元格中的字段，
-		//   删除后的元数据由应用层按「只清被操作的那一格」语义收尾（同字段的标签保留）。
+		// ── ExcelDesign 补丁：受保护的「明细表标记格」只跳过自己，不取消整块清除 ──
+		// 早期实现只要选区含保护格就 return false，导致同一选区里的元素/公式/字段都清不掉。
+		// 现在仅提示一次，并在下方 cellValue 里剔除保护格，其它格照常清除。
 		if (typeof globalThis.__excelDesignIsProtectedRange === "function") {
 			try {
 				const hitProtected = ranges.some((r) => globalThis.__excelDesignIsProtectedRange(r.startRow, r.endRow, r.startColumn, r.endColumn));
-				if (hitProtected) {
-					if (typeof globalThis.__excelDesignNotifyBlocked === "function") globalThis.__excelDesignNotifyBlocked();
-					return false;
-				}
+				if (hitProtected && typeof globalThis.__excelDesignNotifyBlocked === "function") globalThis.__excelDesignNotifyBlocked();
 			} catch (_e) {
 				// 判定失败不阻断正常清除
+			}
+		}
+		// 原生清除不枚举公式配置：按清除范围同步清掉应用层 formulaCfg / 样式标记
+		if (typeof globalThis.__excelDesignClearCustomStateRange === "function") {
+			try {
+				ranges.forEach((r) => globalThis.__excelDesignClearCustomStateRange(r.startRow, r.endRow, r.startColumn, r.endColumn));
+			} catch (_e) {
+				// 应用层清理失败不阻断 Univer 原生清除
 			}
 		}
 		const clearMutationParams = {
@@ -4736,6 +4740,18 @@ const ClearSelectionAllCommand = {
 			unitId,
 			cellValue: generateNullCell(getVisibleRanges(ranges, accessor, unitId, subUnitId))
 		};
+		// 只剔除受保护格（明细表标记），不影响同选区其它结构化格/元素的清除
+		const isProtectedCell = globalThis.__excelDesignIsProtectedCell;
+		if (typeof isProtectedCell === "function" && clearMutationParams.cellValue) {
+			Object.keys(clearMutationParams.cellValue).forEach((rowKey) => {
+				const rowData = clearMutationParams.cellValue[rowKey];
+				if (!rowData) return;
+				Object.keys(rowData).forEach((colKey) => {
+					if (isProtectedCell(Number(rowKey), Number(colKey))) delete rowData[colKey];
+				});
+				if (!Object.keys(rowData).length) delete clearMutationParams.cellValue[rowKey];
+			});
+		}
 		const undoClearMutationParams = SetRangeValuesUndoMutationFactory(accessor, clearMutationParams);
 		redoMutations.push({
 			id: SetRangeValuesMutation.id,
@@ -4806,6 +4822,18 @@ const ClearSelectionFormatCommand = {
 			unitId,
 			cellValue: generateNullCellStyle(getVisibleRanges(ranges, accessor, unitId, subUnitId))
 		};
+		// 只剔除受保护格（明细表标记），不影响同选区其它结构化格/元素的清除
+		const isProtectedCell = globalThis.__excelDesignIsProtectedCell;
+		if (typeof isProtectedCell === "function" && clearMutationParams.cellValue) {
+			Object.keys(clearMutationParams.cellValue).forEach((rowKey) => {
+				const rowData = clearMutationParams.cellValue[rowKey];
+				if (!rowData) return;
+				Object.keys(rowData).forEach((colKey) => {
+					if (isProtectedCell(Number(rowKey), Number(colKey))) delete rowData[colKey];
+				});
+				if (!Object.keys(rowData).length) delete clearMutationParams.cellValue[rowKey];
+			});
+		}
 		const undoClearMutationParams = SetRangeValuesUndoMutationFactory(accessor, clearMutationParams);
 		redoMutations.push({
 			id: SetRangeValuesMutation.id,
@@ -12228,6 +12256,18 @@ const AutoClearContentCommand = {
 			unitId,
 			cellValue: generateNullCellValue([clearRange])
 		};
+		// 只剔除受保护格（明细表标记），不影响同选区其它结构化格/元素的清除
+		const isProtectedCell = globalThis.__excelDesignIsProtectedCell;
+		if (typeof isProtectedCell === "function" && clearMutationParams.cellValue) {
+			Object.keys(clearMutationParams.cellValue).forEach((rowKey) => {
+				const rowData = clearMutationParams.cellValue[rowKey];
+				if (!rowData) return;
+				Object.keys(rowData).forEach((colKey) => {
+					if (isProtectedCell(Number(rowKey), Number(colKey))) delete rowData[colKey];
+				});
+				if (!Object.keys(rowData).length) delete clearMutationParams.cellValue[rowKey];
+			});
+		}
 		const undoClearMutationParams = SetRangeValuesUndoMutationFactory(accessor, clearMutationParams);
 		const redos = [{
 			id: SetRangeValuesMutation.id,
@@ -12306,19 +12346,23 @@ const ClearSelectionContentCommand = {
 		const sheetInterceptorService = accessor.get(SheetInterceptorService);
 		const redoMutations = [];
 		const undoMutations = [];
-		// ── ExcelDesign 补丁：清除范围命中「明细表标记格 / 配置型元素格」时整体取消 ──
-		// 覆盖 Delete/Backspace 键、右键「清除内容/清除全部」、工具栏清除按钮。
-		// ★ 字段格 / 标签格不再拦截：允许用 Delete/Backspace 直接删除单元格中的字段，
-		//   删除后的元数据由应用层按「只清被操作的那一格」语义收尾（同字段的标签保留）。
+		// ── ExcelDesign 补丁：受保护的「明细表标记格」只跳过自己，不取消整块清除 ──
+		// 早期实现只要选区含保护格就 return false，导致同一选区里的元素/公式/字段都清不掉。
+		// 现在仅提示一次，并在下方 cellValue 里剔除保护格，其它格照常清除。
 		if (typeof globalThis.__excelDesignIsProtectedRange === "function") {
 			try {
 				const hitProtected = ranges.some((r) => globalThis.__excelDesignIsProtectedRange(r.startRow, r.endRow, r.startColumn, r.endColumn));
-				if (hitProtected) {
-					if (typeof globalThis.__excelDesignNotifyBlocked === "function") globalThis.__excelDesignNotifyBlocked();
-					return false;
-				}
+				if (hitProtected && typeof globalThis.__excelDesignNotifyBlocked === "function") globalThis.__excelDesignNotifyBlocked();
 			} catch (_e) {
 				// 判定失败不阻断正常清除
+			}
+		}
+		// 原生清除不枚举公式配置：按清除范围同步清掉应用层 formulaCfg / 样式标记
+		if (typeof globalThis.__excelDesignClearCustomStateRange === "function") {
+			try {
+				ranges.forEach((r) => globalThis.__excelDesignClearCustomStateRange(r.startRow, r.endRow, r.startColumn, r.endColumn));
+			} catch (_e) {
+				// 应用层清理失败不阻断 Univer 原生清除
 			}
 		}
 		const clearMutationParams = {
@@ -12326,6 +12370,18 @@ const ClearSelectionContentCommand = {
 			unitId,
 			cellValue: generateNullCellValue(getVisibleRanges(ranges, accessor, unitId, subUnitId))
 		};
+		// 只剔除受保护格（明细表标记），不影响同选区其它结构化格/元素的清除
+		const isProtectedCell = globalThis.__excelDesignIsProtectedCell;
+		if (typeof isProtectedCell === "function" && clearMutationParams.cellValue) {
+			Object.keys(clearMutationParams.cellValue).forEach((rowKey) => {
+				const rowData = clearMutationParams.cellValue[rowKey];
+				if (!rowData) return;
+				Object.keys(rowData).forEach((colKey) => {
+					if (isProtectedCell(Number(rowKey), Number(colKey))) delete rowData[colKey];
+				});
+				if (!Object.keys(rowData).length) delete clearMutationParams.cellValue[rowKey];
+			});
+		}
 		const undoClearMutationParams = SetRangeValuesUndoMutationFactory(accessor, clearMutationParams);
 		redoMutations.push({
 			id: SetRangeValuesMutation.id,
@@ -17566,6 +17622,14 @@ let AutoFillController = class AutoFillController extends Disposable {
 					id: AddWorksheetMergeMutation.id,
 					params: undoRemoveMergeMutationParams
 				});
+			}
+		}
+		// 原生清除不枚举公式配置：按清除范围同步清掉应用层 formulaCfg / 样式标记
+		if (typeof globalThis.__excelDesignClearCustomStateRange === "function") {
+			try {
+				ranges.forEach((r) => globalThis.__excelDesignClearCustomStateRange(r.startRow, r.endRow, r.startColumn, r.endColumn));
+			} catch (_e) {
+				// 应用层清理失败不阻断 Univer 原生清除
 			}
 		}
 		const clearMutationParams = {

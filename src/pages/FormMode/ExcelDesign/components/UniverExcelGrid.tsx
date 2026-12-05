@@ -113,6 +113,15 @@ import {
   parseElementInlineContent,
 } from '../elementSchema';
 
+/** 设计态公式格只显示公式标记（E9 风格）；原始表达式在公式弹窗 / 配置里查看 */
+const FORMULA_DISPLAY_MARKER = 'ƒx 公式';
+
+/**
+ * 字段公式的原始表达式（${字段名}）不能交给 Univer 求值，否则显示 #VALUE!。
+ * 设计态单元格只显示标记；原始表达式仍完整保存在 formulaCfg / cell.f。
+ */
+const toDesignerFormulaDisplay = (_expr?: string): string => FORMULA_DISPLAY_MARKER;
+
 /** 把保存的边框线型归一为 Univer BorderStyleTypes 数字枚举 */
 const toUniverBorderStyle = (value: any): number => {
   if (typeof value === 'number') return value >= 0 && value <= 13 ? value : 1;
@@ -556,7 +565,7 @@ interface UniverExcelGridProps {
    * 由父组件打开对应标签页的独立子画布（按`CellDoubleClick`：spread.bind）。
    * 父组件的 handleCellDoubleClick 内部仅对标签页格生效，其余格 no-op，故可安全全局回调。
    */
-  onCellDoubleClick?: (row: number, col: number) => void;
+  onCellDoubleClick?: (row: number, col: number, gridApi?: any) => void;
   /**
    * 传入时为「本实例」注册自定义 ribbon（模板/格式/插入/字段属性/明细表 5 个页签）。
    * 子画布（标签页/明细表）必须传，否则这些自定义功能不会出现在子画布上；
@@ -715,6 +724,12 @@ const ensureUniverPopupRoot = () => {
       z-index: 1400 !important;
     }
     .univer-popup-mask { z-index: 1390 !important; }
+    /* Univer 子菜单被挂到 body（不在 popupRoot 内），必须单独提高层级并允许鼠标事件 */
+    body > div[class*="univer-z-["],
+    body > section[class*="univer-z-["] {
+      z-index: 1400 !important;
+      pointer-events: auto !important;
+    }
   `;
   let style = document.getElementById('formmode-univer-popup-style');
   if (!style) {
@@ -1074,7 +1089,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   const onDetailMarkerOpenRef = useRef<((idx: number) => void) | undefined>(onDetailMarkerOpen);
   onDetailMarkerOpenRef.current = onDetailMarkerOpen;
   // onCellDoubleClick 的 ref 镜像：双击标签页格 → 父组件打开独立子画布（避免回调过期引用）
-  const onCellDoubleClickRef = useRef<((row: number, col: number) => void) | undefined>(onCellDoubleClick);
+  const onCellDoubleClickRef = useRef<((row: number, col: number, gridApi?: any) => void) | undefined>(onCellDoubleClick);
   onCellDoubleClickRef.current = onCellDoubleClick;
   // onDetailMarkerRemoved 的 ref 镜像：标记被删除时级联清理父组件 detailTables[idx]（防孤儿）
   const onDetailMarkerRemovedRef = useRef<((idx: number) => void) | undefined>(onDetailMarkerRemoved);
@@ -1156,10 +1171,27 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       }
     });
     cellFieldMetaMap.current = {};
+    // 原生「清除全部」不会清这些自定义 Map，整表清空时必须一并清空
+    formulaCfgMapRef.current = {};
+    styleSourceRef.current = {};
+    userStyledCellsRef.current.clear();
     // 整表移除后必须立即广播空集合，否则面板会停留在上一次的置灰状态
     // （调用方 auto-clear-content 分支在它之后只调了防抖的 scheduleAutoSave）
     notifyFieldsChanged();
   };
+
+  /**
+   * 清除某格的「非 Univer 自定义状态」：公式配置、样式来源、用户样式标记。
+   * 原生「清除全部」只清 Univer 的 cellValue/cellStyle，不会动这些 Map；
+   * 不清会在下次 saveLayoutData 时被重新写回布局，表现为「清除全部清不干净」。
+   */
+  const clearCustomCellState = useCallback((row: number, col: number) => {
+    const key = `${row}_${col}`;
+    delete formulaCfgMapRef.current[key];
+    delete styleSourceRef.current[key];
+    userStyledCellsRef.current.delete(key);
+  }, []);
+
   // 按单元格显示值反查「被暂存的已移除字段元数据」（撤销恢复用）。
   // 撤销会把单元格值原样写回，但该值对应的字段元数据此前已被整字段移除，
   // 这里用显示值精确匹配暂存元数据，找到即说明是「删除→撤销」回灌，应重新登记。
@@ -1916,9 +1948,13 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             if (loadedFormula) list[0].expr = loadedFormula;
             else if (!list[0].expr) list[0].expr = '';
             formulaCfgMapRef.current[cellKey] = list;
-          }
-
-          if (loadedMeta) {
+            // 公式格设计态只显示标记，不把字段表达式交给 Univer 求值
+            try {
+              (range || sheet.getRange(row, col)).setValue(FORMULA_DISPLAY_MARKER);
+            } catch (e) {
+              console.warn('[LoadLayout] 公式标记还原失败:', row, col, e);
+            }
+          } else if (loadedMeta) {
             // 只读模板（显示/监控/打印）→ 强制 fieldAttr=1，对应 既有规范 resumeSheetData:808 + getCellFieldImage:3745
             if (isReadOnlyTemplate) {
               loadedMeta.fieldAttr = 1;
@@ -1927,7 +1963,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             // 设置单元格值（按覆盖后的属性上色，确保 loadLayoutData 重载时样式一致，避免"切不回去"）
             setCellField(workbook, sheet, row, col, loadedMeta as FieldMeta);
           } else if (loadedFormula) {
-            // 公式格：交给 Univer 公式引擎（setFormula 内部 setValue({f})）
+            // 普通 Excel 公式（无字段公式配置）：仍交给 Univer 公式引擎求值
             try {
               const r = range || sheet.getRange(row, col);
               if (typeof r.setFormula === 'function') r.setFormula(loadedFormula);
@@ -2156,7 +2192,12 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const cellKey = `${row}_${col}`;
           const formulaCfgs = formulaCfgMapRef.current[cellKey];
           const formulaCfg = formulaCfgs?.[0];
-          const hasFormula = !!cellFormula || !!(formulaCfgs && formulaCfgs.length);
+          // 布局里必须保存原始字段公式（${字段}），不能保存画布专用的安全替代表达式
+          const rawCfgExpr = formulaCfg?.expr ? String(formulaCfg.expr).trim() : '';
+          const rawFormula = rawCfgExpr
+            ? (rawCfgExpr.startsWith('=') ? rawCfgExpr : `=${rawCfgExpr}`)
+            : cellFormula;
+          const hasFormula = !!rawFormula || !!(formulaCfgs && formulaCfgs.length);
           const styleSource = styleSourceRef.current[cellKey];
           const hasUserStyle = userStyledCellsRef.current.has(cellKey) || !!styleSource;
 
@@ -2259,12 +2300,17 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           hasData = true;
           rowHasData = true;
 
+          // 设计态公式格以前导单引号按文本显示，落库时去掉引号，保留原始公式文本
+          const layoutValue = formulaCfg && typeof value === 'string' && value.startsWith("'")
+            ? value.slice(1)
+            : value;
+
           if (!cellData[row]) cellData[row] = {};
 
           cellData[row][col] = {
-            v: value,
+            v: layoutValue,
             // 公式表达式（按formulatxt）：写回布局供预览端 formulaUtils 计算
-            ...(cellFormula ? { f: cellFormula } : {}),
+            ...(rawFormula ? { f: rawFormula } : {}),
             s: cellStyle || undefined,
             ...(styleSource ? { styleSource: { ...styleSource } } : {}),
             fieldMeta: fieldMeta || undefined,
@@ -2276,7 +2322,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
 
           // 同时构建 SpreadJS 兼容数据表
           if (!dataTable[row]) dataTable[row] = [];
-          dataTable[row][col] = value;
+          dataTable[row][col] = layoutValue;
         }
       }
 
@@ -3797,6 +3843,22 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             // 确保右键/快捷键删除后字段面板（usedFieldKeys）立即由灰变黑、字段可重新拖入。
             if (cmdId === 'sheet.command.auto-clear-content') {
               const clearRange = command?.params?.clearRange || command?.params?.range;
+              if (clearRange) {
+                // 原生 auto-clear-content 只描述范围，不清我们的公式/样式 Map。
+                // 先按范围清干净，避免公式格、用户样式在保存后复活。
+                const inClearRange = (r: number, c: number) =>
+                  r >= (clearRange.startRow ?? 0) && r <= (clearRange.endRow ?? r) &&
+                  c >= (clearRange.startColumn ?? 0) && c <= (clearRange.endColumn ?? c);
+                [...Object.keys(formulaCfgMapRef.current), ...Object.keys(styleSourceRef.current)]
+                  .forEach((key) => {
+                    const [r, c] = key.split('_').map(Number);
+                    if (!Number.isNaN(r) && !Number.isNaN(c) && inClearRange(r, c)) clearCustomCellState(r, c);
+                  });
+                Array.from(userStyledCellsRef.current).forEach((key) => {
+                  const [r, c] = String(key).split('_').map(Number);
+                  if (!Number.isNaN(r) && !Number.isNaN(c) && inClearRange(r, c)) clearCustomCellState(r, c);
+                });
+              }
               if (clearRange && Object.keys(cellFieldMetaMap.current).length > 0) {
                 const inRange = (r: number, c: number) =>
                   r >= (clearRange.startRow ?? 0) && r <= (clearRange.endRow ?? r) &&
@@ -3892,6 +3954,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
                 // 清空：字段占位符格 / 标签格 → 统一待整字段移除（两格一起释放，避免残留）
                 if (newValue === null || newValue === undefined || newValue === '') {
                   if (isStructuralRef.current) return; // 结构性平移中：格暂空是合法的（内容已移走），不移除字段
+                  // 原生清除只会清 Univer 值；公式配置/样式标记必须同步清，否则保存后内容复活
+                  clearCustomCellState(row, col);
                   if ((meta as any).cellType === 'field') clearedFieldCells.push({ row, col, meta });
                   else clearedLabelKeys.push(cellKey);
                   return;
@@ -4515,6 +4579,34 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       }
     };
 
+    /** 单格保护判定：供 Univer 清除命令从 cellValue 中精确剔除明细表标记格 */
+    (window as any).__excelDesignIsProtectedCell = (row: number, col: number): boolean => {
+      const meta: any = cellFieldMetaMap.current[`${Number(row)}_${Number(col)}`];
+      return meta?.cellType === 'detailTableMarker';
+    };
+
+    /**
+     * 原生「清除内容 / 清除全部」只清 Univer 的 cellValue，可能连 cell.f 都不枚举；
+     * 这里按清除范围直接清我们自己的公式配置/样式标记，避免双击仍弹插入公式框。
+     */
+    (window as any).__excelDesignClearCustomStateRange = (
+      startRow: number, endRow: number, startColumn: number, endColumn: number,
+    ): void => {
+      const r0 = Number(startRow), r1 = Number(endRow);
+      const c0 = Number(startColumn), c1 = Number(endColumn);
+      if (![r0, r1, c0, c1].every((x) => Number.isFinite(x))) return;
+      const inRange = (r: number, c: number) => r >= r0 && r <= r1 && c >= c0 && c <= c1;
+      [...Object.keys(formulaCfgMapRef.current), ...Object.keys(styleSourceRef.current)]
+        .forEach((key) => {
+          const [r, c] = key.split('_').map(Number);
+          if (!Number.isNaN(r) && !Number.isNaN(c) && inRange(r, c)) clearCustomCellState(r, c);
+        });
+      Array.from(userStyledCellsRef.current).forEach((key) => {
+        const [r, c] = String(key).split('_').map(Number);
+        if (!Number.isNaN(r) && !Number.isNaN(c) && inRange(r, c)) clearCustomCellState(r, c);
+      });
+    };
+
     // 复制/剪切时（onBeforeCopy）暂存**源选区**内的字段元数据
     //
     // ⚠️ 必须挂在 onBeforeCopy（复制/剪切发生的那一刻），不能挂 onBeforePaste：
@@ -4751,6 +4843,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       delete (window as any).__excelDesignIsFieldCell;
       delete (window as any).__excelDesignIsStructuredRange;
       delete (window as any).__excelDesignIsProtectedRange;
+      delete (window as any).__excelDesignIsProtectedCell;
+      delete (window as any).__excelDesignClearCustomStateRange;
       delete (window as any).__excelDesignNotifyBlocked;
     };
   }, [initialized, getCellFieldMeta, setCellField, saveLayoutData]);
@@ -4985,6 +5079,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           }
         }
         if (!hasFieldMeta) delete cellFieldMetaMap.current[`${hitRow}_${hitCol}`];
+        // 公式配置 / 样式来源也一并清掉，避免保存后公式或样式复活
+        clearCustomCellState(hitRow, hitCol);
         // 实时广播：字段格被清空 → 该字段应从「已放置」集合消失（面板置灰解除，可重新拖入）
         notifyFieldsChanged();
         // 同步布局：saveLayoutData 内部会 onLayoutChange（含清空场景），
@@ -5378,13 +5474,19 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           expr = f ? (f.startsWith('=') ? f : `=${f}`) : '';
           if (!expr) {
             const v = cd?.v;
-            if (typeof v === 'string' && v.startsWith('=')) expr = v;
+            // 设计态公式格用前导单引号强制文本显示，回读时去掉引号还原原始表达式
+            const text = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
+            if (typeof text === 'string' && text.startsWith('=')) expr = text;
           }
         } catch { /* ignore */ }
         const list = formulaCfgMapRef.current[key] || [];
         if (!expr && !list.length) return null;
         const cfg = list[0] || {};
-        return { expr: expr || '=', cfg: { ...cfg }, list: list.map((c) => ({ ...c })) };
+        return {
+          expr: expr || String(cfg.expr || '').trim() || '=',
+          cfg: { ...cfg },
+          list: list.map((c) => ({ ...c })),
+        };
       };
 
       /**
@@ -5398,8 +5500,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const key = `${row}_${col}`;
           const range: any = sheet.getRange(row, col, 1, 1);
           const formula = String(expr || '').trim();
-          if (typeof range?.setFormula === 'function') range.setFormula(formula);
-          else range?.setValue?.(formula);
+          range?.setValue?.(toDesignerFormulaDisplay(formula));
           const prev = formulaCfgMapRef.current[key] || [];
           const list = prev.length ? [...prev] : [{}];
           list[0] = { ...(list[0] || {}), ...(cfg || {}), expr: formula };
@@ -5428,8 +5529,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const range: any = sheet.getRange(row, col, 1, 1);
           const mainExpr = String(clean[0]?.expr || '').trim();
           if (mainExpr) {
-            if (typeof range?.setFormula === 'function') range.setFormula(mainExpr);
-            else range?.setValue?.(mainExpr);
+            range?.setValue?.(toDesignerFormulaDisplay(mainExpr));
           }
           formulaCfgMapRef.current[key] = clean;
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
@@ -5638,7 +5738,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         undoRedoSub?.unsubscribe?.();
       };
     }
-  }, [workbook, saveLayoutData, loadLayoutData, handleFieldDrop, getCellFieldMeta, removeFieldCompletely]);
+  }, [workbook, saveLayoutData, loadLayoutData, handleFieldDrop, getCellFieldMeta, removeFieldCompletely, clearCustomCellState]);
 
   // ──────────────────────────────────────
   // 监听 layoutData 变化，重新加载布局数据
@@ -6254,7 +6354,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       const row = currentCell.actualRow;
       const col = currentCell.actualColumn;
       if (row == null || col == null) return;
-      onCellDoubleClickRef.current?.(row, col);
+      // 带上本实例 API：父组件必须读发出双击的画布元数据，不能拿可能过期的 mainGridApiRef
+      onCellDoubleClickRef.current?.(row, col, activeInstRef.current?.gridApi);
     };
 
     container.addEventListener('dblclick', handler);
