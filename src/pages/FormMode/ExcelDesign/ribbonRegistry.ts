@@ -336,13 +336,13 @@ export const registerDesignerRibbon = (opts: RegisterRibbonOptions): boolean => 
   insertEl('image', '图片', 1, 'image');
   insertEl('text', '文本', 2, 'text');
   insertEl('link', '链接', 3, 'link');
-  insertEl('multilang', '多语言标签', 4, 'multilang');
+  // 暂时隐藏「多语言标签」插入入口；保留 elementSchema 兼容已有布局
   insertEl('iframe', 'Iframe区域', 5, 'iframe');
   addItem(TAB.INSERT, 'ins', 'insert.formula', '公式', () => callGrid('insertFormula'), '插入公式', 6, 'formula');
   insertEl('tab', '标签页', 8, 'tab');
   insertEl('note', '说明', 9, 'note');
   insertEl('barcode', '二维/条形码', 10, 'barcode');
-  insertEl('portal', '门户元素', 11, 'portal');
+  // 暂时隐藏「门户元素」插入入口；保留 elementSchema 兼容已有布局
 
   // ↓ 按etype：明细表周边元素（8/9/10、18/19、20/21/22）
   // 图标暂复用既有 iconKey（避免新增图标映射缺失导致渲染空白），后续可补专属图标。

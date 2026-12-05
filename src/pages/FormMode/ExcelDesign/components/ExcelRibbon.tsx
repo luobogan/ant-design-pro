@@ -48,7 +48,6 @@ import {
   AppstoreOutlined,
   InfoCircleOutlined,
   BarcodeOutlined,
-  DeploymentUnitOutlined,
   EyeInvisibleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
@@ -193,13 +192,7 @@ export const INSERT_DEFS: InsertDef[] = [
     mode: 'element',
     fields: getElementFields('barcode'),
   },
-  {
-    key: 'portal',
-    label: '门户元素',
-    icon: <DeploymentUnitOutlined />,
-    mode: 'element',
-    fields: getElementFields('portal'),
-  },
+  // 暂时隐藏「门户元素」插入入口；保留 elementSchema 兼容已有布局
 ];
 
 // 统一的网格 API 调用：实例缺失 / 无选区时给出明确提示

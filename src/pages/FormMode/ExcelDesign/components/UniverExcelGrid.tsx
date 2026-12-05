@@ -46,6 +46,11 @@ import { EXCEL_PREVIEW_TOKENS } from '@/components/FormMode/fieldTokens';
 // 保证 window.__univerFAPI / univerExcelGrid / __univerMenuManager 等桥接全局
 // 始终指向「最后初始化且未卸载」的实例，避免子画布关闭后主画布命令（格式/字段属性等）失效。
 const __univerActiveStack: any[] = [];
+/** 供模块级 getCellDisplayValue 读取当前激活画布的公式配置（formulaCfgMapRef 在组件内） */
+const getActiveFormulaCfgMap = (): Record<string, FormulaConfig[]> | null => {
+  const top = __univerActiveStack[__univerActiveStack.length - 1];
+  return top?.formulaCfgMapRef?.current || null;
+};
 const __applyTopToWindow = () => {
   const top = __univerActiveStack[__univerActiveStack.length - 1];
   const assign = (k: string, v: any) => {
@@ -382,10 +387,18 @@ interface FieldMeta {
       return meta.fieldName || '';
     };
 
+    /** 字段是否被某条公式配置为写入目标（按 destField=字段名 判定） */
+    const isFormulaTargetField = (fieldName: string): boolean => {
+      if (!fieldName) return false;
+      return Object.values(getActiveFormulaCfgMap() || {}).some(
+        (list) => list?.some((c) => String(c?.destField || '') === fieldName),
+      );
+    };
+
     /**
     * 计算单元格的期望显示值（设计器写入单元格的内容）
     * - 标签(cellType=label)：标签文字，静态说明文本
-    * - 字段(cellType=field)：图标 + ${字段名} 占位符，标记数据绑定
+    * - 字段(cellType=field)：图标 + ${字段名} 占位符，标记数据绑定；公式目标字段追加（fx）
     */
     const getCellDisplayValue = (meta: FieldMeta): string => {
     if (meta.cellType === 'detailTableMarker') {
@@ -408,7 +421,8 @@ interface FieldMeta {
     // 字段属性图标（参照 既有规范 viewAttr）：0=不显示🚫 1=只读🔒 3=必填⚠️；2=可编辑不额外加图标
     const attrIcon = meta.fieldAttr === 1 ? '🔒' : meta.fieldAttr === 3 ? '⚠️' : meta.fieldAttr === 0 ? '🚫' : '';
     const iconPart = [attrIcon, typeIcon].filter(Boolean).join(' ');
-    const placeholder = `\${${meta.fieldName}}`;
+    const fxSuffix = isFormulaTargetField(String(meta.fieldName || '')) ? '（fx）' : '';
+    const placeholder = `\${${meta.fieldName}}${fxSuffix}`;
     return iconPart ? `${iconPart} ${placeholder}` : placeholder;
     };
 
@@ -572,6 +586,11 @@ interface UniverExcelGridProps {
    * 主画布由 ExcelDesign 的轮询定时器统一注册，可不传。
    */
   ribbonOptions?: any;
+  /**
+   * 字段面板的完整字段定义。插入公式时如目标字段尚未放到画布，
+   * 用这里的定义自动落格（主表/明细表按 detailTable 筛选）。
+   */
+  allFieldDefs?: any[];
 }
 
 // 稳定序列化：递归排序 key，保证「内容相同但引用/插入顺序不同」的两个对象得到相同字符串。
@@ -767,6 +786,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   detailTableFilterIdx,
   onCellDoubleClick,
   ribbonOptions,
+  allFieldDefs,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const univerRef = useRef<any>(null);
@@ -776,6 +796,10 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   // 公式格配置（按workflow_formula_htmllayout）：按 row_col 存**公式列表**（一条 Cell 可配多条公式），
   // 随 saveLayoutData 写入 cellData[r][c].formulaCfgs（全量数组）+ cellData[r][c].formulaCfg（首条，兼容旧读取方）
   const formulaCfgMapRef = useRef<Record<string, FormulaConfig[]>>({});
+  const allFieldDefsRef = useRef<any[]>(allFieldDefs || []);
+  allFieldDefsRef.current = allFieldDefs || [];
+  // 公式目标字段显示刷新（setCellField 定义后才赋值，供早期清理函数回调）
+  const refreshFormulaTargetDisplayRef = useRef<(fieldName?: string) => void>(() => {});
   // 用户显式配置过样式的格子（含空白格）：保存时不能因无值而跳过
   const userStyledCellsRef = useRef<Set<string>>(new Set());
   const styleSourceRef = useRef<Record<string, StyleSource>>({});
@@ -1187,9 +1211,13 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
    */
   const clearCustomCellState = useCallback((row: number, col: number) => {
     const key = `${row}_${col}`;
+    const affected = (formulaCfgMapRef.current[key] || [])
+      .map((c) => String(c?.destField || ''))
+      .filter(Boolean);
     delete formulaCfgMapRef.current[key];
     delete styleSourceRef.current[key];
     userStyledCellsRef.current.delete(key);
+    affected.forEach((name) => refreshFormulaTargetDisplayRef.current(name));
   }, []);
 
   // 按单元格显示值反查「被暂存的已移除字段元数据」（撤销恢复用）。
@@ -1850,6 +1878,22 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     }
   }, [buildCellStyle, buildValidationRule, setDataValidation]);
 
+  /** 公式目标字段变化后，按 fieldName 刷新所有同名字段格的（fx）显示 */
+  const refreshFormulaTargetDisplay = useCallback((fieldName?: string) => {
+    const name = String(fieldName || '');
+    if (!name) return;
+    const sheet = sheetRef.current;
+    const wb = workbookRef.current;
+    if (!sheet || !wb) return;
+    Object.entries(cellFieldMetaMap.current).forEach(([key, meta]: [string, any]) => {
+      if (meta?.cellType !== 'field' || String(meta.fieldName || '') !== name) return;
+      const [r, c] = key.split('_').map(Number);
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return;
+      try { setCellField(wb, sheet, r, c, meta as FieldMeta); } catch { /* 单格失败不影响其它格 */ }
+    });
+  }, [setCellField]);
+  refreshFormulaTargetDisplayRef.current = refreshFormulaTargetDisplay;
+
   // ──────────────────────────────────────
   // 获取单元格字段元数据（从内存 Map 读取）
   // ──────────────────────────────────────
@@ -2190,6 +2234,10 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             if (f) cellFormula = String(f).startsWith('=') ? String(f) : `=${f}`;
           } catch { /* 单格读取失败不影响保存 */ }
           const cellKey = `${row}_${col}`;
+          // 兜底：单元格已清空但公式配置残留时不再写回布局，避免「清空后公式还在」
+          if ((value === null || value === undefined || value === '') && !cellFormula && formulaCfgMapRef.current[cellKey]) {
+            delete formulaCfgMapRef.current[cellKey];
+          }
           const formulaCfgs = formulaCfgMapRef.current[cellKey];
           const formulaCfg = formulaCfgs?.[0];
           // 布局里必须保存原始字段公式（${字段}），不能保存画布专用的安全替代表达式
@@ -3128,6 +3176,56 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     }
     }, 0);
   }, [workbook, setCellField, saveLayoutData, onLayoutChange]);
+
+  /**
+   * 插入/修改公式后，若目标字段尚未放到当前画布，自动按字段定义落格。
+   * 落点：公式格下方同列第一个空格；下方占用则向右侧列找，最多 3 列 / 60 行。
+   * 已放置的同名字段不重复插入，只刷新（fx）显示。
+   */
+  const autoPlaceFormulaTargetField = useCallback((row: number, col: number, destField?: string) => {
+    const name = String(destField || '');
+    if (!name || isLoadingRef.current || isRestoringRef.current || isStructuralRef.current) return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+
+    const alreadyPlaced = Object.values(cellFieldMetaMap.current).some(
+      (m: any) => m?.cellType === 'field' && String(m.fieldName || '') === name,
+    );
+    if (alreadyPlaced) {
+      refreshFormulaTargetDisplay(name);
+      return;
+    }
+
+    const dtOf = (f: any) => Number(f?.detailTable ?? f?.detailtable ?? 0);
+    const wantedDt = Number(detailTableFilterIdx ?? 0);
+    const rawDef = allFieldDefsRef.current.find((f) => {
+      if (String(f?.fieldName || '') !== name) return false;
+      // 主表字段的 detailTable 为 -1/0/空，明细表字段为正数
+      return isDetailCanvas ? dtOf(f) === wantedDt : dtOf(f) <= 0;
+    });
+    if (!rawDef) {
+      console.warn('[AutoPlaceFormulaTarget] 未找到目标字段定义:', name, '字段定义数=', allFieldDefsRef.current.length);
+      return;
+    }
+    const fieldDef = { ...rawDef, type: rawDef.type || 'formField' };
+
+    const isFree = (r: number, c: number): boolean => {
+      if (r < 0 || c < 0 || r >= 1000 || c >= 50) return false;
+      const key = `${r}_${c}`;
+      if (cellFieldMetaMap.current[key] || formulaCfgMapRef.current[key]) return false;
+      const v = readCellValueFast(sheet, r, c);
+      return v === null || v === undefined || v === '';
+    };
+
+    let target: { r: number; c: number } | null = null;
+    for (let c = col; c <= Math.min(col + 2, 49) && !target; c++) {
+      for (let r = c === col ? row + 1 : row; r < Math.min(row + 60, 999); r++) {
+        if (isFree(r, c)) { target = { r, c }; break; }
+      }
+    }
+    if (!target) return;
+    handleFieldDrop(fieldDef, target.r, target.c);
+  }, [handleFieldDrop, isDetailCanvas, detailTableFilterIdx, refreshFormulaTargetDisplay]);
 
   // ──────────────────────────────────────
   // 显示模板「初始化」：把字段面板里的字段标签和字段批量写入空布局
@@ -5467,19 +5565,27 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         if (!sheet) return null;
         const key = `${row}_${col}`;
         let expr = '';
+        let cellValue: any;
         try {
           const matrix = sheet._worksheet?.getCellMatrix?.();
           const cd = matrix ? matrix.getValue(row, col) : null;
+          cellValue = cd?.v;
           const f = cd?.f ? String(cd.f) : '';
           expr = f ? (f.startsWith('=') ? f : `=${f}`) : '';
           if (!expr) {
-            const v = cd?.v;
             // 设计态公式格用前导单引号强制文本显示，回读时去掉引号还原原始表达式
-            const text = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
+            const text = typeof cellValue === 'string' && cellValue.startsWith("'")
+              ? cellValue.slice(1)
+              : cellValue;
             if (typeof text === 'string' && text.startsWith('=')) expr = text;
           }
         } catch { /* ignore */ }
-        const list = formulaCfgMapRef.current[key] || [];
+        let list = formulaCfgMapRef.current[key] || [];
+        // 兜底：单元格已被清空但公式配置残留（某些清除分支不经过 set-range-values）→ 视为已删除
+        if (!expr && (cellValue === null || cellValue === undefined || cellValue === '') && list.length) {
+          delete formulaCfgMapRef.current[key];
+          list = [];
+        }
         if (!expr && !list.length) return null;
         const cfg = list[0] || {};
         return {
@@ -5503,8 +5609,14 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           range?.setValue?.(toDesignerFormulaDisplay(formula));
           const prev = formulaCfgMapRef.current[key] || [];
           const list = prev.length ? [...prev] : [{}];
+          const oldDest = String(list[0]?.destField || '');
           list[0] = { ...(list[0] || {}), ...(cfg || {}), expr: formula };
           formulaCfgMapRef.current[key] = list;
+          if (oldDest) refreshFormulaTargetDisplay(oldDest);
+          if (cfg?.destField) {
+            refreshFormulaTargetDisplay(String(cfg.destField));
+            autoPlaceFormulaTargetField(row, col, String(cfg.destField));
+          }
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
         } catch (e) {
@@ -5531,7 +5643,17 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           if (mainExpr) {
             range?.setValue?.(toDesignerFormulaDisplay(mainExpr));
           }
+          const oldDests = (formulaCfgMapRef.current[key] || [])
+            .map((c) => String(c?.destField || ''))
+            .filter(Boolean);
           formulaCfgMapRef.current[key] = clean;
+          oldDests.forEach((name) => refreshFormulaTargetDisplay(name));
+          clean.forEach((c) => {
+            if (!c.destField) return;
+            const name = String(c.destField);
+            refreshFormulaTargetDisplay(name);
+            autoPlaceFormulaTargetField(row, col, name);
+          });
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
         } catch (e) {
@@ -5547,8 +5669,14 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const cur = getCellFormulaCfg(row, col);
           if (!cur) return false;
           const list = cur.list.length ? cur.list.map((c) => ({ ...c })) : [{}];
+          const oldDest = String(list[0]?.destField || '');
           list[0] = { ...(list[0] || {}), ...(patch || {}) };
           formulaCfgMapRef.current[key] = list;
+          if (oldDest) refreshFormulaTargetDisplay(oldDest);
+          if (patch?.destField) {
+            refreshFormulaTargetDisplay(String(patch.destField));
+            autoPlaceFormulaTargetField(row, col, String(patch.destField));
+          }
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
         } catch (e) {
@@ -5563,7 +5691,12 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const sheet: any = sheetRef.current;
           if (!sheet) return false;
           sheet.getRange(row, col, 1, 1)?.setValue?.('');
-          delete formulaCfgMapRef.current[`${row}_${col}`];
+          const key = `${row}_${col}`;
+          const oldDests = (formulaCfgMapRef.current[key] || [])
+            .map((c) => String(c?.destField || ''))
+            .filter(Boolean);
+          delete formulaCfgMapRef.current[key];
+          oldDests.forEach((name) => refreshFormulaTargetDisplay(name));
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
         } catch (e) {
@@ -5708,6 +5841,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const instObj: any = {
             fUniver: fUniverRef.current,
             gridApi: univerExcelGridApi,
+            formulaCfgMapRef,
             mm: inj?.get?.(IMenuManagerService) || (window as any).__univerMenuManager,
             cmd: inj?.get?.(ICommandService) || (window as any).__univerCommandService,
             cm: inj?.get?.(ComponentManager) || (window as any).__univerComponentManager,
@@ -5738,7 +5872,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         undoRedoSub?.unsubscribe?.();
       };
     }
-  }, [workbook, saveLayoutData, loadLayoutData, handleFieldDrop, getCellFieldMeta, removeFieldCompletely, clearCustomCellState]);
+  }, [workbook, saveLayoutData, loadLayoutData, handleFieldDrop, getCellFieldMeta, removeFieldCompletely, clearCustomCellState, refreshFormulaTargetDisplay, autoPlaceFormulaTargetField]);
 
   // ──────────────────────────────────────
   // 监听 layoutData 变化，重新加载布局数据

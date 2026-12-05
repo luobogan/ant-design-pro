@@ -2594,6 +2594,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       onLayoutChange={handleLayoutChange}
       formId={formId || undefined}
       customFunctions={customFunctions}
+      allFieldDefs={fieldDefs}
       pendingField={selectedField || (window as any).__pendingField}
       hoveredField={hoveredField}
       autoInitConfig={
@@ -2812,7 +2813,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
                   layoutData={detailLayouts[editingDetail] || {}}
                   onLayoutChange={getDetailLayoutChange(editingDetail)}
                   formId={formId || undefined}
-      customFunctions={customFunctions}
+                  customFunctions={customFunctions}
+                  allFieldDefs={fieldDefs}
                   pendingField={selectedField || (window as any).__pendingField}
                   hoveredField={hoveredField}
                 />
