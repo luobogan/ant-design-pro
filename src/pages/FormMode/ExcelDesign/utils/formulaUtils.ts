@@ -543,7 +543,7 @@ export const FORMULA_FUNCTION_GROUPS: { group: string; label: string; items: For
 /** 公式弹框保存前校验：返回错误文案，null 表示通过（按formulaStores.checkFormula 的核心规则） */
 export const validateFormulaExpression = (expr: string): string | null => {
   const src = String(expr || '').trim();
-  if (!src) return '公式内容不能为空';
+  if (!src || src === '=' || !src.slice(1).trim()) return '公式内容不能为空';
   if (!src.startsWith('=')) return '公式必须以 = 开头';
   let depth = 0;
   for (const ch of src) {

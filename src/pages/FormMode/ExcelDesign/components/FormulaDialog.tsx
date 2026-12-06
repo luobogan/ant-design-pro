@@ -294,6 +294,10 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
         message.warning(`第 ${i + 1} 条公式：${err}`);
         return;
       }
+      if (!finalList[i]?.destField) {
+        message.warning(`第 ${i + 1} 条公式：请选择目标字段（结果写入）`);
+        return;
+      }
     }
     const main = splitFormulaCfg(finalList[0]);
     onSave({ expr: main.expr.trim(), cfg: main.cfg, list: finalList });
