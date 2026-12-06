@@ -763,12 +763,25 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
           return;
         }
         // 公式格：按双击公式格打开「插入公式」弹框，回显表达式与配置。
+        // 目标字段格本身没有配置时，按字段名反查真正承载配置的公式格（保存仍写回原格）。
         // 走事件桥接而非直接调回调，避免本回调（定义在弹框 handler 之前）出现 TDZ 依赖。
-        if (grid?.getCellFormulaCfg?.(row, col)) {
-          (window as any).__excelFormulaCellPos = { row, col };
-          const cur = grid.getCellFormulaCfg(row, col);
+        const ownCfg = grid?.getCellFormulaCfg?.(row, col);
+        const foundCfg = !ownCfg && cellMeta?.cellType === 'field' && cellMeta.fieldName
+          ? grid?.findFormulaCfgByFieldName?.(String(cellMeta.fieldName))
+          : null;
+        const cfgPos = ownCfg ? { row, col, cur: ownCfg } : foundCfg;
+        if (cfgPos) {
+          const cfgRow = cfgPos.row ?? row;
+          const cfgCol = cfgPos.col ?? col;
+          (window as any).__excelFormulaCellPos = { row: cfgRow, col: cfgCol };
           window.dispatchEvent(new CustomEvent('excel-formula-dialog-open', {
-            detail: { row, col, expr: cur?.expr, cfg: cur?.cfg, list: cur?.list },
+            detail: {
+              row: cfgRow,
+              col: cfgCol,
+              expr: cfgPos.cur?.expr,
+              cfg: cfgPos.cur?.cfg,
+              list: cfgPos.cur?.list,
+            },
           }));
           return;
         }
@@ -1069,7 +1082,15 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       message.warning('请先选中公式单元格');
       return;
     }
-    openFormulaDialog(Number(pos.row), Number(pos.col));
+    const grid: any = (window as any).univerExcelGrid;
+    const row = Number(pos.row);
+    const col = Number(pos.col);
+    const ownCfg = grid?.getCellFormulaCfg?.(row, col);
+    const meta = grid?.getCellFieldMeta?.(row, col);
+    const found = !ownCfg && meta?.cellType === 'field' && meta.fieldName
+      ? grid?.findFormulaCfgByFieldName?.(String(meta.fieldName))
+      : null;
+    openFormulaDialog(found?.row ?? row, found?.col ?? col);
   }, [openFormulaDialog, message]);
 
   const handleFormulaDialogSave = useCallback((payload: FormulaDialogPayload) => {

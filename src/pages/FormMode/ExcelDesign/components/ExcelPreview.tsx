@@ -39,7 +39,16 @@ import {
 import type { FieldVariant } from '@/components/FormMode/fieldTokens';
 import { EXCEL_PREVIEW_TOKENS, FIELD_COLOR, MOBILE_FIELD_TOKENS } from '@/components/FormMode/fieldTokens';
 // 运行期公式求值 + 标签页配置解析（单一来源 elementSchema）
-import { resolveSheetFormulas, evaluateFormulaCell, getFormulaConfig, type FormulaConfig } from '../utils/formulaUtils';
+import {
+  resolveSheetFormulas,
+  evaluateFormula,
+  evaluateFormulaCell,
+  getFormulaConfig,
+  getFormulaConfigs,
+  type CellGetter,
+  type FieldGetter,
+  type FormulaConfig,
+} from '../utils/formulaUtils';
 // 自定义函数（workflow_formula）运行时：顶层加载一次，深层组件经 Context 取用
 import {
   CustomFunctionContext,
@@ -168,16 +177,18 @@ const cellKey = (sheetId: string, row: number, col: number) => `${sheetId}__${ro
 const findFieldCellKey = (sheet: SheetLayoutData, fieldName: string): string | null => {
   if (!fieldName) return null;
   const cellData = sheet?.cellData || {};
+  let labelFallback: string | null = null;
   for (const rk of Object.keys(cellData)) {
     const row = cellData[rk] || {};
     for (const ck of Object.keys(row)) {
       const meta = (row[ck] as CellDataItem)?.fieldMeta;
-      if (meta?.fieldName && String(meta.fieldName) === fieldName) {
-        return cellKey(sheet.id || 'sheet1', Number(rk), Number(ck));
-      }
+      if (!meta?.fieldName || String(meta.fieldName) !== fieldName) continue;
+      // 标签格也带 fieldName，但不是公式结果的落点；必须优先找字段输入格
+      if (meta.cellType === 'field') return cellKey(sheet.id || 'sheet1', Number(rk), Number(ck));
+      if (!labelFallback) labelFallback = cellKey(sheet.id || 'sheet1', Number(rk), Number(ck));
     }
   }
-  return null;
+  return labelFallback;
 };
 
 // ──────────────────────────────────────────────
@@ -826,11 +837,15 @@ const renderCellNode = (
 ): React.ReactNode => {
   const meta = cell.fieldMeta;
   const rawValue = cell.v !== null && cell.v !== undefined ? String(cell.v) : '';
+  const cfg = getFormulaConfig(cell);
+  const formulaLike = !!(cell.f || /^\s*=/.test(rawValue));
+  // 字段格上挂公式且声明了目标字段：这是「公式配置格」，不是结果显示格。
+  // 结果由运行期回写落到 destField 控件上；本格仍按普通字段格渲染，避免把字段变成只读文本。
+  const fieldFormulaConfig = formulaLike && meta?.cellType === 'field' && !!cfg.destField;
   // 公式格：effectiveSheet 已按当前 formValues 把 v 换成计算结果，这里直接显示结果，
   // 不再走字段占位符 ${...} / FieldCell 分支（否则公式格会显示空白或旧快照）。
   // 错误值（#CYCLE! / #DIV/0! / #VALUE! / #NAME? / #ERROR!）也如实呈现，便于定位。
-  if (cell.f || /^\s*=/.test(rawValue)) {
-    const cfg = getFormulaConfig(cell);
+  if (formulaLike && !fieldFormulaConfig) {
     // 金额大写显示（既有规范 numberChangeToChinese）：仅影响显示，写入目标字段的仍是数值
     let display = rawValue;
     if (cfg.chinese === true) {
@@ -1180,6 +1195,64 @@ const SheetPreviewForm: React.FC<{
     },
     [sheet, formValues, keyPrefix, onFieldChange, customFns],
   );
+
+  // 公式结果实时回写到目标字段（change/未配置触发动作走全量重算；其它触发由 handleFormulaTrigger 处理）
+  // 历史实现只在提交时 collectFormulaResults，预览态目标字段看不到计算结果。
+  useEffect(() => {
+    const sheetId = sheet.id || 'sheet1';
+    const cellData = (sheet.cellData || {}) as Record<string, Record<string, CellDataItem>>;
+    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns);
+    const coordByField = new Map<string, string>();
+    Object.entries(cellData).forEach(([rk, row]) => {
+      Object.entries(row || {}).forEach(([ck, c]) => {
+        const fn = (c as any)?.fieldMeta?.fieldName;
+        if (fn && ((c as any)?.fieldMeta?.cellType === 'field' || !coordByField.has(String(fn)))) {
+          coordByField.set(String(fn), `${rk}_${ck}`);
+        }
+      });
+    });
+    const cellGetter: CellGetter = (rr, cc) => {
+      const fv = formValues?.[`${keyPrefix || ''}${cellKey(sheetId, rr, cc)}`];
+      if (fv !== undefined && fv !== null && fv !== '') return fv;
+      return (resolved as any)?.[String(rr)]?.[String(cc)]?.v ?? 0;
+    };
+    const fieldGetter: FieldGetter = (name) => {
+      const direct = formValues?.[name];
+      if (direct !== undefined && direct !== null && direct !== '') return direct;
+      const coord = coordByField.get(String(name));
+      if (coord) {
+        const [rk, ck] = coord.split('_');
+        return cellGetter(Number(rk), Number(ck));
+      }
+      return 0;
+    };
+    const updates: Record<string, any> = {};
+    Object.entries(cellData).forEach(([rk, row]) => {
+      Object.entries(row || {}).forEach(([ck, cell]) => {
+        const list = getFormulaConfigs(cell);
+        if (!list.length) return;
+        list.forEach((cfg, idx) => {
+          if (!cfg?.destField) return;
+          if (cfg.trigger && cfg.trigger !== 'change') return;
+          const result = idx === 0
+            ? (resolved as any)?.[rk]?.[ck]?.v
+            : (() => {
+              const expr = String(cfg.expr || '').trim();
+              if (!expr) return undefined;
+              try { return evaluateFormula(expr, cellGetter, fieldGetter, customFns); }
+              catch { return undefined; }
+            })();
+          if (result === undefined || result === null) return;
+          const key = findFieldCellKey(sheet, String(cfg.destField));
+          if (key) updates[`${keyPrefix || ''}${key}`] = result;
+        });
+      });
+    });
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!Object.is(formValues[key], value)) onFieldChange(key, value);
+    });
+  }, [sheet, formValues, keyPrefix, customFns, onFieldChange]);
+
   // 节点权限 scope（B5 行级）：由 keyPrefix 推导（主表 main / 明细表 dt{idx} / 明细行 dt{idx}_r{row}）
   const scope = scopeFromPrefix(keyPrefix);
 
@@ -1672,6 +1745,63 @@ const MobileSheetForm: React.FC<{
     },
     [sheet, formValues, keyPrefix, onFieldChange, customFns],
   );
+
+  // 手机端同样把公式结果实时回写到目标字段（口径与 PC 端 SheetPreviewForm 一致）
+  useEffect(() => {
+    const sheetId = sheet.id || 'sheet1';
+    const cellData = (sheet.cellData || {}) as Record<string, Record<string, CellDataItem>>;
+    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns);
+    const coordByField = new Map<string, string>();
+    Object.entries(cellData).forEach(([rk, row]) => {
+      Object.entries(row || {}).forEach(([ck, c]) => {
+        const fn = (c as any)?.fieldMeta?.fieldName;
+        if (fn && ((c as any)?.fieldMeta?.cellType === 'field' || !coordByField.has(String(fn)))) {
+          coordByField.set(String(fn), `${rk}_${ck}`);
+        }
+      });
+    });
+    const cellGetter: CellGetter = (rr, cc) => {
+      const fv = formValues?.[`${keyPrefix || ''}${cellKey(sheetId, rr, cc)}`];
+      if (fv !== undefined && fv !== null && fv !== '') return fv;
+      return (resolved as any)?.[String(rr)]?.[String(cc)]?.v ?? 0;
+    };
+    const fieldGetter: FieldGetter = (name) => {
+      const direct = formValues?.[name];
+      if (direct !== undefined && direct !== null && direct !== '') return direct;
+      const coord = coordByField.get(String(name));
+      if (coord) {
+        const [rk, ck] = coord.split('_');
+        return cellGetter(Number(rk), Number(ck));
+      }
+      return 0;
+    };
+    const updates: Record<string, any> = {};
+    Object.entries(cellData).forEach(([rk, row]) => {
+      Object.entries(row || {}).forEach(([ck, cell]) => {
+        const list = getFormulaConfigs(cell);
+        if (!list.length) return;
+        list.forEach((cfg, idx) => {
+          if (!cfg?.destField) return;
+          if (cfg.trigger && cfg.trigger !== 'change') return;
+          const result = idx === 0
+            ? (resolved as any)?.[rk]?.[ck]?.v
+            : (() => {
+              const expr = String(cfg.expr || '').trim();
+              if (!expr) return undefined;
+              try { return evaluateFormula(expr, cellGetter, fieldGetter, customFns); }
+              catch { return undefined; }
+            })();
+          if (result === undefined || result === null) return;
+          const key = findFieldCellKey(sheet, String(cfg.destField));
+          if (key) updates[`${keyPrefix || ''}${key}`] = result;
+        });
+      });
+    });
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!Object.is(formValues[key], value)) onFieldChange(key, value);
+    });
+  }, [sheet, formValues, keyPrefix, customFns, onFieldChange]);
+
   // 字段 / 表头 DOM id 映射（手机端同样按作用域 + 类型 + 字段名生成唯一 id）
   const domIdMap = useMemo(() => buildDomIdMap(sheet, keyPrefix), [sheet, keyPrefix]);
   // 节点权限 scope（B5 行级）：由 keyPrefix 推导

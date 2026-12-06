@@ -493,7 +493,10 @@ export interface FormulaConfig {
   name?: string;
   /** 公式描述（按formuladesc） */
   desc?: string;
+  /** 公式结果写入的目标字段 */
   destField?: string;
+  /** 公式配置所在的字段格（目标字段可能不同；用于源格也显示（fx）） */
+  sourceField?: string;
   trigger?: FormulaTrigger;
   chinese?: boolean;
   /**
@@ -685,7 +688,9 @@ export const resolveSheetFormulas = (
   Object.entries(cellData || {}).forEach(([rk, row]) => {
     Object.entries(row || {}).forEach(([ck, cell]) => {
       const fn = (cell as any)?.fieldMeta?.fieldName;
-      if (fn && !coordByField.has(String(fn))) coordByField.set(String(fn), `${rk}_${ck}`);
+      if (fn && ((cell as any)?.fieldMeta?.cellType === 'field' || !coordByField.has(String(fn)))) {
+        coordByField.set(String(fn), `${rk}_${ck}`);
+      }
     });
   });
 
@@ -813,7 +818,9 @@ export const collectFormulaResults = (
       Object.entries(cellData || {}).forEach(([rk, row]) => {
         Object.entries(row || {}).forEach(([ck, cell]) => {
           const fn = (cell as any)?.fieldMeta?.fieldName;
-          if (fn && !coordByField.has(String(fn))) coordByField.set(String(fn), `${rk}_${ck}`);
+          if (fn && ((cell as any)?.fieldMeta?.cellType === 'field' || !coordByField.has(String(fn)))) {
+        coordByField.set(String(fn), `${rk}_${ck}`);
+      }
         });
       });
       targets.forEach(({ r, c, dest }) => {
