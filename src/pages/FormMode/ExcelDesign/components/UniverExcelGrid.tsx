@@ -39,7 +39,12 @@ import '@univerjs/sheets-formula/facade';
 import { registerDesignerRibbon } from '../ribbonRegistry';
 // 自定义函数（workflow_formula）→ Univer 引擎：让设计态画布也能计算自定义函数
 import { registerCustomFunctionsToUniver } from '../utils/univerCustomFunction';
-import { getFormulaConfigs, type CustomFormula, type FormulaConfig } from '../utils/formulaUtils';
+import {
+  getFormulaConfigs,
+  shiftFormulaRefs,
+  type CustomFormula,
+  type FormulaConfig,
+} from '../utils/formulaUtils';
 import { EXCEL_PREVIEW_TOKENS } from '@/components/FormMode/fieldTokens';
 
 // 多实例「当前激活 Univer 实例」栈：主画布 + 标签页/明细表子画布可能同时存活。
@@ -803,6 +808,8 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   // 公式格配置（按workflow_formula_htmllayout）：按 row_col 存**公式列表**（一条 Cell 可配多条公式），
   // 随 saveLayoutData 写入 cellData[r][c].formulaCfgs（全量数组）+ cellData[r][c].formulaCfg（首条，兼容旧读取方）
   const formulaCfgMapRef = useRef<Record<string, FormulaConfig[]>>({});
+  // Univer 一次行列操作会派发多个结构命令；用 token 去重，避免元数据/公式引用被平移两次
+  const structuralOpTokenRef = useRef<{ token: string; at: number } | null>(null);
   const allFieldDefsRef = useRef<any[]>(allFieldDefs || []);
   allFieldDefsRef.current = allFieldDefs || [];
   // 公式目标字段显示刷新（setCellField 定义后才赋值，供早期清理函数回调）
@@ -1740,6 +1747,11 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     range: { startRow: number; endRow: number; startColumn: number; endColumn: number };
     /** 源选区内所有「带元数据」的单元格（不含普通文本/空白格） */
     cells: { row: number; col: number; meta: any }[];
+    /** 源选区内的公式配置 / 样式标记（剪切时跟随目标一起搬移） */
+    customCells: {
+      row: number; col: number;
+      list?: FormulaConfig[]; style?: any; styled?: boolean;
+    }[];
     /** 本次剪贴板操作的类型：'CUT'=剪切（允许粘贴并搬移元数据）/ 其它=复制（禁止粘贴） */
     copyType: string;
   } | null>(null);
@@ -1908,6 +1920,31 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     });
   }, [setCellField]);
   refreshFormulaTargetDisplayRef.current = refreshFormulaTargetDisplay;
+
+  /**
+   * 结构性变更时把「公式配置 / 样式来源 / 用户样式标记」从旧坐标搬到新坐标。
+   * 公式表达式里的 A1 引用按 shift 同步平移，${字段} 占位符不受影响。
+   */
+  const moveCustomCellState = useCallback((
+    fromKey: string,
+    toKey: string,
+    shift: Parameters<typeof shiftFormulaRefs>[1] = {},
+  ) => {
+    const list = formulaCfgMapRef.current[fromKey];
+    if (list) {
+      formulaCfgMapRef.current[toKey] = list.map((c) => ({ ...c, expr: shiftFormulaRefs(c.expr, shift) }));
+      delete formulaCfgMapRef.current[fromKey];
+    }
+    const style = styleSourceRef.current[fromKey];
+    if (style) {
+      styleSourceRef.current[toKey] = style;
+      delete styleSourceRef.current[fromKey];
+    }
+    if (userStyledCellsRef.current.has(fromKey)) {
+      userStyledCellsRef.current.add(toKey);
+      userStyledCellsRef.current.delete(fromKey);
+    }
+  }, []);
 
   // ──────────────────────────────────────
   // 获取单元格字段元数据（从内存 Map 读取）
@@ -2709,6 +2746,16 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     // delta：删除→坐标 -count（向上/左）；插入→坐标 +count（向下/右）
     const delta = isRemove ? -count : count;
 
+    // 同一次行列操作去重：Univer 会派发 insert-row 与 insert-range-move-*-confirm 等多个命令，
+    // 若都执行平移，内存 Map 与公式引用会被移两次（A5 变 A7）。
+    if (canShift) {
+      const token = `${isRow ? 'r' : 'c'}:${isRemove ? 'del' : 'ins'}:${start}:${end}`;
+      const now = Date.now();
+      const last = structuralOpTokenRef.current;
+      if (last && last.token === token && now - last.at < 120) return;
+      structuralOpTokenRef.current = { token, at: now };
+    }
+
     // 标记结构性操作进行中：避免守护定时器 / 单元格变更处理器把 Univer 平移内容造成的"合法位移"
     // 当成手动改格而自动还原（否则会抵消平移 → 字段错位 + 多出）。用 ref 而非闭包变量，
     // 保证任何时机进入此函数都能正确置位。
@@ -2768,6 +2815,48 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     });
     cellFieldMetaMap.current = newMap;
 
+    // 公式配置 / 样式标记跟随行列平移；表达式里的 A1 引用也要同步调整。
+    // 即使公式格本身不移动，只要它引用了变更点之后的行列，表达式仍要平移。
+    const customKeys = new Set<string>([
+      ...Object.keys(formulaCfgMapRef.current),
+      ...Object.keys(styleSourceRef.current),
+      ...Array.from(userStyledCellsRef.current),
+    ]);
+    const exprShift = {
+      rowDelta: isRow ? delta : 0,
+      colDelta: isRow ? 0 : delta,
+      rowStart: isRow ? (isRemove ? end + 1 : start) : 0,
+      colStart: isRow ? 0 : (isRemove ? end + 1 : start),
+    };
+    const shiftedKeys = new Set<string>();
+    customKeys.forEach((key) => {
+      const [r, c] = key.split('_').map(Number);
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return;
+      const pos = isRow ? r : c;
+      if (isRemove && canShift && pos >= start && pos <= end) {
+        delete formulaCfgMapRef.current[key];
+        delete styleSourceRef.current[key];
+        userStyledCellsRef.current.delete(key);
+        return;
+      }
+      const shouldShift = canShift && (isRemove ? pos > end : pos >= start);
+      if (!shouldShift) return;
+      const nr = isRow ? r + delta : r;
+      const nc = isRow ? c : c + delta;
+      const newKey = `${nr}_${nc}`;
+      moveCustomCellState(key, newKey, exprShift);
+      // 新旧 key 都记为已处理：下方遍历的是搬移后的新 key，否则同一配置会被平移两次
+      shiftedKeys.add(key);
+      shiftedKeys.add(newKey);
+    });
+    // 未随格移动的公式配置也要修正表达式引用
+    Object.keys(formulaCfgMapRef.current).forEach((key) => {
+      if (shiftedKeys.has(key)) return;
+      const list = formulaCfgMapRef.current[key];
+      if (!list) return;
+      formulaCfgMapRef.current[key] = list.map((c) => ({ ...c, expr: shiftFormulaRefs(c.expr, exprShift) }));
+    });
+
     // 平移后做一次内容驱动自愈：纠正任何「双重平移/边界错位」残留
     try { reconcileMetaWithContent(sheet); } catch (e) { /* 自愈失败不阻断后续保存/广播 */ }
 
@@ -2788,7 +2877,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
     setTimeout(() => { try { saveLayoutData(); } catch (e) { console.warn('[RowColStructural] 同步布局失败:', e); } }, 0);
     // 即便 saveLayoutData 因实例已销毁等提前 return，也强制广播一次最新已放置字段，确保面板立即刷新
     notifyFieldsChanged();
-  }, [workbook, saveLayoutData]);
+  }, [workbook, saveLayoutData, moveCustomCellState]);
 
   // ──────────────────────────────────────
   // 拖拽移动单元格（MoveRangeCommand，底层 sheet.mutation.move-range）
@@ -2840,7 +2929,21 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         delete newMap[key];
       }
     });
-    if (toMove.length === 0) return;
+    // 公式配置 / 样式标记随同位移；表达式里的 A1 引用也按 dRow/dCol 平移
+    const customKeys = new Set<string>([
+      ...Object.keys(formulaCfgMapRef.current),
+      ...Object.keys(styleSourceRef.current),
+      ...Array.from(userStyledCellsRef.current),
+    ]);
+    const customToMove: Array<{ key: string; nr: number; nc: number }> = [];
+    customKeys.forEach((key) => {
+      const [r, c] = key.split('_').map(Number);
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return;
+      if (r >= fR0 && r <= fR1 && c >= fC0 && c <= fC1) {
+        customToMove.push({ key, nr: r + dRow, nc: c + dCol });
+      }
+    });
+    if (toMove.length === 0 && customToMove.length === 0) return;
 
     toMove.forEach(({ key, meta, nr, nc }) => {
       const nk = `${nr}_${nc}`;
@@ -2848,9 +2951,11 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       else console.warn('[MoveRange] 目标坐标已存在字段 meta，跳过该格避免覆盖:', nk);
     });
     cellFieldMetaMap.current = newMap;
+    const moveShift = { rowDelta: dRow, colDelta: dCol };
+    customToMove.forEach(({ key, nr, nc }) => moveCustomCellState(key, `${nr}_${nc}`, moveShift));
     // 延迟到命令执行结束后保存：本函数由 onCommandExecuted(move-range) 同步触发，命令执行期间 sheet.getRange 会成环
     setTimeout(() => { try { saveLayoutData(); } catch (e) { console.warn('[MoveRange] 同步布局失败:', e); } }, 0);
-  }, [workbook, saveLayoutData]);
+  }, [workbook, saveLayoutData, moveCustomCellState]);
 
   const mapToFieldType = (field: any): FieldType => {
     // 后端字段定义（带 fieldHtmlType）：按统一编码映射。
@@ -4766,7 +4871,19 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           } catch { /* ignore */ }
         }
       }
-      clipboardFieldMetaRef.current = { range: srcRange, cells, copyType };
+      const customCells: { row: number; col: number; list?: FormulaConfig[]; style?: any; styled?: boolean }[] = [];
+      for (let r = srcRange.startRow; r <= srcRange.endRow; r++) {
+        for (let c = srcRange.startColumn; c <= srcRange.endColumn; c++) {
+          const key = `${r}_${c}`;
+          const list = formulaCfgMapRef.current[key];
+          const style = styleSourceRef.current[key];
+          const styled = userStyledCellsRef.current.has(key);
+          if (list || style || styled) {
+            customCells.push({ row: r, col: c, list: list ? list.map((x) => ({ ...x })) : undefined, style, styled });
+          }
+        }
+      }
+      clipboardFieldMetaRef.current = { range: srcRange, cells, customCells, copyType };
     };
 
     /**
@@ -4801,10 +4918,12 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         return false;
       }
 
-      if (!clip || clip.cells.length === 0) return true; // 普通粘贴，放行
+      const customCells = clip?.customCells || [];
+      if (!clip || (clip.cells.length === 0 && customCells.length === 0)) return true; // 普通粘贴，放行
 
       const structCells = clip.cells.filter((c) => isStructuredCellMeta(c.meta));
-      if (structCells.length === 0) return true; // 只剪切了标签/元素等纯展示内容 → 放行
+      const hasFormulaCfg = customCells.some((c) => c.list?.length);
+      if (structCells.length === 0 && !hasFormulaCfg) return true; // 只剪切了纯展示内容 → 放行
 
       // 目标 = 源选区形状 + 偏移（onBeforePaste 触发时选区已在目标位置）
       const dRow = dest.row - clip.range.startRow;
@@ -4834,8 +4953,25 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           console.warn('[Clipboard] 重新绑定字段元数据失败:', `${tr}_${tc}`, e);
         }
       });
-      if (moved > 0) {
-        message.success(`已移动 ${moved} 个字段到新位置（属性已保留）`);
+      // 公式配置 / 样式标记随剪切一起搬；表达式里的 A1 引用按位移修正
+      const cutShift = { rowDelta: dRow, colDelta: dCol };
+      customCells.forEach(({ row, col, list, style, styled }) => {
+        const tr = row + dRow;
+        const tc = col + dCol;
+        if (tr < 0 || tc < 0) return;
+        const oldKey = `${row}_${col}`;
+        const newKey = `${tr}_${tc}`;
+        delete formulaCfgMapRef.current[oldKey];
+        delete styleSourceRef.current[oldKey];
+        userStyledCellsRef.current.delete(oldKey);
+        if (list?.length) {
+          formulaCfgMapRef.current[newKey] = list.map((c) => ({ ...c, expr: shiftFormulaRefs(c.expr, cutShift) }));
+        }
+        if (style) styleSourceRef.current[newKey] = style;
+        if (styled) userStyledCellsRef.current.add(newKey);
+      });
+      if (moved > 0 || hasFormulaCfg) {
+        if (moved > 0) message.success(`已移动 ${moved} 个字段到新位置（属性已保留）`);
         // 粘贴动作发生在本钩子返回之后，稍作延迟再落一次样式，
         // 避免粘贴写入的单元格样式覆盖掉 applyFieldAttrStyle 的属性配色
         setTimeout(() => {
@@ -4847,6 +4983,9 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
               setCellField(workbookRef.current, sheetRef.current, tr, tc, meta);
             } catch (e) { /* ignore */ }
           });
+          customCells.forEach((c) => c.list?.forEach((item) => {
+            if (item.destField) refreshFormulaTargetDisplay(item.destField);
+          }));
           try {
             const data = saveLayoutData();
             if (data) onLayoutChangeRef.current?.(data);
@@ -4973,7 +5112,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       delete (window as any).__excelDesignClearCustomStateRange;
       delete (window as any).__excelDesignNotifyBlocked;
     };
-  }, [initialized, getCellFieldMeta, setCellField, saveLayoutData]);
+  }, [initialized, getCellFieldMeta, setCellField, saveLayoutData, refreshFormulaTargetDisplay]);
 
   // 暴露接口给父组件（通过 window 桥接）
   // 使用 Facade API (FWorkbook/FWorksheet)

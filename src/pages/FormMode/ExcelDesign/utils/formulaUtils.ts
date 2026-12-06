@@ -69,6 +69,51 @@ export const parseCellRef = (ref: string): { row: number; col: number } | null =
   return col >= 0 && row >= 0 ? { row, col } : null;
 };
 
+/** 0-based 列索引 → 列字母：0=A, 25=Z, 26=AA */
+export const indexToColumn = (index: number): string => {
+  let n = Math.max(0, Math.floor(index)) + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+};
+
+/** 公式表达式里的 A1 引用平移（不碰 ${字段} 占位符） */
+export interface FormulaRefShift {
+  rowDelta?: number;
+  colDelta?: number;
+  /** 仅平移 row >= rowStart 的引用；默认 0（全部） */
+  rowStart?: number;
+  /** 仅平移 col >= colStart 的引用；默认 0（全部） */
+  colStart?: number;
+}
+
+export const shiftFormulaRefs = (expr: string | undefined, shift: FormulaRefShift): string => {
+  const src = String(expr || '');
+  const rowDelta = Number(shift.rowDelta || 0);
+  const colDelta = Number(shift.colDelta || 0);
+  if (!src || (rowDelta === 0 && colDelta === 0)) return src;
+  const rowStart = Number(shift.rowStart ?? 0);
+  const colStart = Number(shift.colStart ?? 0);
+  const refRe = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)\b/g;
+  // 按 ${...} 分段，确保字段占位符不会被误改
+  return src.split(/(\$\{[^}]+\})/g).map((part) => {
+    if (part.startsWith('${')) return part;
+    return part.replace(refRe, (full, d1: string, letters: string, d2: string, num: string) => {
+      const row = Number(num) - 1;
+      const col = columnToIndex(letters);
+      if (col < 0 || row < 0) return full;
+      const nr = rowDelta && row >= rowStart ? row + rowDelta : row;
+      const nc = colDelta && col >= colStart ? col + colDelta : col;
+      if (nr === row && nc === col) return full;
+      return `${d1}${indexToColumn(nc)}${d2}${nr + 1}`;
+    });
+  }).join('');
+};
+
 const tokenize = (src: string): Token[] => {
   const out: Token[] = [];
   let i = 0;
