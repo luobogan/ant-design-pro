@@ -2038,17 +2038,26 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           // 恢复公式配置（名称 / 目标字段 / 触发动作 / 金额大写）：
           // 一格多公式 → 列表形态（formulaCfgs 优先，兼容旧单条 formulaCfg）
           const loadedCfgs = getFormulaConfigs(cell);
-          if (loadedCfgs.length) {
+          // 历史脏数据：标签格上残留的公式配置直接忽略，按普通标签格恢复
+          if (loadedCfgs.length && loadedMeta?.cellType !== 'label') {
             const list = loadedCfgs.map((c) => ({ ...c }));
             // 主条（index 0）的表达式以 cell.f 为准（Univer 公式源）
             if (loadedFormula) list[0].expr = loadedFormula;
             else if (!list[0].expr) list[0].expr = '';
             formulaCfgMapRef.current[cellKey] = list;
-            // 公式格设计态只显示标记，不把字段表达式交给 Univer 求值
-            try {
-              (range || sheet.getRange(row, col)).setValue(FORMULA_DISPLAY_MARKER);
-            } catch (e) {
-              console.warn('[LoadLayout] 公式标记还原失败:', row, col, e);
+            if (loadedMeta) {
+              // 字段格上挂公式：必须同时恢复 fieldMeta，并显示 ${字段}（fx），
+              // 不能直接覆盖成 ƒx 公式（否则刷新后字段绑定丢失）。
+              if (isReadOnlyTemplate) loadedMeta.fieldAttr = 1;
+              cellFieldMetaMap.current[cellKey] = loadedMeta;
+              setCellField(workbook, sheet, row, col, loadedMeta as FieldMeta);
+            } else {
+              // 纯公式格设计态只显示标记，不把字段表达式交给 Univer 求值
+              try {
+                (range || sheet.getRange(row, col)).setValue(FORMULA_DISPLAY_MARKER);
+              } catch (e) {
+                console.warn('[LoadLayout] 公式标记还原失败:', row, col, e);
+              }
             }
           } else if (loadedMeta) {
             // 只读模板（显示/监控/打印）→ 强制 fieldAttr=1，对应 既有规范 resumeSheetData:808 + getCellFieldImage:3745
@@ -5935,6 +5944,11 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const { row, col } = getFormulaCellPos();
           const cur = getCellFormulaCfg(row, col);
           const fieldMeta = getCellFieldMeta(row, col);
+          // 标签格只是字段的说明文字，不承载值/公式：禁止在标签格上插入公式
+          if (fieldMeta?.cellType === 'label') {
+            message.warning('标签格不能插入公式，请选择字段格或普通单元格。');
+            return false;
+          }
           // 在字段格上插入公式：默认把当前字段作为结果写入目标
           const baseCfg = { ...(cur?.cfg || {}) };
           if (fieldMeta?.cellType === 'field' && !baseCfg.destField && fieldMeta.fieldName) {

@@ -543,12 +543,31 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
           return isFieldAllowed(f);
         });
         setFieldDefs(allowed);
-        setFieldOptions(
-          allowed.map((f: any) => ({
-            label: `${f.fieldLabel || f.fieldName}（${f.fieldName}）`,
-            value: f.fieldName,
-          })),
-        );
+        // 目标字段按 fieldName 去重：同一字段在多个明细表里会重复返回，
+        // 下拉里出现多条相同项；同名字段优先保留主表字段。
+        const isMain = (f: any) => Number(f?.detailTable ?? 0) <= 0 || Number(f?.isMain ?? 0) === 1;
+        const dedupedForOptions = [...allowed].sort((a: any, b: any) => {
+          const ma = isMain(a) ? 0 : 1;
+          const mb = isMain(b) ? 0 : 1;
+          if (ma !== mb) return ma - mb;
+          return Number(a?.fieldOrder ?? 0) - Number(b?.fieldOrder ?? 0);
+        });
+        const seenOptions = new Set<string>();
+        const options: { label: string; value: string }[] = [];
+        dedupedForOptions.forEach((f: any) => {
+          const value = String(f?.fieldName || '');
+          if (!value) return;
+          const detailIdx = Number(f?.detailTable ?? 0);
+          const main = isMain(f);
+          const scopeKey = main ? 'main' : `dt${detailIdx}`;
+          const scope = main ? '[主表] ' : `[明细表${detailIdx > 0 ? detailIdx : ''}] `;
+          // 同一作用域内同名字段只保留一条；主表/明细表同名字段保留并用前缀区分
+          const dedupeKey = `${scopeKey}:${value}`;
+          if (seenOptions.has(dedupeKey)) return;
+          seenOptions.add(dedupeKey);
+          options.push({ label: `${scope}${f.fieldLabel || f.fieldName}（${value}）`, value });
+        });
+        setFieldOptions(options);
       } catch (e) {
         if (alive) {
           setFieldDefs([]);
@@ -737,6 +756,12 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         // 直接在单元格上改内容，双击不弹配置框，避免与 Univer 编辑态冲突；
         // 配置型元素（link/text/multilang/图片/Iframe/门户等）双击打开属性编辑弹窗。
         const grid: any = sourceGrid || mainGridApiRef.current || (window as any).univerExcelGrid;
+        // 标签格不承载值/公式：即使历史布局里残留公式配置，也不从标签格打开公式弹框
+        const cellMeta: any = grid?.getCellFieldMeta?.(row, col);
+        if (cellMeta?.cellType === 'label') {
+          message.warning('标签格不能配置公式，请选择字段格或普通单元格。');
+          return;
+        }
         // 公式格：按双击公式格打开「插入公式」弹框，回显表达式与配置。
         // 走事件桥接而非直接调回调，避免本回调（定义在弹框 handler 之前）出现 TDZ 依赖。
         if (grid?.getCellFormulaCfg?.(row, col)) {

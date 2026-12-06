@@ -94,6 +94,18 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
   customFunctions = [],
   onManageCustomFunctions,
 }) => {
+  // 目标字段下拉防御性去重（父组件已按 fieldName 去重，这里再兜底一次）
+  const targetFieldOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return fieldOptions.filter((o) => {
+      const value = String(o?.value || '');
+      // 同名但作用域不同的字段（主表/明细表）要保留，按完整 label 去重
+      const key = `${String(o?.label || '')}::${value}`;
+      if (!value || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [fieldOptions]);
   const [expr, setExpr] = useState('');
   const [cfg, setCfg] = useState<FormulaConfig>({});
   // 公式列表（一格多公式，按workflow_formula_htmllayout）：index 0 = 主公式
@@ -438,7 +450,7 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
               optionFilterProp="label"
               placeholder="选择公式结果要写入的字段"
               value={cfg.destField}
-              options={fieldOptions}
+              options={targetFieldOptions}
               onChange={(v) => patchCfg({ destField: v })}
             />
           </div>
