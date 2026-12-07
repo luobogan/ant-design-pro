@@ -6,6 +6,9 @@ import {
   evaluateFormula,
   getFormulaConfig,
   getFormulaConfigs,
+  getFormulaFieldTokenRanges,
+  getFormulaFieldTokens,
+  isFormulaFieldTokenEditSafe,
   resolveSheetFormulas,
 } from './formulaUtils';
 import { collectFieldValues, buildSubmitValues } from './collectFieldValues';
@@ -422,5 +425,35 @@ describe('一格多公式：附加公式结果进入提交载荷', () => {
     const out = collectFormulaResults(layout, {});
     expect(out.total).toBe(16);
     expect(out.tenfold).toBe(80);
+  });
+});
+
+describe('公式字段占位符编辑保护', () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+  const expr = '=SUM(${eeramt}+${dt1::eeramt}*10)';
+
+  it('按出现顺序提取占位符及其位置', () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(getFormulaFieldTokens(expr)).toEqual(['${eeramt}', '${dt1::eeramt}']);
+    const ranges = getFormulaFieldTokenRanges(expr);
+    expect(ranges.map((r) => r.text)).toEqual(getFormulaFieldTokens(expr));
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(expr.slice(ranges[0].start, ranges[0].end)).toBe('${eeramt}');
+  });
+
+  it('普通文本编辑与新增占位符允许', () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(isFormulaFieldTokenEditSafe(expr, '=SUM(${eeramt}+${dt1::eeramt}*20)')).toBe(true);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(isFormulaFieldTokenEditSafe(expr, '=SUM(${eeramt}+${dt1::eeramt}*10+${fee})')).toBe(true);
+  });
+
+  it('改写占位符内部内容被拒绝', () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(isFormulaFieldTokenEditSafe(expr, '=SUM(${eera}+${dt1::eeramt}*10)')).toBe(false);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(isFormulaFieldTokenEditSafe(expr, '=SUM(${eeramtt}+${dt1::eeramt}*10)')).toBe(false);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）
+    expect(isFormulaFieldTokenEditSafe(expr, '=SUM(${eeramt}+${dt1::eramt}*10)')).toBe(false);
   });
 });

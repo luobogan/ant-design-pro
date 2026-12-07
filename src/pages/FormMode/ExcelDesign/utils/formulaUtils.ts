@@ -670,6 +670,37 @@ export const FORMULA_FUNCTION_GROUPS: { group: string; label: string; items: For
   ] },
 ];
 
+/** 公式中的字段占位符（${...}）片段，按出现顺序返回 */
+export const getFormulaFieldTokens = (expr?: string): string[] =>
+  String(expr || '').match(/\$\{[^}]*\}/g) || [];
+
+/** 字段占位符在表达式中的位置，用于限制编辑不能从中间改写占位符 */
+export const getFormulaFieldTokenRanges = (
+  expr?: string,
+): Array<{ start: number; end: number; text: string }> =>
+  Array.from(String(expr || '').matchAll(/\$\{[^}]*\}/g), (m) => ({
+    start: m.index ?? 0,
+    end: (m.index ?? 0) + m[0].length,
+    text: m[0],
+  }));
+
+/**
+ * 判断一次表达式编辑是否安全：已有字段占位符必须原样保留，只允许新增占位符或改普通文本。
+ * 整体删除占位符不走 onChange，而是由弹窗的退格/删除按键处理（见 FormulaDialog）。
+ */
+export const isFormulaFieldTokenEditSafe = (prev: string, next: string): boolean => {
+  const prevTokens = getFormulaFieldTokens(prev);
+  if (!prevTokens.length) return true;
+  const nextTokens = getFormulaFieldTokens(next);
+  let i = 0;
+  for (const token of prevTokens) {
+    while (i < nextTokens.length && nextTokens[i] !== token) i++;
+    if (i >= nextTokens.length) return false;
+    i++;
+  }
+  return true;
+};
+
 /** 公式弹框保存前校验：返回错误文案，null 表示通过（按formulaStores.checkFormula 的核心规则） */
 export const validateFormulaExpression = (expr: string): string | null => {
   const src = String(expr || '').trim();
