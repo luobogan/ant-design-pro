@@ -30,6 +30,8 @@ export interface NodeOperatorModalProps {
   /** 目标节点 key（bpmn-js 元素 id，即 wf_process_node.node_key） */
   nodeKey?: string;
   nodeName?: string;
+  /** 节点类型：0=创建/申请节点。E9 语义下创建节点只开放 6 类静态操作者，隐藏会签/批次/条件 */
+  nodeType?: number | string;
   /** 草稿行初始化操作者（草稿行尚无 BPMN 元素，走本地 operators）；真实节点传 undefined 改读 BPMN 扩展 */
   initialOperators?: WfNodeOperator[];
   /** 保存成功后回调，供列表就地更新（写入 BPMN 扩展后触发画布自动保存） */
@@ -157,7 +159,7 @@ const KIND_OPTIONS: { value: OpKind; label: string }[] = [
 const KIND_OP: Record<OpKind, number> = {
   user: 3,
   dept: 1,
-  branch: 1, // 分部落库为部门（blade 无独立分部体系），固定含下级
+  branch: 30, // E9 对齐：指定分部为独立 opType=30（blade_dept.subcompany_id）
   role: 2,
   post: 58,
   all: 4,
@@ -170,6 +172,7 @@ const KIND_OP: Record<OpKind, number> = {
 const TYPE_LABELS: Record<number, string> = {
   3: '指定人',
   1: '指定部门',
+  30: '指定分部',
   2: '指定角色',
   58: '指定岗位',
   4: '所有人',
@@ -301,11 +304,17 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
   open,
   nodeKey,
   nodeName,
+  nodeType,
   initialOperators,
   draftMode,
   onSaved,
   onClose,
 }) => {
+  // E9 对齐：创建节点(nodeType=0)只开放 6 类静态操作者，隐藏会签/批次/条件/协办
+  const isCreateNode = String(nodeType ?? '') === '0';
+  const operatorKinds = isCreateNode
+    ? KIND_OPTIONS.filter((k) => ['user', 'dept', 'branch', 'role', 'post', 'all'].includes(k.value))
+    : KIND_OPTIONS;
   const [ops, setOps] = useState<WfNodeOperator[]>([]);
   const [saving, setSaving] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
@@ -587,23 +596,33 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
   const condMetaOf = (r: WfNodeOperator) => parseCondMeta(r.conditionJson);
 
   /** 组名/可见性/条件/协办 统一回写进每行，保证重开弹窗可还原 */
-  const buildFinalOps = (): WfNodeOperator[] =>
-    ops.map((o) => ({
+  const buildFinalOps = (source: WfNodeOperator[] = ops): WfNodeOperator[] =>
+    source.map((o) => ({
       ...o,
       groupName: groupName.trim(),
       canView,
-      conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
-      isCoadjutant: isCoadjutant ? 1 : 0,
-      coadjutants: isCoadjutant ? coadjutants || '' : undefined,
-      isPending: isCoadjutant ? isPending : 0,
-      isModify: isCoadjutant ? isModify : 0,
-      signType: isCoadjutant ? signType : undefined,
+      // E9：创建节点强制不写会签/批次/条件/协办（避免旧配置残留）
+      ...(isCreateNode
+        ? { signOrder: 0, batchNo: 0, conditionJson: undefined, isCoadjutant: 0, isPending: 0, isModify: 0 }
+        : {
+            conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
+            isCoadjutant: isCoadjutant ? 1 : 0,
+            coadjutants: isCoadjutant ? coadjutants || '' : undefined,
+            isPending: isCoadjutant ? isPending : 0,
+            isModify: isCoadjutant ? isModify : 0,
+            signType: isCoadjutant ? signType : undefined,
+          }),
     }));
 
   /** 添加操作者设置：校验 → 追加一行 */
   const addOperator = () => {
     if (!groupName.trim()) {
       message.warning('请输入操作组名称');
+      return;
+    }
+    // 创建节点不允许动态类型（防御：即便界面状态残留也不落库）
+    if (isCreateNode && !operatorKinds.some((k) => k.value === kind)) {
+      message.warning('创建节点仅支持指定人/部门/分部/角色/岗位/所有人');
       return;
     }
     const type = KIND_OP[kind];
@@ -648,7 +667,16 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       message.warning('请输入操作组名称');
       return;
     }
-    const finalOps = buildFinalOps();
+    // E9：创建节点只保留 6 类静态操作者（导入的旧配置中 17/18/19 等动态类型在此剔除）
+    const allowedCreateOps = [3, 1, 30, 2, 58, 4];
+    const sourceOps = isCreateNode
+      ? ops.filter((o) => allowedCreateOps.includes(Number(o.opType)))
+      : ops;
+    if (isCreateNode && sourceOps.length === 0) {
+      message.warning('创建节点必须配置至少一组可发起人员（指定人/部门/分部/角色/岗位/所有人）');
+      return;
+    }
+    const finalOps = buildFinalOps(sourceOps);
     if (draftMode) {
       onSaved?.(nodeKey, finalOps);
       onClose();
@@ -767,7 +795,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
             setKind(e.target.value);
             setObjId(undefined);
           }}
-          options={KIND_OPTIONS}
+          options={operatorKinds}
         />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
@@ -779,6 +807,9 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
           <InputNumber style={{ width: 64 }} min={0} max={100} value={levelMax} onChange={(v) => setLevelMax(v ?? undefined)} />
         </Space>
       </div>
+      {/* E9：创建节点不配会签/批次/条件/协办 —— 这些是审批节点的流转控制 */}
+      {!isCreateNode && (
+      <>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginTop: 12 }}>
         <Space size={4}>
           <span style={{ color: 'var(--th-text-secondary, #666)' }}>会签属性：</span>
@@ -888,6 +919,8 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
           </>
         )}
       </Space>
+      </>
+      )}
 
       <div style={{ textAlign: 'right', marginTop: 12 }}>
         <Button type="primary" onClick={addOperator}>

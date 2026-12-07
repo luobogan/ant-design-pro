@@ -1,0 +1,12 @@
+{
+  "states": [
+    {
+      "name": "打开侧边菜单",
+      "widths": [375, 390],
+      "steps": [
+        { "click": ".ant-pro-global-header-collapsed-button" },
+        { "wait": 800 }
+      ]
+    }
+  ]
+}

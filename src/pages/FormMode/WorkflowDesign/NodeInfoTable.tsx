@@ -908,6 +908,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
         draftMode={opDraftIndex != null}
         nodeKey={opNodeKey ?? (opDraftIndex != null ? `__draft_${opDraftIndex}` : undefined)}
         nodeName={opNode?.nodeName}
+        nodeType={opNode?.nodeType}
         initialOperators={opDraftIndex != null ? opNodeOperators : undefined}
         onSaved={(nodeKey, ops) => {
           if (opDraftIndex != null) {

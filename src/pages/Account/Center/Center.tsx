@@ -70,10 +70,10 @@ const Center: React.FC = () => {
         </Button>,
       ]}
     >
-      <Card variant="outlined" style={{ marginBottom: 16 }}>
+      <Card variant="outlined" className="mf-center-profile" style={{ marginBottom: 16 }}>
         <Row gutter={[16, 16]} align="middle">
-          <Col span={8} style={{ textAlign: 'center' }}>
-            <Avatar size={128} src={userInfo.avatar} icon={<UserOutlined />} />
+          <Col xs={24} md={8} style={{ textAlign: 'center' }}>
+            <Avatar className="mf-center-avatar" size={128} src={userInfo.avatar} icon={<UserOutlined />} />
             <h2 style={{ marginTop: 16 }}>{userInfo.name}</h2>
             <p style={{ color: '#666' }}>{userInfo.role}</p>
             <div style={{ marginTop: 16 }}>
@@ -90,23 +90,23 @@ const Center: React.FC = () => {
               </Button>
             </div>
           </Col>
-          <Col span={16}>
+          <Col xs={24} md={16}>
             <Row gutter={[16, 16]}>
-              <Col span={8}>
+              <Col xs={8} md={8}>
                 <Statistic
                   title="文章"
                   value={stats.articles}
                   prefix={<StarOutlined />}
                 />
               </Col>
-              <Col span={8}>
+              <Col xs={8} md={8}>
                 <Statistic
                   title="应用"
                   value={stats.applications}
                   prefix={<TeamOutlined />}
                 />
               </Col>
-              <Col span={8}>
+              <Col xs={8} md={8}>
                 <Statistic
                   title="项目"
                   value={stats.projects}
@@ -114,18 +114,18 @@ const Center: React.FC = () => {
                 />
               </Col>
             </Row>
-            <Card variant="outlined" style={{ marginTop: 16 }}>
+            <Card variant="outlined" className="mf-center-info" style={{ marginTop: 16 }}>
               <h3>个人信息</h3>
               <Row gutter={[16, 8]} style={{ marginTop: 8 }}>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <strong>邮箱：</strong>
                   {userInfo.email}
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <strong>电话：</strong>
                   {userInfo.phone}
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                   <strong>加入时间：</strong>
                   {userInfo.joinDate}
                 </Col>
@@ -135,7 +135,7 @@ const Center: React.FC = () => {
         </Row>
       </Card>
 
-      <Card variant="outlined">
+      <Card variant="outlined" className="mf-center-tabs">
         <Tabs
           activeKey={activeTab}
           onChange={handleTabChange}

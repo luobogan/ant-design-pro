@@ -656,9 +656,9 @@ const UserPage: React.FC = () => {
           </Button>
         ))}
     >
-      <Row gutter={16}>
+      <Row gutter={16} className="mf-user-layout">
         {/* 左侧部门树 */}
-        <Col span={5}>
+        <Col span={5} className="mf-user-tree-col">
           <Card
             title={isSuperViewer ? '组织 / 租户' : '组织机构'}
             extra={
@@ -693,7 +693,7 @@ const UserPage: React.FC = () => {
         </Col>
 
         {/* 右侧用户列表 */}
-        <Col span={19}>
+        <Col span={19} className="mf-user-list-col">
           {(selectedTenantId || selectedDeptId) && (
             <div style={{ marginBottom: 8 }}>
               <Tag

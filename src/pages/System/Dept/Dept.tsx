@@ -499,9 +499,9 @@ const Dept: React.FC = () => {
         </Space>
       }
     >
-      <div style={{ display: 'flex', gap: '16px' }}>
+      <div className="mf-dept-layout" style={{ display: 'flex', gap: '16px' }}>
         {/* 左侧组织架构树（公司 → 分部 → 部门；点击节点右侧仅显示该子树，再次点击取消） */}
-        <Card title="组织架构树" style={{ width: '280px', flexShrink: 0 }}>
+        <Card className="mf-dept-tree-card" title="组织架构树" style={{ width: '280px', flexShrink: 0 }}>
           <Tree
             treeData={treeData}
             selectedKeys={selectedDept ? [selectedDept] : []}
@@ -513,7 +513,7 @@ const Dept: React.FC = () => {
         </Card>
 
         {/* 右侧部门列表 */}
-        <Card title="部门列表" style={{ flex: 1 }}>
+        <Card className="mf-dept-list-card" title="部门列表" style={{ flex: 1 }}>
           <StandardTable
             columns={columns}
             dataSource={tableDepts || []}

@@ -18,6 +18,7 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import React from 'react';
 import { stringify } from 'qs';
+import { setupMobileTableLabels } from '@/utils/mobileTable';
 // Initialize dayjs plugins globally
 dayjs.extend(relativeTime);
 import {
@@ -596,6 +597,8 @@ const loopMenuItem = (menus: MenuItem[], pId: number | string): RouteItem[] => {
 };
 
 export function render(oldRender: () => void) {
+  // 手机端宽表格变卡片：给 td 补 data-label（取自表头），CSS 在 <=767px 下显示列名
+  setupMobileTableLabels();
   setTimeout(async () => {
     // 动态路由拉取加重试：开发期 HMR 重编译、代理抖动、后端服务重启窗口都可能造成瞬时
     // 超时/失败。此前一失败就跳登录页，会让「token 仍有效」的用户误以为掉线被踢出。

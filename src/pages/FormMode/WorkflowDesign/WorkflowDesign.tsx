@@ -194,7 +194,7 @@ const buildDefaultBpmn = (def: WfProcessDefinition): string => {
     <bpmn:userTask id="UserTask_1" name="创建">
       <bpmn:extensionElements>
         <wf:node xmlns:wf="http://www.springblade.org/workflow" nodeType="0" sortOrder="1">
-          <wf:operator opType="17" groupNo="1" />
+          <!-- E9 对齐：创建节点操作者留空，由用户在设计器显式配置可发起人员（发布门禁校验） -->
         </wf:node>
       </bpmn:extensionElements>
     </bpmn:userTask>

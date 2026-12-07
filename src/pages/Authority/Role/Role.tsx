@@ -5,7 +5,6 @@ import {
   PlusOutlined,
   SettingOutlined,
   UserOutlined,
-  SearchOutlined,
 } from '@ant-design/icons';
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
@@ -32,8 +31,8 @@ import type { ColumnType } from 'antd/es/table';
 import * as dataScopeApi from '@/services/authority/dataPermission';
 import * as roleApi from '@/services/authority/role';
 import * as menuApi from '@/services/system/menu';
-import * as userApi from '@/services/system/user';
 import PermissionConfig from './components/PermissionConfig';
+import { PersonOrgPicker } from '@/components/FormMode/PersonOrgPicker';
 
 interface User {
   id: string;
@@ -68,9 +67,7 @@ const RolePage: React.FC = () => {
   const [addUserModalVisible, setAddUserModalVisible] = useState<boolean>(false);
   const [currentRole, setCurrentRole] = useState<Role | null>(null);
   const [currentRoleUsers, setCurrentRoleUsers] = useState<User[]>([]);
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [selectedUsersToAdd, setSelectedUsersToAdd] = useState<React.Key[]>([]);
-  const [searchKeyword, setSearchKeyword] = useState<string>('');
+  const [selectedRoleUserIds, setSelectedRoleUserIds] = useState<React.Key[]>([]);
   const [form] = Form.useForm();
 
   // 权限配置相关状态
@@ -258,38 +255,10 @@ const RolePage: React.FC = () => {
     }
   };
 
-  // 加载角色级菜单显示名（menuId -> 名称）
-  const loadMenuNames = React.useCallback(async (): Promise<Record<string, string>> => {
-    if (!currentRole?.id) return {};
-    try {
-      const res: any = await menuApi.roleNameList({ roleId: currentRole.id });
-      const rows = res?.data || [];
-      const map: Record<string, string> = {};
-      (Array.isArray(rows) ? rows : []).forEach((r: any) => {
-        if (r?.menu_id != null && r?.name_override) map[String(r.menu_id)] = String(r.name_override);
-      });
-      return map;
-    } catch { return {}; }
-  }, [currentRole?.id]);
-
-  // 保存角色级菜单显示名（逐条 save，空串由后端删除配置）
-  const saveMenuNames = async (names: Record<string, string>) => {
-    if (!currentRole?.id) return;
-    try {
-      const entries = Object.entries(names || {});
-      for (const [menuId, name] of entries) {
-        // 用字符串传 ID，避免雪花 ID 精度丢失
-        // eslint-disable-next-line no-await-in-loop
-        await menuApi.roleNameSave({ roleId: currentRole.id, menuId, name: String(name || '') });
-      }
-    } catch (e) {
-      message.warning('菜单显示名保存失败，权限配置已保存');
-    }
-  };
-
   // 打开人员管理弹窗
   const handleOpenUserModal = async (role: Role) => {
     setCurrentRole(role);
+    setSelectedRoleUserIds([]);
     await loadRoleUsers(role.id);
     setUserModalVisible(true);
   };
@@ -307,48 +276,28 @@ const RolePage: React.FC = () => {
     }
   };
 
-  // 拉全量用户（分页累加）。注意：后端 /user/list 走 SpringBlade 的 Query，
-  // 默认只返回第一页（size≈10）。若不累加，库里靠后的用户（如 dd123）不会进入
-  // allUsers，前端搜索框就搜不到。这里循环翻页拉全量。
-  const loadAllUsers = async (): Promise<User[]> => {
-    const list: User[] = [];
-    for (let current = 1; current <= 200; current += 1) {
-      const response: any = await userApi.list({ current, size: 1000 });
-      const records: any[] = response?.data?.records || [];
-      if (!records.length) break;
-      list.push(...records);
-      const total = Number(response?.data?.total ?? list.length);
-      if (list.length >= total) break;
-    }
-    return list;
+  // 打开添加用户弹窗：复用通用人员选择器 PersonOrgPicker（自带服务端搜索分页 + 手机底部弹层）
+  const handleOpenAddUserModal = () => {
+    setAddUserModalVisible(true);
   };
 
-  // 打开添加用户弹窗
-  const handleOpenAddUserModal = async () => {
-    try {
-      const users = await loadAllUsers();
-      const roleUserIds = currentRoleUsers.map((u) => u.id);
-      const availableUsers = users.filter((u: User) => !roleUserIds.includes(u.id));
-      setAllUsers(availableUsers);
-      setSelectedUsersToAdd([]);
-      setAddUserModalVisible(true);
-    } catch (error) {
-      console.error('Error loading all users:', error);
-      message.error('获取用户列表失败');
+  // 通用人员选择器确认：ids 是用户 id 字符串数组，直接授给角色
+  const handlePickerOk = async (ids: string[]) => {
+    setAddUserModalVisible(false);
+    if (!currentRole || !ids.length) return;
+    // 过滤掉角色里已有的用户，保持原「不重复添加」行为
+    const roleUserIds = new Set(currentRoleUsers.map((u) => String(u.id)));
+    const newIds = ids.filter((id) => !roleUserIds.has(String(id)));
+    if (!newIds.length) {
+      message.info('所选用户均已在角色中');
+      return;
     }
-  };
-
-  // 添加用户到角色
-  const handleAddUsers = async () => {
-    if (!currentRole || selectedUsersToAdd.length === 0) return;
     try {
       await roleApi.grantUser({
         roleId: currentRole.id,
-        userIds: selectedUsersToAdd,
+        userIds: newIds,
       });
       message.success('添加用户成功');
-      setAddUserModalVisible(false);
-      setSelectedUsersToAdd([]);
       await loadRoleUsers(currentRole.id);
     } catch (error) {
       console.error('Error adding users:', error);
@@ -356,39 +305,42 @@ const RolePage: React.FC = () => {
     }
   };
 
-  // 从角色移除用户
-  const handleRemoveUser = async (userId: string) => {
+  // 真正的批量移除（单条也走这里，userIds 传一个元素）
+  const doRemoveUsers = async (userIds: string[]) => {
+    if (!currentRole || !userIds.length) return;
+    try {
+      await roleApi.revokeUser({
+        roleId: currentRole.id,
+        userIds,
+      });
+      message.success(`已移除 ${userIds.length} 个用户`);
+      setSelectedRoleUserIds([]);
+      await loadRoleUsers(currentRole.id);
+    } catch (error) {
+      console.error('Error removing users:', error);
+      message.error('移除用户失败');
+    }
+  };
+
+  // 单条移除
+  const handleRemoveUser = (userId: string) => {
     if (!currentRole) return;
     Modal.confirm({
       title: '确认移除',
-      content: `确定要将该用户从角色中移除吗？`,
-      onOk: async () => {
-        try {
-          await roleApi.revokeUser({
-            roleId: currentRole.id,
-            userIds: [userId],
-          });
-          message.success('移除用户成功');
-          await loadRoleUsers(currentRole.id);
-        } catch (error) {
-          console.error('Error removing user:', error);
-          message.error('移除用户失败');
-        }
-      },
+      content: '确定要将该用户从角色中移除吗？',
+      onOk: () => doRemoveUsers([userId]),
     });
   };
 
-  // 搜索过滤用户
-  const filteredUsers = useMemo(() => {
-    if (!searchKeyword) return allUsers;
-    const keyword = searchKeyword.toLowerCase();
-    return allUsers.filter(
-      (user) =>
-        user.account.toLowerCase().includes(keyword) ||
-        user.realName.toLowerCase().includes(keyword) ||
-        user.email.toLowerCase().includes(keyword),
-    );
-  }, [allUsers, searchKeyword]);
+  // 批量移除（选中多行）
+  const handleBatchRemoveUsers = () => {
+    if (!currentRole || !selectedRoleUserIds.length) return;
+    Modal.confirm({
+      title: '确认批量移除',
+      content: `确定要将选中的 ${selectedRoleUserIds.length} 个用户从角色中移除吗？`,
+      onOk: () => doRemoveUsers(selectedRoleUserIds.map(String)),
+    });
+  };
 
   const columns: ProColumns<Role>[] = [
     {
@@ -780,13 +732,12 @@ const RolePage: React.FC = () => {
         initialApiKeys={rolePermissions.apiIds}
         onCancel={() => setPermissionModalVisible(false)}
         onSave={handleSavePermission}
-        onLoadMenuNames={loadMenuNames}
-        onSaveMenuNames={saveMenuNames}
         loading={permissionLoading || menuTreeLoading}
       />
 
       {/* 人员管理弹窗 */}
       <Modal
+        className="mf-role-user-modal"
         title={`${currentRole?.roleName} - 人员管理`}
         open={userModalVisible}
         onCancel={() => setUserModalVisible(false)}
@@ -798,20 +749,45 @@ const RolePage: React.FC = () => {
             关闭
           </Button>,
         ]}
-        width={800}
+        width="calc(100vw - 32px)"
       >
+        {/* 选中后的批量操作条：手机端浮在列表上方，一屏一件事 */}
+        {selectedRoleUserIds.length > 0 && (
+          <div className="mf-role-batch-bar">
+            <span>已选 {selectedRoleUserIds.length} 项</span>
+            <Button danger onClick={handleBatchRemoveUsers}>
+              批量移除
+            </Button>
+            <Button type="text" onClick={() => setSelectedRoleUserIds([])}>
+              取消选择
+            </Button>
+          </div>
+        )}
         <Table
           dataSource={currentRoleUsers}
           rowKey="id"
-          pagination={false}
+          pagination={{ defaultPageSize: 10, showSizeChanger: false }}
+          locale={{ emptyText: ' ' }}
+          rowSelection={{
+            type: 'checkbox',
+            selectedRowKeys: selectedRoleUserIds,
+            onChange: (keys) => setSelectedRoleUserIds(keys),
+            getCheckboxProps: (record: User) => ({
+              disabled:
+                currentRole?.tenantId === '000000' &&
+                currentRole?.roleName === '超级管理员' &&
+                record.id === '1123598821738675201',
+            }),
+          }}
           bordered
           columns={[
-            { title: '账号', dataIndex: 'account', key: 'account' },
-            { title: '姓名', dataIndex: 'realName', key: 'realName' },
-            { title: '邮箱', dataIndex: 'email', key: 'email' },
-            { title: '电话', dataIndex: 'phone', key: 'phone' },
+            { title: '账号', dataIndex: 'account', key: 'account', onCell: () => ({ 'data-mf-label': '账号' } as any) },
+            { title: '姓名', dataIndex: 'realName', key: 'realName', onCell: () => ({ 'data-mf-label': '姓名' } as any) },
+            { title: '邮箱', dataIndex: 'email', key: 'email', onCell: () => ({ 'data-mf-label': '邮箱' } as any) },
+            { title: '电话', dataIndex: 'phone', key: 'phone', onCell: () => ({ 'data-mf-label': '电话' } as any) },
             {
               title: '操作',
+              onCell: () => ({ 'data-mf-label': '操作' } as any),
               key: 'action',
               render: (_: any, record: User) => {
                 const isProtectedUser =
@@ -832,64 +808,22 @@ const RolePage: React.FC = () => {
           ]}
         />
         {currentRoleUsers.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '40px' }}>
+          <div className="mf-role-empty" style={{ textAlign: 'center' }}>
             <p>该角色暂无用户，点击"添加用户"按钮添加</p>
           </div>
         )}
       </Modal>
 
-      {/* 添加用户弹窗 */}
-      <Modal
-        title="选择用户"
+      {/* 添加用户：复用通用人员选择器（桌面分栏弹窗 / 手机底部弹层，服务端搜索分页） */}
+      <PersonOrgPicker
         open={addUserModalVisible}
-        onCancel={() => {
-          setAddUserModalVisible(false);
-          setSelectedUsersToAdd([]);
-        }}
-        footer={[
-          <Button key="confirm" type="primary" onClick={handleAddUsers}>
-            确认添加
-          </Button>,
-          <Button key="close" onClick={() => {
-            setAddUserModalVisible(false);
-            setSelectedUsersToAdd([]);
-          }}>
-            取消
-          </Button>,
-        ]}
-        width={800}
-      >
-        <div style={{ marginBottom: 16 }}>
-          <Input
-            placeholder="搜索账号、姓名或邮箱"
-            prefix={<SearchOutlined />}
-            value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
-          />
-        </div>
-        <Table
-          dataSource={filteredUsers}
-          rowKey="id"
-          bordered
-          pagination={{ defaultPageSize: 10 }}
-          rowSelection={{
-            type: 'checkbox',
-            selectedRowKeys: selectedUsersToAdd,
-            onChange: (keys) => setSelectedUsersToAdd(keys),
-          }}
-          columns={[
-            { title: '账号', dataIndex: 'account', key: 'account' },
-            { title: '姓名', dataIndex: 'realName', key: 'realName' },
-            { title: '邮箱', dataIndex: 'email', key: 'email' },
-            { title: '电话', dataIndex: 'phone', key: 'phone' },
-          ]}
-        />
-        {filteredUsers.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '40px' }}>
-            <p>没有找到符合条件的用户</p>
-          </div>
-        )}
-      </Modal>
+        category="hrm"
+        multiple
+        title="选择用户"
+        variant="auto"
+        onCancel={() => setAddUserModalVisible(false)}
+        onOk={handlePickerOk}
+      />
     </PageContainer>
   );
 };

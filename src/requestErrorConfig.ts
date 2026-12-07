@@ -15,22 +15,31 @@ import Settings from '../config/defaultSettings';
 import { message, notification } from 'antd';
 
 /**
- * 判断错误是否为认证失败（HTTP 401 或后端 body code 401）。
+ * 判断错误是否为「登录态失效」（该清 token 跳登录页）。
  * 兼容三种形态：① checkStatus 抛的 error.name=401；② axios 原生 error.response.status=401；
  * ③ 后端 HTTP 200 + body code 401 挂在 error.response 上。
  *
- * ⚠️ 401 有两种来源，msg 都可能是「请求未授权」：
- *    · 网关 AuthFilter—— token 无效/过期（该重新登录）
- *    · 后端 @PreAuth    —— 角色不匹配（重新登录也解决不了，是权限配置问题）
- *    排查时结合 utils/authority.getTokenExpiresAt() 判断 token 是否真的过期。
+ * ⚠️ 401 有两种来源，必须区分，否则会把「权限不足」误判为「登录失效」：
+ *    · 网关 AuthFilter—— token 无效/过期：body 形如 {"msg":"缺失令牌,鉴权失败","code":401,"data":null}
+ *      → 该清 token 跳登录页。
+ *    · 后端 @PreAuth / SecureException —— 角色不匹配：body 形如
+ *      {"code":401,"success":false,"data":{},"msg":"请求未授权"}
+ *      → 重新登录也解决不了，只提示「无权限」，绝不能清 token，否则用户一点没权限的菜单就被踢出登录。
  */
 export function isAuthError(error: any): boolean {
-  return (
+  const is401 =
     error?.name === 401 ||
     error?.response?.status === 401 ||
     error?.response?.data?.code === 401 ||
-    error?.code === 401
-  );
+    error?.code === 401;
+  if (!is401) return false;
+
+  const body = error?.response?.data ?? error?.data ?? error;
+  const msg = String(body?.msg || body?.message || error?.msg || '');
+  // 后端业务权限 401：带 success:false / data:{}，或 msg 为「请求未授权」→ 不是登录失效
+  const isBizPermission401 =
+    body?.success === false || msg.includes('请求未授权');
+  return !isBizPermission401;
 }
 
 // 后端状态码消息映射

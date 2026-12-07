@@ -79,19 +79,680 @@ ol {
   list-style: none;
 }
 
-@media (max-width: 768px) {
-  .ant-table {
-    width: 100%;
+/* ==================== 手机适配（mobile-fit） ====================
+   所有规则只在 <=1023px 生效；电脑版（>=1024px）一像素不动。
+   断点：<=767 手机，768-1023 平板。 */
+@media (max-width: 1023px) {
+  /* 表格：保留全部列，放进可左右滑的容器，第一列（选择框/主列）固定 */
+  .ant-table-wrapper {
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+
+    &::before {
+      content: '左右滑动查看';
+      display: block;
+      font-size: 12px;
+      color: rgba(0, 0, 0, 0.45);
+      padding: 2px 0 6px;
+      text-align: right;
+    }
+  }
+  .ant-table {
+    width: max-content;
+    min-width: 100%;
+
     &-thead > tr,
     &-tbody > tr {
       > th,
       > td {
-        white-space: pre;
-        > span {
-          display: block;
+        white-space: normal;
+      }
+    }
+    /* 单元格里的链接、按钮可点区域撑到 44 高 */
+    .ant-table-cell a,
+    .ant-table-cell button,
+    .ant-table-cell .ant-btn-link {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      line-height: 1.4;
+    }
+    /* 短链接（如「办理」「-」）用左右 padding 撑命中区，不改变列宽 */
+    .ant-table-cell a {
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+  }
+
+  /* 可点元素统一撑到 44×44（图标按钮靠内边距撑大命中区域） */
+  .ant-btn,
+  .ant-breadcrumb a,
+  .ant-pagination-prev,
+  .ant-pagination-next,
+  .ant-pagination-item,
+  .ant-pagination-item-link,
+  .ant-pagination-options,
+  .ant-pro-query-filter-collapse-button,
+  .ant-pro-table-list-toolbar-setting-item,
+  .ant-pro-global-header-header-actions-item,
+  .ant-pro-global-header-collapsed-button,
+  .ant-pro-global-header-logo a {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ant-checkbox-wrapper,
+  .ant-table-selection-column .ant-checkbox-wrapper {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 输入框字号 >=16px，避免 iPhone 聚焦时整页缩放 */
+  input,
+  textarea,
+  .ant-input,
+  .ant-select-selection-search-input {
+    font-size: 16px !important;
+  }
+  /* 搜索框等单行输入：高度撑到 44（antd 默认 24-32） */
+  input:not([type='checkbox']):not([type='radio']),
+  .ant-input,
+  .ant-select-selector {
+    min-height: 44px !important;
+  }
+
+  /* 顶部消息 badge 别溢出屏幕 */
+  .ant-pro-global-header,
+  .ant-layout-header {
+    overflow: visible;
+    max-width: 100vw;
+  }
+  .ant-badge-count,
+  .ant-scroll-number {
+    max-width: 40px;
+  }
+
+  /* 表格标题链接：不省略，换行显示完整 */
+  .ant-table-cell-ellipsis,
+  .ant-table-cell-ellipsis .ant-typography {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    word-break: break-word;
+  }
+
+  /* footer：技术版本信息换行 + 字号不低于 12px + 链接命中区 44 */
+  .mf-footer-meta,
+  .mf-footer-meta * {
+    font-size: 12px;
+  }
+  .mf-footer-meta {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .mf-footer-meta a {
+    display: inline-flex !important;
+    align-items: center;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    padding: 0 8px;
+    justify-content: center;
+  }
+
+  /* 消息徽标：滚动数字裁切修复 + 绝对定位限制在头部内 */
+  .ant-badge .ant-badge-count,
+  .ant-badge .ant-scroll-number {
+    line-height: 20px !important;
+    height: 20px;
+    overflow: visible;
+  }
+  /* 内容区里的独立 badge（如浮动消息按钮上的角标）别超出屏幕 */
+  .ant-layout-content > .ant-badge {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+  }
+  .ant-layout-content > .ant-badge > .ant-badge-count {
+    right: 0 !important;
+    transform: none !important;
+  }
+
+  /* 背景装饰图：纯装饰、手机上不渲染（内容不丢，电脑版照常） */
+  .ant-pro-layout-bg-list {
+    display: none;
+  }
+
+  /* 抽屉里的收起按钮命中区撑到 44 */
+  .ant-pro-sider-collapsed-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* 表格单元格里的 typography 在换行后不要绝对定位重叠 */
+  .ant-table-cell-ellipsis {
+    display: table-cell;
+  }
+  .ant-table-cell .ant-typography {
+    position: static !important;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+  }
+  .ant-table-cell-ellipsis > span:not(.ant-typography) {
+    display: inline-block;
+    max-width: 100%;
+    margin-left: 4px;
+  }
+}
+
+@media (max-width: 1023px) {
+  /* ===== 宽表格 → 卡片：每一行变一张卡片，列名由 JS 注入到 data-mf-label ===== */
+  .ant-table-wrapper {
+    overflow-x: hidden;
+    max-width: 100%;
+    &::before {
+      content: none; /* 卡片化后不需要「左右滑动查看」提示 */
+    }
+  }
+  .ant-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table,
+    tbody {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      table-layout: fixed;
+    }
+    thead {
+      display: none; /* 列名改由每张卡片内的 td::before 显示 */
+    }
+    tbody > tr {
+      display: block;
+      position: relative;
+      width: 100% !important;
+      box-sizing: border-box;
+      margin: 14px 0;
+      padding: 16px 16px 14px 18px;
+      border: 1px solid var(--th-border, rgba(0, 0, 0, 0.06));
+      border-radius: 14px;
+      background: var(--th-bg-container, #fff);
+      box-shadow: 0 2px 10px rgba(22, 119, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.04);
+      overflow: hidden;
+
+      /* 左侧主色细条：给平淡的白卡一条视觉锚点 */
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        background: linear-gradient(180deg, var(--th-primary, #1677ff), var(--th-primary-border, #91caff));
+        border-radius: 14px 0 0 14px;
+      }
+      /* 标题行（第一个有 data-label 的单元格）加浅色底，形成信息层级 */
+      > td:first-of-type {
+        margin: -16px -16px 8px -18px;
+        padding: 12px 16px 12px 18px !important;
+        background: var(--th-primary-bg, #e6f4ff);
+        border-bottom: 1px solid var(--th-primary-border, #91caff) !important;
+        /* 标题即内容，不再显示「流程标题：」标签，让标题占满宽 */
+        &::before {
+          display: none;
+        }
+        > * {
+          flex: 1 1 100% !important;
+          max-width: 100% !important;
+          font-size: 15px;
+        }
+        a {
+          display: block !important;
+          white-space: normal !important;
+          overflow: visible !important;
+          word-break: break-word;
         }
       }
     }
+    tbody > tr > td {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      width: 100% !important;
+      min-height: 44px;
+      padding: 8px 0 !important;
+      border: 0 !important;
+      white-space: normal !important;
+      text-align: left !important;
+
+      &::before {
+        content: attr(data-mf-label);
+        flex: 0 0 82px;
+        color: var(--th-text-tertiary, #8c8c8c);
+        font-size: 13px;
+        line-height: 22px;
+      }
+      /* 选择框列没有有意义的表头文字，不显示冒号标签 */
+      &[data-mf-label='']::before,
+      &.ant-table-selection-column::before {
+        content: none;
+      }
+      .ant-table-cell-content,
+      > span,
+      > a {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: break-word;
+        color: var(--th-text, #1f1f1f);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      .ant-typography {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+      }
+      /* 标题行里的链接：主色加粗，作为卡片视觉焦点 */
+      a {
+        color: var(--th-primary, #1677ff);
+        font-weight: 600;
+      }
+      /* 状态类 Tag 加圆角和浅底 */
+      .ant-tag {
+        margin-inline-end: 6px;
+        border-radius: 20px;
+        padding: 2px 10px;
+      }
+      /* 选择框单元格：checkbox 不与标签对齐时独占一行 */
+      &.ant-table-selection-column {
+        justify-content: flex-end;
+        min-height: 36px;
+        padding-bottom: 0 !important;
+      }
+    }
+    /* 固定列在手机上取消固定 */
+    .ant-table-cell-fix-left,
+    .ant-table-cell-fix-right,
+    .ant-table-cell-fix-left-first,
+    .ant-table-cell-fix-right-first,
+    .ant-table-cell-fix {
+      position: static !important;
+      left: auto !important;
+      right: auto !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      width: 100% !important;
+      display: flex !important;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    /* 操作列多个链接并排，每个命中区 >=44 且文字不裁 */
+    .ant-table-cell-fix a,
+    .ant-table-cell-fix .ant-space-item a {
+      min-width: 44px !important;
+      padding: 0 12px !important;
+      white-space: normal !important;
+      overflow: visible !important;
+      flex: 0 1 auto;
+    }
+    .ant-table-cell-fix > div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+    }
+  }
+  /* 手机：左右留白 16px；页面背景加极浅色阶，卡片浮起来 */
+  .ant-pro-page-container,
+  .ant-pro-page-container-children-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .ant-pro-layout-content,
+  .ant-pro-page-container {
+    background: var(--th-bg-layout, #f5f7fa) !important;
+  }
+  .ant-pro-page-container-children-content > .ant-card,
+  .ant-pro-page-container-children-content > .ant-table-wrapper {
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+  /* 页面标题加主色装饰线 */
+  .ant-pro-page-container .ant-pro-page-container-warp .ant-page-header-heading-title,
+  .ant-pro-page-container .ant-page-header-heading-title {
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    /* 标题不被右侧 extra 按钮挤压截断 */
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .ant-page-header-heading {
+    flex-wrap: wrap !important;
+  }
+  .ant-page-header-heading-left {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+  }
+  .ant-page-header-heading-subtitle {
+    flex: 1 1 100% !important;
+    margin: 4px 0 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .ant-page-header-heading-extra {
+    margin-left: 0 !important;
+    margin-top: 8px;
+  }
+
+  /* ===== 侧边抽屉：滚动时始终盖住视口，菜单不透出后面的内容 =====
+     ProLayout 在窄屏把抽屉渲染成 absolute（高度=视口），长页面滚动后
+     抽屉/遮罩留在顶部，下面的表格会透出来与菜单文字重叠。改成 fixed。 */
+  .ant-drawer,
+  .ant-drawer-mask,
+  .ant-drawer-content-wrapper {
+    position: fixed !important;
+  }
+  .ant-drawer-content-wrapper {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    background: var(--th-bg-container, #fff) !important;
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.12) !important;
+    overflow: hidden;
+  }
+  .ant-drawer-content,
+  .ant-drawer-body {
+    height: 100% !important;
+    background: var(--th-bg-container, #fff) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ant-drawer-body {
+    padding: 0 !important;
+  }
+  /* 侧栏本体在抽屉内也要有白底，避免菜单项透出表格 */
+  .ant-pro-sider,
+  .ant-layout-sider,
+  .ant-pro-sider-menu,
+  .ant-menu {
+    background: var(--th-bg-container, #fff) !important;
+    height: 100% !important;
+  }
+
+  /* ===== 人员管理弹窗：手机端满宽、卡片列表、按钮分行 =====
+     注：「添加用户」已改用通用人员选择器 PersonOrgPicker，手机端是底部弹层，
+     其样式由组件自身（antd-mobile）负责，这里只管仍用 Modal 的人员管理主弹窗。 */
+  .mf-role-user-modal {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    margin: 8px auto !important;
+
+    .ant-modal-header {
+      padding: 12px 16px !important;
+      border-radius: 14px 14px 0 0;
+    }
+    .ant-modal-title {
+      font-size: 15px;
+      word-break: break-word;
+    }
+    .ant-modal-body {
+      padding: 12px !important;
+      max-height: calc(100dvh - 180px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .ant-modal-footer {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 8px;
+      padding: 12px 16px !important;
+      border-top: 1px solid var(--th-border, #f0f0f0);
+
+      .ant-btn {
+        flex: 1 1 calc(50% - 4px);
+        min-height: 44px;
+      }
+      .ant-btn-primary {
+        order: -1; /* 主操作「添加用户」放前面 */
+      }
+    }
+    /* 批量操作条：选中后浮出，按钮够大、危险操作醒目 */
+    .mf-role-batch-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--th-primary-bg, #e6f4ff);
+      border: 1px solid var(--th-primary-border, #91caff);
+
+      > span {
+        flex: 1 1 auto;
+        min-width: 80px;
+        font-size: 13px;
+        color: var(--th-text-secondary, #595959);
+      }
+      .ant-btn {
+        min-height: 40px;
+      }
+    }
+    /* 空态提示 */
+    .mf-role-empty {
+      padding: 24px 12px !important;
+      color: var(--th-text-tertiary, #8c8c8c);
+    }
+    /* ===== 紧凑卡片：一个用户一张小卡，别占半屏 ===== */
+    .ant-table {
+      /* 卡片本身 */
+      tbody > tr {
+        margin: 8px 0 !important;
+        padding: 8px 12px 8px 14px !important;
+      }
+      /* 每个字段行：展示值不需要 44 高，压缩到 30 */
+      tbody > tr > td {
+        min-height: 30px !important;
+        padding: 3px 0 !important;
+        gap: 8px !important;
+
+        &::before {
+          flex-basis: 56px !important;
+          font-size: 12px;
+          line-height: 20px;
+        }
+        .ant-table-cell-content,
+        > span,
+        > a {
+          font-size: 13px;
+          line-height: 20px;
+        }
+        /* 操作列的「移除」按钮保持 44 命中区 */
+        a,
+        button {
+          min-height: 44px !important;
+        }
+      }
+      /* 首列「账号」恢复普通行：不套标题条、不高亮，作为普通字段显示 */
+      tbody > tr > td:first-of-type {
+        margin: 0 !important;
+        padding: 3px 0 !important;
+        background: transparent !important;
+        border-bottom: 0 !important;
+
+        &::before {
+          display: block !important;
+        }
+      }
+      /* 选择列 checkbox：留在流内但极矮，稳定可见且不浪费太多高度 */
+      .ant-table-selection-column {
+        position: static !important;
+        width: 100% !important;
+        min-height: 36px !important;
+        height: 36px !important;
+        padding: 0 !important;
+        justify-content: flex-end !important;
+        background: transparent !important;
+
+        /* 复选框本体视觉放大到 20px，命中区仍是 44px wrapper */
+        .ant-checkbox-inner {
+          width: 20px !important;
+          height: 20px !important;
+          &::after {
+            top: 3px !important;
+            left: 6px !important;
+          }
+        }
+      }
+      tbody > tr > td:nth-child(2) {
+        padding-right: 0 !important;
+      }
+    }
+  }
+
+  /* 工具栏按钮组：主按钮占满一行，次要按钮换行 */
+  .ant-pro-table-list-toolbar,
+  .ant-pro-table-list-toolbar-left,
+  .ant-pro-table-list-toolbar-right {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ant-space.ant-space-horizontal {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  /* 分页：隐藏页码数字与跳页，只留上一页/下一页大按钮 —— 内容不删，仅收起 */
+  .ant-pagination-item,
+  .ant-pagination-jump-next,
+  .ant-pagination-jump-prev,
+  .ant-pagination-options {
+    display: none !important;
+  }
+  .ant-pagination-prev,
+  .ant-pagination-next {
+    min-width: 88px;
+    min-height: 44px;
+  }
+
+  /* 顶栏「门户应用」等文字按钮命中区撑到 44 */
+  .ant-pro-global-header .ant-btn {
+    min-width: 44px;
+    padding: 0 12px;
+  }
+
+  /* ===== 用户管理：左树右表 → 上树下列表 ===== */
+  .mf-user-layout {
+    display: block !important;
+  }
+  .mf-user-tree-col,
+  .mf-user-list-col {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 12px;
+  }
+  .mf-user-tree-col .ant-card {
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+  /* 树卡片限高，别占满首屏；内容仍可滚动 */
+  .mf-user-tree-col .ant-card-body {
+    min-height: 0 !important;
+    padding: 12px !important;
+  }
+  .mf-user-tree-col .ant-tree {
+    max-height: 200px !important;
+    overflow-y: auto !important;
+  }
+
+  /* ===== 部门管理：左树右表 → 上树下列表 ===== */
+  .mf-dept-layout {
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  .mf-dept-tree-card,
+  .mf-dept-list-card {
+    width: 100% !important;
+    flex: none !important;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+  .mf-dept-tree-card .ant-tree {
+    max-height: 200px !important;
+    overflow-y: auto !important;
+  }
+  /* 树形表格卡片化后，层级缩进单元格不显示成独立一行 */
+  .mf-dept-list-card .ant-table-cell-indent {
+    display: none !important;
+  }
+  .mf-dept-list-card .ant-table-row-indent + td,
+  .mf-dept-list-card td:has(.ant-table-row-indent) {
+    padding-left: 0 !important;
+  }
+
+  /* ===== 个人中心：头像/统计/个人信息卡片化 ===== */
+  .mf-center-profile {
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    background: linear-gradient(180deg, var(--th-primary-bg, #e6f4ff) 0%, var(--th-bg-container, #fff) 140px);
+  }
+  /* 头像用 max-width 缩小，不改 JS 里的 size 属性 */
+  .mf-center-avatar.ant-avatar {
+    width: 88px !important;
+    height: 88px !important;
+    line-height: 88px !important;
+    font-size: 40px !important;
+    border: 3px solid var(--th-bg-container, #fff);
+    box-shadow: 0 4px 12px rgba(22, 119, 255, 0.18);
+  }
+  .mf-center-profile h2 {
+    margin-top: 10px !important;
+    font-size: 20px;
+    color: var(--th-text, #1f1f1f);
+  }
+  .mf-center-info {
+    border-radius: 12px;
+    background: var(--th-bg-layout, #f8fafc);
+  }
+  .mf-center-info .ant-row > div {
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--th-border, #f0f0f0);
+  }
+  .mf-center-info .ant-row > div:last-child {
+    border-bottom: 0;
+  }
+  /* 标签栏一行横向滚动，当前项加粗 */
+  .mf-center-tabs .ant-tabs-nav {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mf-center-tabs .ant-tabs-tab {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .mf-center-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+    font-weight: 600;
+    color: var(--th-primary, #1677ff);
+  }
+  /* 列表卡片负边距归零，避免与全局 16px 留白打架 */
+  .mf-center-tabs .ant-list,
+  .mf-center-tabs [class*='filterCardList'] {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    margin-bottom: 0 !important;
   }
 }

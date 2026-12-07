@@ -69,6 +69,7 @@ const tripleToPerm = (t: PermTriple): 0 | 1 | 2 | 3 =>
 const OP_PICKER_BT: Record<number, number | null> = {
   3: 1, // 人员
   1: 2, // 部门
+  30: 18, // 分部（PersonOrgPicker browserType=18）
   2: 3, // 角色
   58: 4, // 岗位
 };
@@ -684,26 +685,33 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
                 <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
               ),
           },
-          {
-            title: '会签',
-            width: 110,
-            render: (_: any, r: WfNodeOperator) =>
-              r.signOrder != null ? (
-                SIGN_ORDERS.find((o) => o.value === r.signOrder)?.label ?? String(r.signOrder)
-              ) : (
-                <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
-              ),
-          },
-          {
-            title: '批次',
-            width: 70,
-            render: (_: any, r: WfNodeOperator) => r.batchNo ?? 0,
-          },
+          // E9 对齐：创建节点不配会签/批次；普通节点才显示
+          ...(String(node?.nodeType ?? '') === '0'
+            ? []
+            : [
+                {
+                  title: '会签',
+                  width: 110,
+                  render: (_: any, r: WfNodeOperator) =>
+                    r.signOrder != null ? (
+                      SIGN_ORDERS.find((o) => o.value === r.signOrder)?.label ?? String(r.signOrder)
+                    ) : (
+                      <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
+                    ),
+                },
+                {
+                  title: '批次',
+                  width: 70,
+                  render: (_: any, r: WfNodeOperator) => r.batchNo ?? 0,
+                },
+              ]),
         ]}
       />
-      <div style={{ marginTop: 8, color: 'var(--th-text-tertiary, #999)', fontSize: 12 }}>
-        生效条件：{groupMeta.cond || '未设置'}　·　组级属性（名称 / 可见性 / 生效条件 / 协办）在「编辑操作组」中统一维护，与「节点信息」共用同一实现。
-      </div>
+      {String(node?.nodeType ?? '') !== '0' && (
+        <div style={{ marginTop: 8, color: 'var(--th-text-tertiary, #999)', fontSize: 12 }}>
+          生效条件：{groupMeta.cond || '未设置'}　·　组级属性（名称 / 可见性 / 生效条件 / 协办）在「编辑操作组」中统一维护，与「节点信息」共用同一实现。
+        </div>
+      )}
     </>
   );
 
@@ -1220,6 +1228,7 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
         open={opOpen}
         nodeKey={nodeKey}
         nodeName={node?.nodeName}
+        nodeType={node?.nodeType}
         onSaved={() => {
           setOpOpen(false);
           // 弹窗内已全量覆盖写回 BPMN 扩展，这里按单一事实源重读，确保面板与画布一致

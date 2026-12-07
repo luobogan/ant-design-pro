@@ -41,6 +41,11 @@ functions/*
 screenshot
 .firebase
 
+# mobile-fit 检查产物与临时登录态（含 token，切勿提交）
+mobile-check-output/
+.mf-storage.json
+.mf-cookies.json
+
 build
 
 # worktrees

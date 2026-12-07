@@ -2217,9 +2217,10 @@ const MobileSheetForm: React.FC<{
             style={{
               display: 'flex',
               alignItems: 'center',
-              // 响应式：允许换行，配合下方 minWidth，窄屏（如 360px）时标签与控件自动上下堆叠，
-              // 避免标签列把控件挤到不可用宽度
-              flexWrap: 'wrap',
+              // 自适应：标签与控件始终同一行，靠弹性收缩适配窄屏（不再折成两行）。
+              // 控件 flex-basis 为 0 + minWidth:0，标签用 min/max 限制，极窄屏才挤压文字。
+              flexWrap: 'nowrap',
+              gap: 8,
               rowGap: EXCEL_PREVIEW_TOKENS.space.sm,
               padding: MOBILE_FIELD_TOKENS.rowPadding,
               borderBottom: EXCEL_PREVIEW_TOKENS.border.divider,
@@ -2229,7 +2230,11 @@ const MobileSheetForm: React.FC<{
               <div
                 {...labelProps}
                 style={{
-                  flex: `0 0 ${MOBILE_FIELD_TOKENS.labelFlex}`,
+                  // 自适应宽度：默认 32%，窄屏最小 56px（不折行）、最长 40%
+                  flex: '0 1 auto',
+                  flexBasis: MOBILE_FIELD_TOKENS.labelFlex,
+                  minWidth: 56,
+                  maxWidth: '40%',
                   color: (labelCss.color as string) || FIELD_COLOR.label,
                   background: labelCss.background as any,
                   fontSize: (labelCss.fontSize as any) || MOBILE_FIELD_TOKENS.labelFontSize,
@@ -2250,7 +2255,7 @@ const MobileSheetForm: React.FC<{
                 {item.required && <span style={{ color: FIELD_COLOR.required, marginLeft: 2 }}>*</span>}
               </div>
             )}
-            <div style={{ flex: item.label ? '1 1 200px' : '1 1 100%', minWidth: 0 }}>
+            <div style={{ flex: item.label ? '1 1 0' : '1 1 100%', minWidth: 0 }}>
               {renderCellNode(item.cell, key, sheet.id, formValues, errors, onFieldChange, !!readOnly, false, domIdMap, nodePermission, scope, 'mobile', instanceId, defId, handleFormulaTrigger, item.row, item.col)}
             </div>
           </div>
@@ -3165,7 +3170,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     emptyContent ?? (
       <div className="excel-preview-react-container" style={{ width: '100%', maxWidth: 560, margin: '0 auto' }}>
         {sheets.map((sheet, idx) => (
-          <div key={sheet.id || idx} style={{ marginBottom: 16 }}>
+          <div key={sheet.id || idx} className="mf-excel-sheet-card" style={{ marginBottom: 16 }}>
             {/* 多工作表时给出表名，避免手机端纵向堆叠后无法区分 */}
             {sheets.length > 1 && (
               <div style={{ padding: '6px 4px', color: EXCEL_PREVIEW_TOKENS.color.label, fontSize: 12 }}>{sheet.name}</div>
@@ -3243,12 +3248,14 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 72,
+            fontSize: 'clamp(28px, 8vw, 72px)',
             fontWeight: 700,
             color: 'var(--th-text, #333)',
             opacity: 0.06,
             transform: 'rotate(-25deg)',
             whiteSpace: 'nowrap',
+            maxWidth: '100vw',
+            overflow: 'hidden',
           }}
         >
           {`内部流程 · ${title || '流程表单'}`}
@@ -3324,12 +3331,52 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
           .excel-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 10; }
           .excel-preview-content { width: 100%; max-width: 1280px; margin: 0 auto; }
           @media (max-width: 768px) {
-            .excel-preview-page { padding: 8px !important; }
-            .excel-preview-header { margin-bottom: 8px !important; padding: 8px 10px !important; }
-            .excel-preview-header .ant-space { width: 100%; }
-            .excel-preview-header .ant-space-item { margin-right: 4px; }
-            .excel-preview-header .ant-btn { padding-inline: 8px; }
+            .excel-preview-page { padding: 10px !important; }
+            .excel-preview-header {
+              margin-bottom: 12px !important;
+              padding: 12px 14px !important;
+              border-radius: 14px !important;
+              box-shadow: 0 4px 16px rgba(22,119,255,0.10) !important;
+              border-top: 3px solid var(--th-primary, #1677ff) !important;
+            }
+            .excel-preview-header h4.ant-typography,
+            .excel-preview-header .ant-typography-h4 { font-size: 17px !important; }
+            .excel-preview-header .ant-space { width: 100%; gap: 8px; }
+            .excel-preview-header .ant-space-item { margin-right: 0 !important; }
+            .excel-preview-header .ant-btn {
+              min-width: 44px; min-height: 44px; padding-inline: 10px;
+              border-radius: 10px;
+            }
+            .excel-preview-header .ant-btn-primary {
+              box-shadow: 0 2px 8px rgba(22,119,255,0.28);
+            }
+            .excel-preview-header .ant-segmented { width: 100%; }
+            .excel-preview-header .ant-segmented-item { min-height: 40px; }
             .excel-preview-action-label { display: none; }
+            .excel-preview-content {
+              border-radius: 14px;
+              box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+              padding: 4px;
+            }
+            /* 手机端表单：浅灰底上一张窄白卡，字段是「标签 + 值 + 下边框」紧凑行 */
+            .excel-preview-react-container { padding: 0 4px; }
+            .mf-excel-sheet-card {
+              background: var(--th-bg-container, #fff);
+              border: 1px solid var(--th-border, #f0f0f0);
+              border-radius: 12px;
+              box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+              padding: 6px 14px;
+              margin-left: auto;
+              margin-right: auto;
+              max-width: 560px;
+            }
+            .mf-excel-sheet-card > div > div[style*='border-bottom'] {
+              min-height: 44px;
+            }
+            .excel-preview-content [style*='max-width: 420px'],
+            .excel-preview-content [style*='maxWidth: 420px'] { max-width: 100% !important; }
+            .excel-preview-content [style*='min-width: 320px'],
+            .excel-preview-content [style*='minWidth: 320px'] { min-width: 0 !important; }
           }
         `}</style>
         <div className="excel-preview-page" style={{ minHeight: '100vh', background: 'var(--th-bg-layout, #f0f2f5)', padding: 24, boxSizing: 'border-box' }}>
