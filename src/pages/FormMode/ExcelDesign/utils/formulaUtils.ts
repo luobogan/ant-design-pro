@@ -23,6 +23,8 @@ export type CellData = Record<string, Record<string, FormulaCell>>;
 
 export type CellGetter = (row: number, col: number) => any;
 export type FieldGetter = (name: string) => any;
+/** 带作用域的字段值解析：main::field / dt1::field */
+export type FormulaFieldValueResolver = (ref: string) => any;
 
 type Token =
   | { t: 'num'; v: number }
@@ -493,11 +495,19 @@ export interface FormulaConfig {
   name?: string;
   /** 公式描述（按formuladesc） */
   desc?: string;
-  /** 公式结果写入的目标字段 */
+  /** 公式结果写入的主目标字段（兼容单目标配置） */
   destField?: string;
+  /** 公式结果写入的全部目标字段（多目标；首项同步到 destField） */
+  destFields?: string[];
+  /** 目标字段的作用域引用：main::flowno / dt1::budgettype，解决跨表同名字段歧义 */
+  destFieldRefs?: string[];
   /** 公式配置所在的字段格（目标字段可能不同；用于源格也显示（fx）） */
   sourceField?: string;
   trigger?: FormulaTrigger;
+  /** 触发字段（值改变时只有这些字段变化才触发本公式；为空表示任意字段变化都触发） */
+  triggerFields?: string[];
+  /** 触发字段的作用域引用，口径同 destFieldRefs */
+  triggerFieldRefs?: string[];
   chinese?: boolean;
   /**
    * 本条公式的表达式（既有规范 一格多公式）。
@@ -517,6 +527,78 @@ export interface FormulaConfig {
  *   <li>旧形态：{@code cell.formulaCfg} 单条（历史数据，视为唯一一条）。</li>
  * </ul>
  */
+/** 取公式的全部目标字段（多目标 destFields 优先，兼容旧 destField） */
+export const getFormulaDestFields = (cfg?: FormulaConfig | null): string[] => {
+  const out: string[] = [];
+  const push = (v: any) => {
+    const name = String(v || '').trim();
+    if (name && !out.includes(name)) out.push(name);
+  };
+  if (Array.isArray(cfg?.destFields)) cfg.destFields.forEach(push);
+  push(cfg?.destField);
+  return out;
+};
+
+/** 作用域归一化：主表/main、明细表N/dtN、页签保持原 id */
+export const normalizeFormulaFieldScope = (scope: any): string => {
+  const s = String(scope || '').trim();
+  if (!s || s === '主表' || s === 'main') return 'main';
+  const m = s.match(/^明细表\s*(\d+)$/);
+  if (m) return `dt${m[1]}`;
+  return s;
+};
+
+/** 作用域字段引用：main::flowno / dt1::budgettype */
+export const makeFormulaFieldRef = (scope: any, name: any): string =>
+  `${normalizeFormulaFieldScope(scope)}::${String(name || '').trim()}`;
+
+export const parseFormulaFieldRef = (ref: any): { scope: string; name: string } => {
+  const s = String(ref || '').trim();
+  const i = s.indexOf('::');
+  return i > 0
+    ? { scope: normalizeFormulaFieldScope(s.slice(0, i)), name: s.slice(i + 2).trim() }
+    : { scope: '', name: s };
+};
+
+/** 取目标字段的作用域引用；兼容旧配置（无 refs 时按普通字段名处理） */
+export const getFormulaDestRefs = (cfg?: FormulaConfig | null): string[] => {
+  if (Array.isArray(cfg?.destFieldRefs) && cfg.destFieldRefs.length) {
+    return Array.from(new Set(cfg.destFieldRefs.map(String).filter(Boolean)));
+  }
+  return getFormulaDestFields(cfg);
+};
+
+export const getFormulaTriggerRefs = (cfg?: FormulaConfig | null): string[] => {
+  if (Array.isArray(cfg?.triggerFieldRefs) && cfg.triggerFieldRefs.length) {
+    return Array.from(new Set(cfg.triggerFieldRefs.map(String).filter(Boolean)));
+  }
+  return (cfg?.triggerFields || []).map(String).filter(Boolean);
+};
+
+/** 公式表达式/配置涉及哪些明细表作用域 */
+const formulaDetailScopesOf = (cfg: FormulaConfig | null | undefined, expr: string): string[] => {
+  const refs = [
+    ...getFormulaDestRefs(cfg),
+    ...getFormulaTriggerRefs(cfg),
+    ...Array.from(String(expr || '').matchAll(/\$\{([^}]+)\}/g)).map((m) => m[1]),
+  ];
+  return Array.from(new Set(refs
+    .map((r) => parseFormulaFieldRef(r).scope)
+    .filter((s) => /^dt\d+$/.test(s))));
+};
+
+/** 从表单值坐标键推断各明细表最大行数 */
+const detailRowCountsOf = (values: Record<string, any>): Record<string, number> => {
+  const out: Record<string, number> = {};
+  Object.keys(values || {}).forEach((key) => {
+    const m = /^dt(\d+)__r(\d+)__/.exec(key);
+    if (!m) return;
+    const max = out[m[1]] ?? 0;
+    out[m[1]] = Math.max(max, Number(m[2]) + 1);
+  });
+  return out;
+};
+
 export const getFormulaConfigs = (cell: any): FormulaConfig[] => {
   if (!cell || typeof cell !== 'object') return [];
   const list = (cell as any).formulaCfgs;
@@ -669,6 +751,7 @@ export const resolveSheetFormulas = (
   formValues: Record<string, any> = {},
   keyPrefix = '',
   customFns?: CustomFunctionResolver,
+  fieldValueResolver?: FormulaFieldValueResolver,
 ): CellData => {
   const formulas = new Map<string, string>();
   Object.entries(cellData || {}).forEach(([rk, row]) => {
@@ -712,11 +795,17 @@ export const resolveSheetFormulas = (
       expr,
       (rr, cc) => evalCell(rr, cc),
       (name) => {
-        // ① 字段名键（提交载荷口径）
+        // ① 带作用域引用（main::field / dt1::field）——先交给外部解析器跨表取值
+        if (fieldValueResolver) {
+          const scoped = fieldValueResolver(name);
+          if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
+        }
+        // ② 字段名键（提交载荷口径）
         const direct = formValues[name];
         if (direct !== undefined && direct !== null && direct !== '') return direct;
-        // ② 布局中该字段所在格的当前值
-        const coord = coordByField.get(name);
+        // ③ 兼容旧引用：${字段名} 在当前布局中找对应字段格
+        const { name: plainName } = parseFormulaFieldRef(name);
+        const coord = coordByField.get(plainName) || coordByField.get(name);
         if (coord) {
           const [rk, ck] = coord.split('_');
           return evalCell(Number(rk), Number(ck));
@@ -759,10 +848,61 @@ export const evaluateFormulaCell = (
   formValues: Record<string, any> = {},
   keyPrefix = '',
   customFns?: CustomFunctionResolver,
+  fieldValueResolver?: FormulaFieldValueResolver,
 ): any => {
-  const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix, customFns);
+  const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix, customFns, fieldValueResolver);
   const v = resolved?.[String(row)]?.[String(col)]?.v;
   return v === undefined ? 0 : v;
+};
+
+/**
+ * 按布局建立「作用域::字段名 → 表单值坐标键」索引，供公式里的 ${main::field}/${dt1::field} 取值。
+ * 明细表按第 1 行口径（与公式提交一致）。
+ */
+export const buildLayoutFieldValueResolver = (
+  layoutData: any,
+  values: Record<string, any>,
+  /** 明细表行号覆盖：{ dt1: 2 } 表示 dt1::field 取 dt1__r2__ 的值；默认 r0 */
+  detailRowOverrides?: Record<string, number>,
+): FormulaFieldValueResolver => {
+  const coordByRef = new Map<string, string>();
+  const register = (layout: any, scope: string, prefix: string) => {
+    const sheets = layout?.sheets || {};
+    const order: string[] = layout?.sheetOrder || Object.keys(sheets);
+    order.forEach((sid) => {
+      const sheet = sheets[sid];
+      if (!sheet) return;
+      const sheetId = String(sheet.id ?? sid);
+      Object.entries((sheet.cellData || {}) as CellData).forEach(([rk, row]) => {
+        Object.entries(row || {}).forEach(([ck, cell]) => {
+          const name = String((cell as any)?.fieldMeta?.fieldName || '');
+          if ((cell as any)?.fieldMeta?.cellType === 'field' && name) {
+            coordByRef.set(`${scope}::${name}`, `${prefix}${sheetId}__${rk}__${ck}`);
+          }
+        });
+      });
+    });
+  };
+  register(layoutData, 'main', '');
+  Object.entries(layoutData?.detailTables || {}).forEach(([idx, sub]) => {
+    const row = detailRowOverrides?.[`dt${idx}`] ?? 0;
+    register(sub, `dt${idx}`, `dt${idx}__r${row}__`);
+  });
+  Object.entries(layoutData?.tabTables || {}).forEach(([tabId, sub]) => {
+    register(sub, String(tabId), `${tabId}__`);
+  });
+  return (ref: string) => {
+    const { scope, name } = parseFormulaFieldRef(ref);
+    const candidates = scope
+      ? [String(ref), `${scope}::${name}`, `${scope}__${name}`, name]
+      : [`main::${name}`, name];
+    for (const key of candidates) {
+      const v = values?.[key];
+      if (v !== undefined && v !== null && v !== '') return v;
+    }
+    const coordKey = coordByRef.get(scope ? `${scope}::${name}` : `main::${name}`);
+    return coordKey ? values?.[coordKey] : undefined;
+  };
 };
 
 /**
@@ -785,7 +925,61 @@ export const collectFormulaResults = (
   const out: Record<string, any> = {};
   if (!layoutData) return out;
 
-  const scan = (layout: any, keyPrefix: string, outKeyPrefix: string) => {
+  // 目标字段显式带作用域时按 scope::name 定位；旧配置仍按字段名映射（主表优先）
+  const destKeyByField = new Map<string, string>();
+  const destKeyByRef = new Map<string, string>();
+  const destCoordByRef = new Map<string, string>();
+  const collectFieldKeys = (layout: any, scope: string, prefix: string, coordPrefix = prefix) => {
+    const sheets = layout?.sheets || {};
+    const order: string[] = layout?.sheetOrder || Object.keys(sheets);
+    order.forEach((sid) => {
+      const sheetId = String(sheets[sid]?.id ?? sid);
+      const cellData: CellData = (sheets[sid]?.cellData || {}) as CellData;
+      Object.entries(cellData).forEach(([rk, row]) => {
+        Object.entries(row || {}).forEach(([ck, cell]) => {
+          const meta = (cell as any)?.fieldMeta;
+          const name = String(meta?.fieldName || '');
+          if (meta?.cellType !== 'field' || !name) return;
+          const refKey = `${scope}::${name}`;
+          if (!destKeyByRef.has(refKey)) destKeyByRef.set(refKey, `${prefix}${name}`);
+          if (!destCoordByRef.has(refKey)) destCoordByRef.set(refKey, `${coordPrefix}${sheetId}__${rk}__${ck}`);
+          if (!destKeyByField.has(name)) destKeyByField.set(name, `${prefix}${name}`);
+        });
+      });
+    });
+  };
+  collectFieldKeys(layoutData, 'main', '');
+  Object.entries(layoutData?.detailTables || {}).forEach(([idx, sub]) => {
+    collectFieldKeys(sub, `dt${idx}`, `dt${idx}__`, `dt${idx}__r0__`);
+  });
+  Object.keys(layoutData?.tabTables || {}).forEach((tabId) => {
+    // 页签复用主表字段，提交 key 不加前缀
+    if (!destKeyByField.size) collectFieldKeys(layoutData.tabTables[tabId], tabId, '');
+  });
+  const destKeyOf = (ref: string, fallbackPrefix: string) => {
+    const { scope, name } = parseFormulaFieldRef(ref);
+    if (scope) {
+      return destKeyByRef.get(`${scope}::${name}`)
+        || (scope.startsWith('dt') && /^\d+$/.test(scope.slice(2)) ? `${scope}__${name}` : name);
+    }
+    return destKeyByField.get(name) || `${fallbackPrefix}${name}`;
+  };
+  const destCoordOf = (ref: string, rowIndex: number): string | null => {
+    const { scope, name } = parseFormulaFieldRef(ref);
+    const key = destCoordByRef.get(`${scope || 'main'}::${name}`);
+    if (!key) return null;
+    return /^dt\d+__r0__/.test(key) ? key.replace('__r0__', `__r${rowIndex}__`) : key;
+  };
+  const rowCounts = detailRowCountsOf(values || {});
+  const resolveFieldValue = buildLayoutFieldValueResolver(layoutData, values || {});
+
+  const scan = (
+    layout: any,
+    keyPrefix: string,
+    outKeyPrefix: string,
+    detailRowIndex?: number,
+    rowResolver?: FormulaFieldValueResolver,
+  ) => {
     const sheets = layout?.sheets;
     if (!sheets) return;
     const order: string[] = layout.sheetOrder || Object.keys(sheets);
@@ -795,24 +989,24 @@ export const collectFormulaResults = (
       const sheetId = String(sheet.id ?? sid);
       const cellData: CellData = (sheet.cellData || {}) as CellData;
       // 找出「带目标字段」的公式格
-      const targets: { r: number; c: number; dest: string }[] = [];
+      const targets: { r: number; c: number; dests: string[] }[] = [];
       // 找出「附加公式」（同格第 2 条起）：表达式冗余在配置里，需单独求值
       const extraTargets: { r: number; c: number; cfg: FormulaConfig }[] = [];
       Object.entries(cellData).forEach(([rk, row]) => {
         Object.entries(row || {}).forEach(([ck, cell]) => {
-          const dest = getFormulaConfig(cell).destField;
-          if (dest && isFormulaCell(cell)) {
-            targets.push({ r: Number(rk), c: Number(ck), dest: String(dest) });
+          const dests = getFormulaDestRefs(getFormulaConfig(cell));
+          if (dests.length && isFormulaCell(cell)) {
+            targets.push({ r: Number(rk), c: Number(ck), dests });
           }
           const list = getFormulaConfigs(cell);
           list.slice(1).forEach((cfg) => {
-            if (!cfg?.expr || !cfg?.destField) return;
+            if (!cfg?.expr || !getFormulaDestRefs(cfg).length) return;
             extraTargets.push({ r: Number(rk), c: Number(ck), cfg });
           });
         });
       });
       if (!targets.length && !extraTargets.length) return;
-      const resolved = resolveSheetFormulas(cellData, sheetId, values || {}, keyPrefix, customFns);
+      const resolved = resolveSheetFormulas(cellData, sheetId, values || {}, keyPrefix, customFns, rowResolver || resolveFieldValue);
       // 字段名 → 坐标：附加公式用 ${字段名} 引用时，需要定位到布局里该字段所在格
       const coordByField = new Map<string, string>();
       Object.entries(cellData || {}).forEach(([rk, row]) => {
@@ -823,11 +1017,18 @@ export const collectFormulaResults = (
       }
         });
       });
-      targets.forEach(({ r, c, dest }) => {
+      targets.forEach(({ r, c, dests }) => {
         const v = resolved?.[String(r)]?.[String(c)]?.v;
         if (v === undefined || v === null) return;
-        const key = `${outKeyPrefix}${dest}`;
-        if (out[key] === undefined) out[key] = v;
+        dests.forEach((dest) => {
+          const key = destKeyOf(dest, outKeyPrefix);
+          if (out[key] === undefined) out[key] = v;
+          const { scope } = parseFormulaFieldRef(dest);
+          if (/^dt\d+$/.test(scope)) {
+            const coordKey = destCoordOf(dest, detailRowIndex ?? 0);
+            if (coordKey) out[coordKey] = v;
+          }
+        });
       });
       // 附加公式：在**已求值**的表上再算一次（引用其它公式格时能取到其结果）
       extraTargets.forEach(({ cfg }) => {
@@ -839,10 +1040,14 @@ export const collectFormulaResults = (
           return resolved?.[String(rr)]?.[String(cc)]?.v ?? 0;
         };
         const fieldGetter: FieldGetter = (name) => {
+          const scoped = (rowResolver || resolveFieldValue)(name);
+          if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
           const direct = values?.[name];
           if (direct !== undefined && direct !== null && direct !== '') return direct;
-          // 回退到布局中该字段所在格的当前值（与 resolveSheetFormulas 口径一致）
-          const coord = coordByField.get(name);
+          // 兼容旧引用：${字段名} 在当前布局中找对应字段格
+          const { scope, name: plainName } = parseFormulaFieldRef(name);
+          if (scope && /^dt\d+$/.test(scope)) return 0;
+          const coord = coordByField.get(plainName) || coordByField.get(name);
           if (coord) {
             const [rk, ck] = coord.split('_');
             return resolved?.[rk]?.[ck]?.v ?? 0;
@@ -856,20 +1061,35 @@ export const collectFormulaResults = (
           return;
         }
         if (v === undefined || v === null) return;
-        const key = `${outKeyPrefix}${cfg.destField}`;
-        if (out[key] === undefined) out[key] = v;
+        getFormulaDestRefs(cfg).forEach((ref) => {
+          const key = destKeyOf(ref, outKeyPrefix);
+          if (out[key] === undefined) out[key] = v;
+          const { scope } = parseFormulaFieldRef(ref);
+          if (/^dt\d+$/.test(scope)) {
+            const coordKey = destCoordOf(ref, detailRowIndex ?? 0);
+            if (coordKey) out[coordKey] = v;
+          }
+        });
       });
     });
   };
 
-  scan(layoutData, '', '');
+  const maxDetailRows = Math.max(1, ...Object.values(rowCounts));
+  for (let n = 0; n < maxDetailRows; n++) {
+    const overrides: Record<string, number> = {};
+    Object.keys(rowCounts).forEach((dt) => { overrides[`dt${dt}`] = n; });
+    scan(layoutData, '', '', n, buildLayoutFieldValueResolver(layoutData, values || {}, overrides));
+  }
   const detailTables = layoutData?.detailTables || {};
   Object.keys(detailTables).forEach((k) => {
     const idx = Number(k);
     const sub = detailTables[k];
     if (!sub) return;
-    // 明细表：按第 1 行（r0）取值，与 collectFieldValues「首个非空行生效」口径一致
-    scan(sub, `dt${idx}__r0__`, `dt${idx}__`);
+    const count = rowCounts[String(idx)] ?? 1;
+    for (let n = 0; n < count; n++) {
+      scan(sub, `dt${idx}__r${n}__`, `dt${idx}__`, n,
+        buildLayoutFieldValueResolver(layoutData, values || {}, { [`dt${idx}`]: n }));
+    }
   });
   // 页签内容表（既有规范 etables.tab_N → layout.tabTables[tabId]）：
   // 页签复用主表字段 → 目标字段名同样不加前缀；值命名空间用页签前缀隔离。

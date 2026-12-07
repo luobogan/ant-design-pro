@@ -1,8 +1,15 @@
 import React from 'react';
 import { Card, Form, Input, Select, InputNumber, Switch, Segmented, Empty, Divider, Row, Col, Space, Button, Upload, message } from 'antd';
 import { SettingOutlined, DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import FieldMultiSelectModal from '@/components/FormMode/FieldMultiSelectModal';
 import { getElementFields } from '../elementSchema';
-import { FORMULA_TRIGGER_OPTIONS } from '../utils/formulaUtils';
+import {
+  FORMULA_TRIGGER_OPTIONS,
+  getFormulaDestRefs,
+  getFormulaTriggerRefs,
+  normalizeFormulaFieldScope,
+  parseFormulaFieldRef,
+} from '../utils/formulaUtils';
 import { uploadFile } from '@/services/file';
 
 /**
@@ -34,7 +41,7 @@ interface PropertyPanelProps {
   /** 字段属性 / 禁止手工编辑 变更回调（attr: 0不显示/1只读/2可编辑/3必填） */
   onFieldAttrChange?: (attr: number, onlyShow: boolean) => void;
   /** 表单字段下拉选项（供公式目标字段等 fieldSelect 使用） */
-  fieldOptions?: { label: string; value: any }[];
+  fieldOptions?: { label: string; value: any; scope?: string }[];
   /** 元素格配置变更回调：传 { [字段名]: 值 } 补丁，写回网格 elementConfig */
   onElementConfigChange?: (patch: Record<string, any>) => void;
   /** 公式格配置变更回调：传 { [字段名]: 值 } 补丁，写回网格 formulaCfg */
@@ -54,6 +61,8 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [options, setOptions] = React.useState<{ label: string; value: string }[]>([]);
+  const [destPickerOpen, setDestPickerOpen] = React.useState(false);
+  const [triggerPickerOpen, setTriggerPickerOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (selectedField) {
@@ -101,7 +110,20 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({
   if (selectedField?.cellType === 'formula') {
     const cfg: Record<string, any> = selectedField.formulaCfg || {};
     const setVal = (name: string, value: any) => onFormulaConfigChange?.({ [name]: value });
+    const fieldOpts = (fieldOptions || []).map((o: any) => ({
+      label: String(o?.label || o?.value || ''),
+      value: String(o?.value || ''),
+      scope: String(o?.scope || ''),
+    }));
+    const labelByRef = (ref: string): string => {
+      const { scope, name } = parseFormulaFieldRef(ref);
+      const hit = fieldOpts.find((o) => String(o.value) === (name || ref)
+        && (!scope || normalizeFormulaFieldScope(o.scope) === scope))
+        || fieldOpts.find((o) => String(o.value) === (name || ref));
+      return String(hit?.label || name || ref);
+    };
     return (
+      <>
       <Card
         title={<span><SettingOutlined style={{ marginRight: 8 }} />公式配置</span>}
         size="small"
@@ -115,16 +137,12 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({
               onChange={(e) => setVal('name', e.target.value)}
             />
           </Form.Item>
-          <Form.Item label="目标字段（结果写入）">
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="选择字段"
-              value={cfg.destField}
-              options={fieldOptions || []}
-              onChange={(v) => setVal('destField', v)}
-            />
+          <Form.Item label="目标字段（结果写入，可多选）">
+            <Button block style={{ textAlign: 'left' }} onClick={() => setDestPickerOpen(true)}>
+              {getFormulaDestRefs(cfg).length
+                ? getFormulaDestRefs(cfg).map(labelByRef).join('、')
+                : '选择字段'}
+            </Button>
           </Form.Item>
           <Form.Item label="触发动作">
             <Select
@@ -134,6 +152,13 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({
               onChange={(v) => setVal('trigger', v)}
               options={FORMULA_TRIGGER_OPTIONS}
             />
+          </Form.Item>
+          <Form.Item label="触发字段（值改变，可多选；不选则不触发）">
+            <Button block style={{ textAlign: 'left' }} onClick={() => setTriggerPickerOpen(true)}>
+              {getFormulaTriggerRefs(cfg).length
+                ? getFormulaTriggerRefs(cfg).map(labelByRef).join('、')
+                : '未选择（不触发）'}
+            </Button>
           </Form.Item>
           <Form.Item label="金额大写">
             <Switch checked={!!cfg.chinese} onChange={(v) => setVal('chinese', v)} />
@@ -146,6 +171,37 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({
           </Button>
         </Form>
       </Card>
+      <FieldMultiSelectModal
+        open={destPickerOpen}
+        title="选择目标字段（可多选）"
+        options={fieldOpts}
+        value={getFormulaDestRefs(cfg)}
+        valueMode="ref"
+        showScopePrefix={false}
+        onCancel={() => setDestPickerOpen(false)}
+        onOk={(refs) => {
+          const names = refs.map((r) => parseFormulaFieldRef(r).name).filter(Boolean);
+          onFormulaConfigChange?.({ destFieldRefs: refs, destField: names[0] || undefined, destFields: names });
+          setDestPickerOpen(false);
+        }}
+      />
+      <FieldMultiSelectModal
+        open={triggerPickerOpen}
+        title="选择触发字段（可多选）"
+        options={fieldOpts}
+        value={getFormulaTriggerRefs(cfg)}
+        valueMode="ref"
+        showScopePrefix={false}
+        onCancel={() => setTriggerPickerOpen(false)}
+        onOk={(refs) => {
+          onFormulaConfigChange?.({
+            triggerFieldRefs: refs,
+            triggerFields: refs.map((r) => parseFormulaFieldRef(r).name).filter(Boolean),
+          });
+          setTriggerPickerOpen(false);
+        }}
+      />
+      </>
     );
   }
 

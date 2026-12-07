@@ -41,6 +41,10 @@ import { registerDesignerRibbon } from '../ribbonRegistry';
 import { registerCustomFunctionsToUniver } from '../utils/univerCustomFunction';
 import {
   getFormulaConfigs,
+  getFormulaDestFields,
+  getFormulaDestRefs,
+  getFormulaTriggerRefs,
+  parseFormulaFieldRef,
   shiftFormulaRefs,
   type CustomFormula,
   type FormulaConfig,
@@ -53,6 +57,25 @@ import { EXCEL_PREVIEW_TOKENS } from '@/components/FormMode/fieldTokens';
 const __univerActiveStack: any[] = [];
 /** 公式目标字段归一化：兼容界面里出现 loanamt() 这类带括号写法 */
 const normalizeFormulaFieldName = (v: any): string => String(v || '').trim().replace(/\(\)\s*$/, '');
+/** 公式配置涉及的字段：目标字段 + 触发字段 + 公式所在字段（均显示（fx）） */
+const formulaFieldNames = (c: any): string[] => Array.from(new Set([
+  ...getFormulaDestFields(c),
+  ...getFormulaDestRefs(c).map((r) => parseFormulaFieldRef(r).name),
+  ...getFormulaTriggerRefs(c).map((r) => parseFormulaFieldRef(r).name),
+  String((c as any)?.sourceField || ''),
+])).filter(Boolean).map(normalizeFormulaFieldName);
+/** 同步 destField / destFields：destField 始终等于多目标首项，兼容旧读取方 */
+const normalizeFormulaConfigDests = (cfg: any, defaultField?: string): any => {
+  const fields = getFormulaDestFields(cfg);
+  // 旧版 destFieldRefs 可能存的是纯字段名，按主表迁移，避免与明细表同名字段混淆
+  const refs = getFormulaDestRefs(cfg).map((r) => (
+    String(r).includes('::') ? String(r) : `main::${parseFormulaFieldRef(r).name}`
+  ));
+  if (!fields.length && refs.length) fields.push(parseFormulaFieldRef(refs[0]).name);
+  if (!fields.length && defaultField) fields.push(defaultField);
+  const finalRefs = refs.length ? Array.from(new Set(refs)) : fields.map((f) => `main::${f}`);
+  return { ...cfg, destField: fields[0] || undefined, destFields: fields, destFieldRefs: finalRefs };
+};
 /** 供模块级 getCellDisplayValue 读取当前激活画布的公式配置（formulaCfgMapRef 在组件内） */
 const getActiveFormulaCfgMap = (): Record<string, FormulaConfig[]> | null => {
   const top = __univerActiveStack[__univerActiveStack.length - 1];
@@ -401,14 +424,13 @@ interface FieldMeta {
     ): boolean => {
       const name = normalizeFormulaFieldName(fieldName);
       if (!name) return false;
-      const map = cfgMap || getActiveFormulaCfgMap();
-      return Object.values(map || {}).some(
-        (list) => list?.some((c) =>
-          normalizeFormulaFieldName(c?.destField) === name ||
-          // 公式配置所在的字段格本身也要显示（fx），即使结果写到别的字段
-          normalizeFormulaFieldName((c as any)?.sourceField) === name,
-        ),
+      const hasInMap = (map?: Record<string, FormulaConfig[]> | null): boolean => Object.values(map || {}).some(
+        (list) => list?.some((c) => formulaFieldNames(c).includes(name)),
       );
+      // 公式可能配在主表画布、目标字段却位于明细表/页签子画布：扫描全部存活实例
+      if (hasInMap(cfgMap)) return true;
+      if (hasInMap(getActiveFormulaCfgMap())) return true;
+      return __univerActiveStack.some((inst) => hasInMap(inst?.formulaCfgMapRef?.current));
     };
 
     /**
@@ -1236,9 +1258,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       const hasValue = cd?.v !== null && cd?.v !== undefined && cd?.v !== '';
       if (cellFieldMetaMap.current[key] && (cd?.f || hasValue)) return;
     } catch { /* 读取失败时保持原清理行为 */ }
-    const affected = (formulaCfgMapRef.current[key] || [])
-      .map((c) => String(c?.destField || ''))
-      .filter(Boolean);
+    const affected = (formulaCfgMapRef.current[key] || []).flatMap(formulaFieldNames);
     delete formulaCfgMapRef.current[key];
     delete styleSourceRef.current[key];
     userStyledCellsRef.current.delete(key);
@@ -2049,10 +2069,14 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             if (loadedFormula) list[0].expr = loadedFormula;
             else if (!list[0].expr) list[0].expr = '';
             // 历史布局没有 sourceField：字段格上挂公式时补上，保证本格也显示（fx）
-            if (loadedMeta?.cellType === 'field' && loadedMeta.fieldName) {
-              list.forEach((c) => {
-                if (!(c as any).sourceField) (c as any).sourceField = loadedMeta.fieldName;
-              });
+            // 同时把旧版纯字段名 refs 迁移为 main::field，避免与明细表同名字段混淆
+            for (let i = 0; i < list.length; i++) {
+              if (loadedMeta?.cellType === 'field' && loadedMeta.fieldName) {
+                if (!(list[i] as any).sourceField) (list[i] as any).sourceField = loadedMeta.fieldName;
+                list[i] = normalizeFormulaConfigDests(list[i], loadedMeta.fieldName);
+              } else {
+                list[i] = normalizeFormulaConfigDests(list[i]);
+              }
             }
             formulaCfgMapRef.current[cellKey] = list;
             if (loadedMeta) {
@@ -5003,7 +5027,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
             } catch (e) { /* ignore */ }
           });
           customCells.forEach((c) => c.list?.forEach((item) => {
-            if (item.destField) refreshFormulaTargetDisplay(item.destField);
+            formulaFieldNames(item).forEach((name) => refreshFormulaTargetDisplay(name));
           }));
           try {
             const data = saveLayoutData();
@@ -5797,25 +5821,21 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           // 字段格上插入公式：保留字段占位符（显示（fx）），不能覆盖成 ƒx 公式
           if (!isFieldCell) range?.setValue?.(toDesignerFormulaDisplay(formula));
           const patch = { ...(cfg || {}) };
-          if (isFieldCell && sourceMeta?.fieldName) {
-            if (!patch.destField) patch.destField = sourceMeta.fieldName;
-            // 记录公式所在字段格：即使目标字段不同，本格也显示（fx）并可再次打开弹框
-            patch.sourceField = sourceMeta.fieldName;
-          }
+          if (isFieldCell && sourceMeta?.fieldName) patch.sourceField = sourceMeta.fieldName;
           const prev = formulaCfgMapRef.current[key] || [];
           const list = prev.length ? [...prev] : [{}];
-          const oldDest = String(list[0]?.destField || '');
-          const oldSource = String((list[0] as any)?.sourceField || '');
-          list[0] = { ...(list[0] || {}), ...patch, expr: formula };
+          const oldFields = formulaFieldNames(list[0] || {});
+          list[0] = normalizeFormulaConfigDests(
+            { ...(list[0] || {}), ...patch, expr: formula },
+            isFieldCell ? sourceMeta?.fieldName : undefined,
+          );
           formulaCfgMapRef.current[key] = list;
-          if (oldDest) refreshFormulaTargetDisplay(oldDest);
-          if (oldSource) refreshFormulaTargetDisplay(oldSource);
-          const dest = String(list[0]?.destField || '');
-          if (dest) {
-            refreshFormulaTargetDisplay(dest);
-            if (!isFieldCell) autoPlaceFormulaTargetField(row, col, dest);
-          }
-          if (isFieldCell && sourceMeta?.fieldName) refreshFormulaTargetDisplay(sourceMeta.fieldName);
+          oldFields.forEach((name) => refreshFormulaTargetDisplay(name));
+          getFormulaDestFields(list[0]).forEach((name) => {
+            refreshFormulaTargetDisplay(name);
+            if (!isFieldCell) autoPlaceFormulaTargetField(row, col, name);
+          });
+          if (isFieldCell && sourceMeta?.fieldName) refreshFormulaTargetDisplay(String(sourceMeta.fieldName));
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
         } catch (e) {
@@ -5836,14 +5856,15 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const sourceMeta = getCellFieldMeta(row, col);
           const isFieldCell = sourceMeta?.cellType === 'field';
           const clean = (list || [])
-            .filter((c) => c && (String(c.expr || '').trim() || c.name || c.destField))
-            .map((c) => ({
+            .filter((c) => c && (
+              String(c.expr || '').trim() || c.name || getFormulaDestRefs(c).length
+            ))
+            .map((c) => normalizeFormulaConfigDests({
               ...c,
-              destField: c.destField || (isFieldCell ? sourceMeta?.fieldName : undefined),
               // 公式格所在字段（目标字段不同也要在本格显示（fx））
               sourceField: isFieldCell && sourceMeta?.fieldName ? sourceMeta.fieldName : (c as any).sourceField,
               expr: String(c.expr || '').trim(),
-            }));
+            }, isFieldCell ? sourceMeta?.fieldName : undefined));
           if (!clean.length) return clearCellFormula(row, col);
           const range: any = sheet.getRange(row, col, 1, 1);
           const mainExpr = String(clean[0]?.expr || '').trim();
@@ -5851,16 +5872,14 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           if (mainExpr && !isFieldCell) {
             range?.setValue?.(toDesignerFormulaDisplay(mainExpr));
           }
-          const oldFields = (formulaCfgMapRef.current[key] || [])
-            .flatMap((c) => [String(c?.destField || ''), String((c as any)?.sourceField || '')])
-            .filter(Boolean);
+          const oldFields = (formulaCfgMapRef.current[key] || []).flatMap(formulaFieldNames);
           formulaCfgMapRef.current[key] = clean;
           oldFields.forEach((name) => refreshFormulaTargetDisplay(name));
           clean.forEach((c) => {
-            const name = String(c.destField || (c as any).sourceField || '');
-            if (name) refreshFormulaTargetDisplay(name);
-            if (!c.destField) return;
-            if (!isFieldCell) autoPlaceFormulaTargetField(row, col, String(c.destField));
+            formulaFieldNames(c).forEach((name) => refreshFormulaTargetDisplay(name));
+            getFormulaDestFields(c).forEach((name) => {
+              if (!isFieldCell) autoPlaceFormulaTargetField(row, col, name);
+            });
           });
           // 公式所在字段格本身也要刷新为（fx）
           if (isFieldCell && sourceMeta?.fieldName) refreshFormulaTargetDisplay(String(sourceMeta.fieldName));
@@ -5881,21 +5900,17 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           const sourceMeta = getCellFieldMeta(row, col);
           const isFieldCell = sourceMeta?.cellType === 'field';
           const list = cur.list.length ? cur.list.map((c) => ({ ...c })) : [{}];
-          const oldDest = String(list[0]?.destField || '');
-          const oldSource = String((list[0] as any)?.sourceField || '');
-          list[0] = { ...(list[0] || {}), ...(patch || {}) };
-          if (isFieldCell && sourceMeta?.fieldName) {
-            if (!list[0].destField) list[0].destField = sourceMeta.fieldName;
-            (list[0] as any).sourceField = sourceMeta.fieldName;
-          }
+          const oldFields = formulaFieldNames(list[0] || {});
+          list[0] = normalizeFormulaConfigDests(
+            { ...(list[0] || {}), ...(patch || {}), sourceField: isFieldCell && sourceMeta?.fieldName ? sourceMeta.fieldName : (patch as any)?.sourceField },
+            isFieldCell ? sourceMeta?.fieldName : undefined,
+          );
           formulaCfgMapRef.current[key] = list;
-          if (oldDest) refreshFormulaTargetDisplay(oldDest);
-          if (oldSource) refreshFormulaTargetDisplay(oldSource);
-          const dest = String(list[0]?.destField || '');
-          if (dest) {
-            refreshFormulaTargetDisplay(dest);
-            if (!isFieldCell) autoPlaceFormulaTargetField(row, col, dest);
-          }
+          oldFields.forEach((name) => refreshFormulaTargetDisplay(name));
+          formulaFieldNames(list[0]).forEach((name) => refreshFormulaTargetDisplay(name));
+          getFormulaDestFields(list[0]).forEach((name) => {
+            if (!isFieldCell) autoPlaceFormulaTargetField(row, col, name);
+          });
           if (isFieldCell && sourceMeta?.fieldName) refreshFormulaTargetDisplay(String(sourceMeta.fieldName));
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
           return true;
@@ -5912,9 +5927,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
           if (!sheet) return false;
           sheet.getRange(row, col, 1, 1)?.setValue?.('');
           const key = `${row}_${col}`;
-          const oldFields = (formulaCfgMapRef.current[key] || [])
-            .flatMap((c) => [String(c?.destField || ''), String((c as any)?.sourceField || '')])
-            .filter(Boolean);
+          const oldFields = (formulaCfgMapRef.current[key] || []).flatMap(formulaFieldNames);
           delete formulaCfgMapRef.current[key];
           oldFields.forEach((name) => refreshFormulaTargetDisplay(name));
           setTimeout(() => { try { saveLayoutData(); } catch (e) { /* ignore */ } }, 0);
@@ -5967,10 +5980,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         if (!name) return null;
         for (const [key, list] of Object.entries(formulaCfgMapRef.current || {})) {
           if (!list?.length) continue;
-          const hit = list.some((c) =>
-            normalizeFormulaFieldName(c?.destField) === name ||
-            normalizeFormulaFieldName((c as any)?.sourceField) === name,
-          );
+          const hit = list.some((c) => formulaFieldNames(c).includes(name));
           if (!hit) continue;
           const [r, c] = key.split('_').map(Number);
           if (!Number.isFinite(r) || !Number.isFinite(c)) continue;
@@ -5998,9 +6008,20 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
               ? findFormulaCfgByFieldName(fieldMeta.fieldName)
               : null);
           // 在字段格上新建公式：默认把当前字段作为结果写入目标
-          const baseCfg = { ...(cur?.cfg || {}) };
-          if (!found && fieldMeta?.cellType === 'field' && !baseCfg.destField && fieldMeta.fieldName) {
-            baseCfg.destField = fieldMeta.fieldName;
+          let baseCfg = { ...(cur?.cfg || {}) };
+          if (!found && fieldMeta?.cellType === 'field' && fieldMeta.fieldName) {
+            const currentScope = isDetailCanvas && Number(detailTableFilterIdx) > 0
+              ? `dt${detailTableFilterIdx}` : 'main';
+            const currentRef = `${currentScope}::${fieldMeta.fieldName}`;
+            const refs = getFormulaDestRefs(baseCfg);
+            const hasRef = refs.some((r) => {
+              const parsed = parseFormulaFieldRef(r);
+              return parsed.name === fieldMeta.fieldName && parsed.scope === currentScope;
+            });
+            baseCfg = normalizeFormulaConfigDests(
+              { ...baseCfg, destFieldRefs: hasRef ? refs : [currentRef, ...refs] },
+              fieldMeta.fieldName,
+            );
           }
           window.dispatchEvent(new CustomEvent('excel-formula-dialog-open', {
             detail: {

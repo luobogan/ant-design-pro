@@ -45,9 +45,16 @@ import {
   evaluateFormulaCell,
   getFormulaConfig,
   getFormulaConfigs,
+  getFormulaDestFields,
+  getFormulaDestRefs,
+  getFormulaTriggerRefs,
+  buildLayoutFieldValueResolver,
+  parseFormulaFieldRef,
+  normalizeFormulaFieldScope,
   type CellGetter,
   type FieldGetter,
   type FormulaConfig,
+  type FormulaFieldValueResolver,
 } from '../utils/formulaUtils';
 // 自定义函数（workflow_formula）运行时：顶层加载一次，深层组件经 Context 取用
 import {
@@ -189,6 +196,128 @@ const findFieldCellKey = (sheet: SheetLayoutData, fieldName: string): string | n
     }
   }
   return labelFallback;
+};
+
+/** 从布局里取第一张表（明细表/页签布局与工作表布局统一入口） */
+const firstSheetOfLayout = (layout: any): SheetLayoutData | null => {
+  const sheets = layout?.sheets || {};
+  const sid = String(layout?.sheetOrder?.[0] || Object.keys(sheets)[0] || 'sheet1');
+  const sheet = sheets[sid] || (layout?.cellData ? layout : null);
+  return sheet ? { ...sheet, id: String((sheet as any).id ?? sid) } : null;
+};
+
+const scopeTokenFromPrefix = (prefix?: string): string => {
+  const s = scopeFromPrefix(prefix);
+  const m = s.match(/^(dt\d+)/);
+  return m ? m[1] : s;
+};
+
+/** 收集触发字段对应的表单值 key（作用域::字段名，兼容纯字段名） */
+const collectTriggerValueKeys = (
+  refs: string[],
+  sheet: SheetLayoutData,
+  keyPrefix: string,
+  inlineDetailTables?: Record<number, any>,
+  tabTables?: Record<string, any>,
+  detailRowCounts?: Record<number, number>,
+): string[] => {
+  const out = new Set<string>();
+  const currentScope = scopeTokenFromPrefix(keyPrefix);
+  const scan = (sh: SheetLayoutData | null, prefix: string, name: string) => {
+    if (!sh || !name) return;
+    Object.entries(sh.cellData || {}).forEach(([rk, row]) => {
+      Object.entries(row || {}).forEach(([ck, c]) => {
+        const meta = (c as CellDataItem)?.fieldMeta;
+        if (meta?.cellType === 'field' && String(meta.fieldName || '') === name) {
+          out.add(`${prefix}${cellKey(sh.id || 'sheet1', Number(rk), Number(ck))}`);
+        }
+      });
+    });
+  };
+  refs.forEach((raw) => {
+    const { scope, name } = parseFormulaFieldRef(raw);
+    if (!name) return;
+    if (!scope) {
+      // 历史配置无作用域：保留全表扫描
+      scan(sheet, keyPrefix || '', name);
+      Object.entries(inlineDetailTables || {}).forEach(([idx, sub]) => {
+        const count = detailRowCounts?.[Number(idx)] ?? 1;
+        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `dt${idx}__r${n}__`, name);
+      });
+      Object.entries(tabTables || {}).forEach(([tabId, sub]) => {
+        scan(firstSheetOfLayout(sub), `${tabId}__`, name);
+      });
+    } else if (scope === currentScope || (scope === 'main' && currentScope === 'main')) {
+      scan(sheet, keyPrefix || '', name);
+    } else if (/^dt\d+$/.test(scope)) {
+      const idx = Number(scope.slice(2));
+      const sub = inlineDetailTables?.[idx];
+      if (sub) {
+        const count = detailRowCounts?.[idx] ?? 1;
+        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `${scope}__r${n}__`, name);
+      }
+    } else if (tabTables?.[scope]) {
+      scan(firstSheetOfLayout(tabTables[scope]), `${scope}__`, name);
+    }
+    out.add(String(raw));
+  });
+  return Array.from(out);
+};
+
+/** 跨主表/明细表/页签查找字段值 key，作用域引用优先，返回带命名空间的完整 key */
+const findFormulaTargetKey = (
+  ref: string,
+  sheet: SheetLayoutData,
+  keyPrefix: string,
+  inlineDetailTables?: Record<number, any>,
+  tabTables?: Record<string, any>,
+  detailRowIndex?: number,
+): string | null => {
+  const { scope, name } = parseFormulaFieldRef(ref);
+  if (!name) return null;
+  const currentScope = scopeTokenFromPrefix(keyPrefix);
+  const rowMatch = /^dt(\d+)__r(\d+)__/.exec(keyPrefix || '');
+  const scopeRow = detailRowIndex ?? (rowMatch && scope === `dt${rowMatch[1]}` ? Number(rowMatch[2]) : 0);
+  if (!scope || scope === currentScope || (scope === 'main' && currentScope === 'main')) {
+    const own = findFieldCellKey(sheet, name);
+    if (own) return `${keyPrefix || ''}${own}`;
+  }
+  if (!scope) {
+    for (const [idx, sub] of Object.entries(inlineDetailTables || {})) {
+      const sh = firstSheetOfLayout(sub);
+      const key = sh ? findFieldCellKey(sh, name) : null;
+      if (key) return `dt${idx}__r${scopeRow}__${key}`;
+    }
+    for (const [tabId, sub] of Object.entries(tabTables || {})) {
+      const sh = firstSheetOfLayout(sub);
+      const key = sh ? findFieldCellKey(sh, name) : null;
+      if (key) return `${tabId}__${key}`;
+    }
+    return null;
+  }
+  if (/^dt\d+$/.test(scope)) {
+    const idx = Number(scope.slice(2));
+    const sub = inlineDetailTables?.[idx];
+    const sh = sub ? firstSheetOfLayout(sub) : null;
+    const key = sh ? findFieldCellKey(sh, name) : null;
+    return key ? `${scope}__r${scopeRow}__${key}` : null;
+  }
+  const sub = tabTables?.[scope];
+  const sh = sub ? firstSheetOfLayout(sub) : null;
+  const key = sh ? findFieldCellKey(sh, name) : null;
+  return key ? `${scope}__${key}` : null;
+};
+
+/** 公式涉及哪些明细表作用域（目标字段 / 触发字段 / 表达式引用） */
+const formulaDetailScopes = (cfg: FormulaConfig, expr: string): string[] => {
+  const refs = [
+    ...getFormulaDestRefs(cfg),
+    ...getFormulaTriggerRefs(cfg),
+    ...Array.from(expr.matchAll(/\$\{([^}]+)\}/g)).map((m) => m[1]),
+  ];
+  return Array.from(new Set(refs
+    .map((r) => parseFormulaFieldRef(r).scope)
+    .filter((s) => /^dt\d+$/.test(s))));
 };
 
 // ──────────────────────────────────────────────
@@ -841,7 +970,7 @@ const renderCellNode = (
   const formulaLike = !!(cell.f || /^\s*=/.test(rawValue));
   // 字段格上挂公式且声明了目标字段：这是「公式配置格」，不是结果显示格。
   // 结果由运行期回写落到 destField 控件上；本格仍按普通字段格渲染，避免把字段变成只读文本。
-  const fieldFormulaConfig = formulaLike && meta?.cellType === 'field' && !!cfg.destField;
+  const fieldFormulaConfig = formulaLike && meta?.cellType === 'field' && getFormulaDestFields(cfg).length > 0;
   // 公式格：effectiveSheet 已按当前 formValues 把 v 换成计算结果，这里直接显示结果，
   // 不再走字段占位符 ${...} / FieldCell 分支（否则公式格会显示空白或旧快照）。
   // 错误值（#CYCLE! / #DIV/0! / #VALUE! / #NAME? / #ERROR!）也如实呈现，便于定位。
@@ -973,9 +1102,29 @@ const useTabbedSheet = (
   formValues: Record<string, any>,
   keyPrefix = '',
   tabTables?: Record<string, any>,
+  formulaFieldValueResolver?: FormulaFieldValueResolver,
 ) => {
   // 自定义函数（workflow_formula）：由 ExcelPreview 顶层 Provider 下发
   const customFns = useCustomFunctionContext();
+  // 公式求值用的表单值快照：只有触发字段变化时才更新；未配置触发字段则冻结首次值
+  const formulaValuesRef = useRef<Record<string, any> | null>(null);
+  const formulaInputValues = useMemo(() => {
+    if (!formulaValuesRef.current) {
+      formulaValuesRef.current = formValues;
+      return formValues;
+    }
+    const names = new Set<string>();
+    Object.entries(sheet.cellData || {}).forEach(([, row]) => {
+      Object.entries(row || {}).forEach(([, c]) => {
+        getFormulaConfigs(c).forEach((cfg) => getFormulaTriggerRefs(cfg).forEach((n) => names.add(String(n))));
+      });
+    });
+    if (!names.size) return formulaValuesRef.current;
+    const keys = collectTriggerValueKeys(Array.from(names), sheet, keyPrefix || '');
+    const changed = keys.some((k) => !Object.is((formulaValuesRef.current as any)[k], formValues[k]));
+    if (changed) formulaValuesRef.current = formValues;
+    return formulaValuesRef.current;
+  }, [sheet, formValues, keyPrefix]);
   const tabCell = useMemo(() => findTabCellPos(sheet.cellData), [sheet]);
   const tabCfg = tabCell?.config ?? null;
   const tabRow = tabCell?.row ?? null;
@@ -999,9 +1148,10 @@ const useTabbedSheet = (
       cellData: resolveSheetFormulas(
         (sheet.cellData || {}) as any,
         sheet.id || 'sheet1',
-        formValues,
+        formulaInputValues,
         keyPrefix,
         customFns,
+        formulaFieldValueResolver,
       ),
     };
     // ② 旧方案：按当前页的行区间过滤渲染范围；页签所在行【始终保留】。
@@ -1015,7 +1165,7 @@ const useTabbedSheet = (
       if (r === tabRow || (r >= page.startRow && r <= page.endRow)) cellData[rk] = row;
     });
     return { ...resolved, cellData };
-  }, [sheet, tabCfg, group, tabRow, activeTab, formValues, keyPrefix, customFns]);
+  }, [sheet, tabCfg, group, tabRow, activeTab, formulaInputValues, keyPrefix, customFns, formulaFieldValueResolver]);
   // 既有规范 方案：当前页签对应的独立表布局
   const activeTabLayout = useMemo(() => {
     if (!group || !tabTables) return null;
@@ -1115,6 +1265,12 @@ const SheetPreviewForm: React.FC<{
    *  直接渲染对应明细表块（数据关联位置可见，按明细表紧贴标记渲染的行为）。
    *  仅主表画布传入；明细表子画布自身不再二次内联。 */
   inlineDetailTables?: Record<number, any>;
+  /** 全部明细表布局（含无标记明细表），供公式跨表定位使用 */
+  allDetailTables?: Record<number, any>;
+  /** 带作用域的字段值解析器（main::field / dt1::field） */
+  formulaFieldValueResolver?: FormulaFieldValueResolver;
+  /** 按 keyPrefix 生成行级解析器（dt{idx}__r{n}__ → 对应明细行） */
+  formulaFieldValueResolverForPrefix?: (prefix: string) => FormulaFieldValueResolver;
   /** 各明细表当前行数（内联明细表多行） */
   detailRowCounts?: Record<number, number>;
   onAddDetailRow?: (idx: number) => void;
@@ -1143,6 +1299,9 @@ const SheetPreviewForm: React.FC<{
   readOnly,
   keyPrefix,
   inlineDetailTables,
+  allDetailTables,
+  formulaFieldValueResolver,
+  formulaFieldValueResolverForPrefix,
   detailRowCounts,
   onAddDetailRow,
   onCopyDetailRow,
@@ -1160,6 +1319,14 @@ const SheetPreviewForm: React.FC<{
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
   const customFns = useCustomFunctionContext();
+  const detailTablesForFormula = allDetailTables || inlineDetailTables;
+  // 明细行画布必须用本行值解析 dt{idx}::field，不能固定取 r0
+  const rowFormulaFieldValueResolver = useMemo(
+    () => formulaFieldValueResolverForPrefix?.(keyPrefix || '') || formulaFieldValueResolver,
+    [formulaFieldValueResolverForPrefix, keyPrefix, formulaFieldValueResolver],
+  );
+  // 触发字段变化检测：null 表示首次渲染，需要计算一次
+  const prevFormulaValuesRef = useRef<Record<string, any> | null>(null);
   // ── 标签页区域（既有规范 etype 12，外部系统同类实现 的等价实现）──
   // 标签配置解析 + 受控选中态 + 行区间过滤统一放在 useTabbedSheet（PC/手机端共用），
   // 保证两端口径一致、选中态唯一。
@@ -1168,6 +1335,7 @@ const SheetPreviewForm: React.FC<{
     formValues,
     keyPrefix,
     tabTables,
+    rowFormulaFieldValueResolver,
   );
 
   // 字段 / 表头 DOM id 映射：按「作用域 + 类型 + 字段名」生成唯一 id（见 utils/fieldDomId.ts）
@@ -1178,7 +1346,8 @@ const SheetPreviewForm: React.FC<{
   const handleFormulaTrigger = useCallback(
     (cell: CellDataItem, row: number, col: number) => {
       const cfg = getFormulaConfig(cell);
-      if (!cfg.destField) return;
+      const dests = getFormulaDestRefs(cfg);
+      if (!dests.length) return;
       const result = evaluateFormulaCell(
         (sheet.cellData || {}) as any,
         sheet.id || 'sheet1',
@@ -1187,13 +1356,15 @@ const SheetPreviewForm: React.FC<{
         formValues,
         keyPrefix || '',
         customFns,
+        rowFormulaFieldValueResolver,
       );
       if (result === undefined || result === null) return;
-      const targetKey = findFieldCellKey(sheet, cfg.destField);
-      if (!targetKey) return;
-      onFieldChange(`${keyPrefix || ''}${targetKey}`, result);
+      dests.forEach((dest) => {
+        const targetKey = findFormulaTargetKey(dest, sheet, keyPrefix || '', detailTablesForFormula, tabTables);
+        if (targetKey) onFieldChange(targetKey, result);
+      });
     },
-    [sheet, formValues, keyPrefix, onFieldChange, customFns],
+    [sheet, formValues, keyPrefix, onFieldChange, customFns, detailTablesForFormula, tabTables, rowFormulaFieldValueResolver],
   );
 
   // 公式结果实时回写到目标字段（change/未配置触发动作走全量重算；其它触发由 handleFormulaTrigger 处理）
@@ -1201,7 +1372,7 @@ const SheetPreviewForm: React.FC<{
   useEffect(() => {
     const sheetId = sheet.id || 'sheet1';
     const cellData = (sheet.cellData || {}) as Record<string, Record<string, CellDataItem>>;
-    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns);
+    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns, rowFormulaFieldValueResolver);
     const coordByField = new Map<string, string>();
     Object.entries(cellData).forEach(([rk, row]) => {
       Object.entries(row || {}).forEach(([ck, c]) => {
@@ -1217,41 +1388,84 @@ const SheetPreviewForm: React.FC<{
       return (resolved as any)?.[String(rr)]?.[String(cc)]?.v ?? 0;
     };
     const fieldGetter: FieldGetter = (name) => {
+      const scoped = rowFormulaFieldValueResolver?.(name);
+      if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
       const direct = formValues?.[name];
       if (direct !== undefined && direct !== null && direct !== '') return direct;
-      const coord = coordByField.get(String(name));
+      const { name: plainName } = parseFormulaFieldRef(name);
+      const coord = coordByField.get(plainName) || coordByField.get(String(name));
       if (coord) {
         const [rk, ck] = coord.split('_');
         return cellGetter(Number(rk), Number(ck));
       }
       return 0;
     };
+    const prev = prevFormulaValuesRef.current;
+    const shouldEvaluate = (cfg: FormulaConfig): boolean => {
+      // 首次载入计算一次；之后字段值变化时，未配置触发字段的公式不重算
+      if (!prev) return true;
+      const names = getFormulaTriggerRefs(cfg);
+      if (!names.length) return false;
+      const keys = collectTriggerValueKeys(names, sheet, keyPrefix || '', detailTablesForFormula, tabTables, detailRowCounts);
+      return keys.some((k) => !Object.is(prev[k], formValues[k]));
+    };
     const updates: Record<string, any> = {};
+    const isMainCanvas = !keyPrefix;
     Object.entries(cellData).forEach(([rk, row]) => {
       Object.entries(row || {}).forEach(([ck, cell]) => {
         const list = getFormulaConfigs(cell);
         if (!list.length) return;
-        list.forEach((cfg, idx) => {
-          if (!cfg?.destField) return;
+        list.forEach((cfg) => {
+          const dests = getFormulaDestRefs(cfg);
+          if (!dests.length) return;
           if (cfg.trigger && cfg.trigger !== 'change') return;
-          const result = idx === 0
-            ? (resolved as any)?.[rk]?.[ck]?.v
-            : (() => {
-              const expr = String(cfg.expr || '').trim();
-              if (!expr) return undefined;
-              try { return evaluateFormula(expr, cellGetter, fieldGetter, customFns); }
-              catch { return undefined; }
-            })();
-          if (result === undefined || result === null) return;
-          const key = findFieldCellKey(sheet, String(cfg.destField));
-          if (key) updates[`${keyPrefix || ''}${key}`] = result;
+          if (!shouldEvaluate(cfg)) return;
+          const expr = String(cfg.expr || (cell as any).f || (cell as any).v || '').trim();
+          if (!expr) return;
+          const scopes = formulaDetailScopes(cfg, expr);
+          // 主表画布上的公式按涉及到的明细表行数逐行求值；明细行画布只算当前行
+          const maxRow = isMainCanvas && scopes.length
+            ? Math.max(...scopes.map((s) => detailRowCounts?.[Number(s.slice(2))] ?? 1))
+            : 1;
+          const primaryScope = scopes[0];
+          for (let n = 0; n < maxRow; n++) {
+            const rowResolver = n === 0 && !primaryScope
+              ? rowFormulaFieldValueResolver
+              : (primaryScope
+                ? formulaFieldValueResolverForPrefix?.(`${primaryScope}__r${n}__`)
+                : rowFormulaFieldValueResolver) || rowFormulaFieldValueResolver;
+            const rowFieldGetter: FieldGetter = (name) => {
+              const scoped = rowResolver?.(name);
+              if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
+              // 明细行没有值时不能再回退到 r0，否则所有行都会算成第一行
+              const { scope } = parseFormulaFieldRef(name);
+              if (scope && /^dt\d+$/.test(scope)) return 0;
+              return fieldGetter(name);
+            };
+            let result: any;
+            try { result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns); }
+            catch { continue; }
+            if (result === undefined || result === null) continue;
+            dests.forEach((dest) => {
+              const { scope: destScope } = parseFormulaFieldRef(dest);
+              const isDetailDest = !!destScope && /^dt\d+$/.test(destScope);
+              // 主表目标只读首行结果；明细目标逐行写入
+              if (isMainCanvas && !isDetailDest && n > 0) return;
+              const key = findFormulaTargetKey(
+                dest, sheet, keyPrefix || '', detailTablesForFormula, tabTables,
+                isDetailDest ? n : undefined,
+              );
+              if (key) updates[key] = result;
+            });
+          }
         });
       });
     });
+    prevFormulaValuesRef.current = { ...formValues, ...updates };
     Object.entries(updates).forEach(([key, value]) => {
       if (!Object.is(formValues[key], value)) onFieldChange(key, value);
     });
-  }, [sheet, formValues, keyPrefix, customFns, onFieldChange]);
+  }, [sheet, formValues, keyPrefix, customFns, onFieldChange, detailTablesForFormula, tabTables, detailRowCounts, rowFormulaFieldValueResolver, formulaFieldValueResolverForPrefix]);
 
   // 节点权限 scope（B5 行级）：由 keyPrefix 推导（主表 main / 明细表 dt{idx} / 明细行 dt{idx}_r{row}）
   const scope = scopeFromPrefix(keyPrefix);
@@ -1672,6 +1886,12 @@ const MobileSheetForm: React.FC<{
   keyPrefix?: string;
   /** 内联明细表布局（仅主表传入），用于渲染标记格对应的明细表卡片 */
   inlineDetailTables?: Record<number, any>;
+  /** 全部明细表布局（含无标记明细表），供公式跨表定位使用 */
+  allDetailTables?: Record<number, any>;
+  /** 带作用域的字段值解析器（main::field / dt1::field） */
+  formulaFieldValueResolver?: FormulaFieldValueResolver;
+  /** 按 keyPrefix 生成行级解析器（dt{idx}__r{n}__ → 对应明细行） */
+  formulaFieldValueResolverForPrefix?: (prefix: string) => FormulaFieldValueResolver;
   /** 各明细表当前行数 */
   detailRowCounts?: Record<number, number>;
   onAddDetailRow?: (idx: number) => void;
@@ -1699,6 +1919,9 @@ const MobileSheetForm: React.FC<{
   readOnly,
   keyPrefix,
   inlineDetailTables,
+  allDetailTables,
+  formulaFieldValueResolver,
+  formulaFieldValueResolverForPrefix,
   detailRowCounts,
   onAddDetailRow,
   onCopyDetailRow,
@@ -1715,6 +1938,14 @@ const MobileSheetForm: React.FC<{
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
   const customFns = useCustomFunctionContext();
+  const detailTablesForFormula = allDetailTables || inlineDetailTables;
+  // 明细行画布必须用本行值解析 dt{idx}::field，不能固定取 r0
+  const rowFormulaFieldValueResolver = useMemo(
+    () => formulaFieldValueResolverForPrefix?.(keyPrefix || '') || formulaFieldValueResolver,
+    [formulaFieldValueResolverForPrefix, keyPrefix, formulaFieldValueResolver],
+  );
+  // 触发字段变化检测（手机端与 PC 端口径一致）
+  const prevFormulaValuesRef = useRef<Record<string, any> | null>(null);
   // 手机端列表同样按当前标签页过滤，避免「PC 切页生效、手机端仍显示全部行」
   // （与 PC 端共用 useTabbedSheet：此前此处引用了未定义的 effectiveSheet，编译不通过）
   const { tabCfg, tabGroup, tabRow, activeTab, setActiveTab, effectiveSheet, activeTabLayout } = useTabbedSheet(
@@ -1722,13 +1953,15 @@ const MobileSheetForm: React.FC<{
     formValues,
     keyPrefix,
     tabTables,
+    rowFormulaFieldValueResolver,
   );
   const items = useMemo(() => extractMobileItems(effectiveSheet), [effectiveSheet]);
   // 公式格「触发动作」（与 PC 端同口径）：立即算一次并写入目标字段
   const handleFormulaTrigger = useCallback(
     (cell: CellDataItem, row: number, col: number) => {
       const cfg = getFormulaConfig(cell);
-      if (!cfg.destField) return;
+      const dests = getFormulaDestRefs(cfg);
+      if (!dests.length) return;
       const result = evaluateFormulaCell(
         (sheet.cellData || {}) as any,
         sheet.id || 'sheet1',
@@ -1737,20 +1970,22 @@ const MobileSheetForm: React.FC<{
         formValues,
         keyPrefix || '',
         customFns,
+        rowFormulaFieldValueResolver,
       );
       if (result === undefined || result === null) return;
-      const targetKey = findFieldCellKey(sheet, cfg.destField);
-      if (!targetKey) return;
-      onFieldChange(`${keyPrefix || ''}${targetKey}`, result);
+      dests.forEach((dest) => {
+        const targetKey = findFormulaTargetKey(dest, sheet, keyPrefix || '', detailTablesForFormula, tabTables);
+        if (targetKey) onFieldChange(targetKey, result);
+      });
     },
-    [sheet, formValues, keyPrefix, onFieldChange, customFns],
+    [sheet, formValues, keyPrefix, onFieldChange, customFns, detailTablesForFormula, tabTables, rowFormulaFieldValueResolver],
   );
 
   // 手机端同样把公式结果实时回写到目标字段（口径与 PC 端 SheetPreviewForm 一致）
   useEffect(() => {
     const sheetId = sheet.id || 'sheet1';
     const cellData = (sheet.cellData || {}) as Record<string, Record<string, CellDataItem>>;
-    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns);
+    const resolved = resolveSheetFormulas(cellData, sheetId, formValues, keyPrefix || '', customFns, rowFormulaFieldValueResolver);
     const coordByField = new Map<string, string>();
     Object.entries(cellData).forEach(([rk, row]) => {
       Object.entries(row || {}).forEach(([ck, c]) => {
@@ -1766,41 +2001,84 @@ const MobileSheetForm: React.FC<{
       return (resolved as any)?.[String(rr)]?.[String(cc)]?.v ?? 0;
     };
     const fieldGetter: FieldGetter = (name) => {
+      const scoped = rowFormulaFieldValueResolver?.(name);
+      if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
       const direct = formValues?.[name];
       if (direct !== undefined && direct !== null && direct !== '') return direct;
-      const coord = coordByField.get(String(name));
+      const { name: plainName } = parseFormulaFieldRef(name);
+      const coord = coordByField.get(plainName) || coordByField.get(String(name));
       if (coord) {
         const [rk, ck] = coord.split('_');
         return cellGetter(Number(rk), Number(ck));
       }
       return 0;
     };
+    const prev = prevFormulaValuesRef.current;
+    const shouldEvaluate = (cfg: FormulaConfig): boolean => {
+      // 首次载入计算一次；之后字段值变化时，未配置触发字段的公式不重算
+      if (!prev) return true;
+      const names = getFormulaTriggerRefs(cfg);
+      if (!names.length) return false;
+      const keys = collectTriggerValueKeys(names, sheet, keyPrefix || '', detailTablesForFormula, tabTables, detailRowCounts);
+      return keys.some((k) => !Object.is(prev[k], formValues[k]));
+    };
     const updates: Record<string, any> = {};
+    const isMainCanvas = !keyPrefix;
     Object.entries(cellData).forEach(([rk, row]) => {
       Object.entries(row || {}).forEach(([ck, cell]) => {
         const list = getFormulaConfigs(cell);
         if (!list.length) return;
-        list.forEach((cfg, idx) => {
-          if (!cfg?.destField) return;
+        list.forEach((cfg) => {
+          const dests = getFormulaDestRefs(cfg);
+          if (!dests.length) return;
           if (cfg.trigger && cfg.trigger !== 'change') return;
-          const result = idx === 0
-            ? (resolved as any)?.[rk]?.[ck]?.v
-            : (() => {
-              const expr = String(cfg.expr || '').trim();
-              if (!expr) return undefined;
-              try { return evaluateFormula(expr, cellGetter, fieldGetter, customFns); }
-              catch { return undefined; }
-            })();
-          if (result === undefined || result === null) return;
-          const key = findFieldCellKey(sheet, String(cfg.destField));
-          if (key) updates[`${keyPrefix || ''}${key}`] = result;
+          if (!shouldEvaluate(cfg)) return;
+          const expr = String(cfg.expr || (cell as any).f || (cell as any).v || '').trim();
+          if (!expr) return;
+          const scopes = formulaDetailScopes(cfg, expr);
+          // 主表画布上的公式按涉及到的明细表行数逐行求值；明细行画布只算当前行
+          const maxRow = isMainCanvas && scopes.length
+            ? Math.max(...scopes.map((s) => detailRowCounts?.[Number(s.slice(2))] ?? 1))
+            : 1;
+          const primaryScope = scopes[0];
+          for (let n = 0; n < maxRow; n++) {
+            const rowResolver = n === 0 && !primaryScope
+              ? rowFormulaFieldValueResolver
+              : (primaryScope
+                ? formulaFieldValueResolverForPrefix?.(`${primaryScope}__r${n}__`)
+                : rowFormulaFieldValueResolver) || rowFormulaFieldValueResolver;
+            const rowFieldGetter: FieldGetter = (name) => {
+              const scoped = rowResolver?.(name);
+              if (scoped !== undefined && scoped !== null && scoped !== '') return scoped;
+              // 明细行没有值时不能再回退到 r0，否则所有行都会算成第一行
+              const { scope } = parseFormulaFieldRef(name);
+              if (scope && /^dt\d+$/.test(scope)) return 0;
+              return fieldGetter(name);
+            };
+            let result: any;
+            try { result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns); }
+            catch { continue; }
+            if (result === undefined || result === null) continue;
+            dests.forEach((dest) => {
+              const { scope: destScope } = parseFormulaFieldRef(dest);
+              const isDetailDest = !!destScope && /^dt\d+$/.test(destScope);
+              // 主表目标只读首行结果；明细目标逐行写入
+              if (isMainCanvas && !isDetailDest && n > 0) return;
+              const key = findFormulaTargetKey(
+                dest, sheet, keyPrefix || '', detailTablesForFormula, tabTables,
+                isDetailDest ? n : undefined,
+              );
+              if (key) updates[key] = result;
+            });
+          }
         });
       });
     });
+    prevFormulaValuesRef.current = { ...formValues, ...updates };
     Object.entries(updates).forEach(([key, value]) => {
       if (!Object.is(formValues[key], value)) onFieldChange(key, value);
     });
-  }, [sheet, formValues, keyPrefix, customFns, onFieldChange]);
+  }, [sheet, formValues, keyPrefix, customFns, onFieldChange, detailTablesForFormula, tabTables, detailRowCounts, rowFormulaFieldValueResolver, formulaFieldValueResolverForPrefix]);
 
   // 字段 / 表头 DOM id 映射（手机端同样按作用域 + 类型 + 字段名生成唯一 id）
   const domIdMap = useMemo(() => buildDomIdMap(sheet, keyPrefix), [sheet, keyPrefix]);
@@ -2411,6 +2689,12 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     detailBlocks.forEach((b) => { if (markerIdxSet.has(b.idx)) m[b.idx] = b.layout; });
     return m;
   }, [detailBlocks, markerIdxSet]);
+  // 公式跨表定位用：包含无标记明细表，避免目标字段找不到
+  const allDetailTables = useMemo(() => {
+    const m: Record<number, any> = {};
+    detailBlocks.forEach((b) => { m[b.idx] = b.layout; });
+    return m;
+  }, [detailBlocks]);
 
   // ── PC / 手机 双模式并存：默认按设备自动识别，可手动切换 ──
   const [detectedMobile, setDetectedMobile] = useState<boolean>(() => detectMobile());
@@ -2432,6 +2716,15 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
 
   // 表单受控值 & 必填校验错误（审批态以 initialValues 注入已提交数据）
   const [formValues, setFormValues] = useState<Record<string, any>>(() => initialValues ?? {});
+  const formulaFieldValueResolver = useMemo(
+    () => buildLayoutFieldValueResolver(layoutData, formValues),
+    [layoutData, formValues],
+  );
+  const formulaFieldValueResolverForPrefix = useCallback((prefix: string) => {
+    const m = /^dt(\d+)__r(\d+)__/.exec(prefix || '');
+    const overrides = m ? { [`dt${m[1]}`]: Number(m[2]) } : undefined;
+    return buildLayoutFieldValueResolver(layoutData, formValues, overrides);
+  }, [layoutData, formValues]);
   const [errors, setErrors] = useState<Record<string, boolean>>({});
 
   // ── 明细表 Excel 导入（P1）：上传 → 预览 → 确认写入 dt{idx}__r{n}__ 坐标键 ──
@@ -2822,6 +3115,9 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               nodePermission={nodePermission}
               tabTables={tabTables}
               inlineDetailTables={detailLayoutMap}
+              allDetailTables={allDetailTables}
+              formulaFieldValueResolver={formulaFieldValueResolver}
+              formulaFieldValueResolverForPrefix={formulaFieldValueResolverForPrefix}
               detailRowCounts={detailRowCounts}
               onAddDetailRow={handleAddDetailRow}
               onCopyDetailRow={handleCopyDetailRow}
@@ -2883,6 +3179,9 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               nodePermission={nodePermission}
               tabTables={tabTables}
               inlineDetailTables={detailLayoutMap}
+              allDetailTables={allDetailTables}
+              formulaFieldValueResolver={formulaFieldValueResolver}
+              formulaFieldValueResolverForPrefix={formulaFieldValueResolverForPrefix}
               detailRowCounts={detailRowCounts}
               onAddDetailRow={handleAddDetailRow}
               onCopyDetailRow={handleCopyDetailRow}

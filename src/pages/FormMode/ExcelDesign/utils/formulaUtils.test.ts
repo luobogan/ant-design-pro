@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCustomFunctionResolver,
+  buildLayoutFieldValueResolver,
   collectFormulaResults,
   evaluateFormula,
   getFormulaConfig,
@@ -46,6 +47,31 @@ describe('evaluateFormula（公式求值）', () => {
   it('字段引用语法（大括号 + 字段名）', () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法
     expect(evaluateFormula('${amount}+1', getCell, (n) => (n === 'amount' ? 41 : 0))).toBe(42);
+  });
+
+  it('作用域字段引用可区分主表与明细表同名字段', () => {
+    const layout: any = {
+      sheetOrder: ['sheet1'],
+      sheets: {
+        sheet1: { id: 'sheet1', cellData: { 0: { 0: { fieldMeta: { cellType: 'field', fieldName: 'num' } } } } },
+      },
+      detailTables: {
+        1: {
+          sheetOrder: ['dtsheet'],
+          sheets: {
+            dtsheet: { id: 'dtsheet', cellData: { 0: { 0: { fieldMeta: { cellType: 'field', fieldName: 'num' } } } } },
+          },
+        },
+      },
+    };
+    const resolver = buildLayoutFieldValueResolver(layout, {
+      'sheet1__0__0': 5,
+      'dt1__r0__dtsheet__0__0': 21,
+    });
+    expect(resolver('main::num')).toBe(5);
+    expect(resolver('dt1::num')).toBe(21);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法
+    expect(evaluateFormula('${dt1::num}*2', () => 0, resolver)).toBe(42);
   });
 });
 
@@ -180,6 +206,88 @@ describe('collectFormulaResults / collectFieldValues（公式结果进入提交�
     const out = collectFormulaResults(layout, { 'dt1__r0__dtsheet__0__0': 7 });
     const detailKey = 'dt1__sum';
     expect(out[detailKey]).toBe(21);
+  });
+
+  it('多行明细公式结果进入 detailRows', () => {
+    const layout: any = {
+      sheetOrder: ['sheet1'],
+      sheets: {
+        sheet1: {
+          id: 'sheet1',
+          cellData: {
+            0: { 1: {
+              v: '', f: '=${dt1::num}*2',
+              formulaCfg: {
+                destField: 'sum', destFields: ['sum'], destFieldRefs: ['dt1::sum'],
+                triggerFields: ['num'], triggerFieldRefs: ['dt1::num'],
+              },
+            } },
+          },
+        },
+      },
+      detailTables: {
+        1: {
+          sheetOrder: ['dtsheet'],
+          sheets: {
+            dtsheet: {
+              id: 'dtsheet',
+              cellData: {
+                0: {
+                  0: { v: '', fieldMeta: { cellType: 'field', fieldName: 'num' } },
+                  1: { v: '', fieldMeta: { cellType: 'field', fieldName: 'sum' } },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const payload = buildSubmitValues(layout, {
+      'dt1__r0__dtsheet__0__0': 1,
+      'dt1__r1__dtsheet__0__0': 2,
+      'dt1__r2__dtsheet__0__0': 3,
+    });
+    expect(payload.detailRows['1'][0].sum).toBe(2);
+    expect(payload.detailRows['1'][1].sum).toBe(4);
+    expect(payload.detailRows['1'][2].sum).toBe(6);
+  });
+
+  it('作用域目标：主表与明细表同名字段分别写入各自命名空间', () => {
+    const layout: any = {
+      sheetOrder: ['sheet1'],
+      sheets: {
+        sheet1: {
+          id: 'sheet1',
+          cellData: {
+            0: { 0: { v: '', fieldMeta: { cellType: 'field', fieldName: 'num' } } },
+            1: { 1: {
+              v: '', f: '=${num}*2',
+              formulaCfg: {
+                destField: 'num',
+                destFields: ['num'],
+                destFieldRefs: ['main::num', 'dt1::num'],
+                triggerFields: ['num'],
+                triggerFieldRefs: ['main::num'],
+              },
+            } },
+          },
+        },
+      },
+      detailTables: {
+        1: {
+          sheetOrder: ['dtsheet'],
+          sheets: {
+            dtsheet: {
+              id: 'dtsheet',
+              cellData: { 0: { 0: { v: '', fieldMeta: { cellType: 'field', fieldName: 'num' } } } },
+            },
+          },
+        },
+      },
+    };
+    const out = collectFormulaResults(layout, { sheet1__0__0: 21, 'dt1__r0__dtsheet__0__0': 7 });
+    expect(out.num).toBe(42);
+    expect(out.dt1__num).toBe(42);
   });
 });
 

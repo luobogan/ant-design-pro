@@ -62,6 +62,12 @@ const getFieldIcon = (field: FieldDefinition): React.ReactNode => {
   }
 };
 
+/** 字段作用域：主表 main，明细表 dt{idx}（与 ExcelDesign 的 usedFieldKeys key 口径一致） */
+const fieldScopeOf = (f: FieldDefinition): string => {
+  const dt = Number((f as any).detailTable ?? 0);
+  return dt > 0 && !(f as any).isMain ? `dt${dt}` : 'main';
+};
+
 // 可拖拽的标签组件
 const DraggableLabelItem: React.FC<{
   field: FieldDefinition;
@@ -231,8 +237,9 @@ const DraggableFieldItem: React.FC<{
 
   // 该字段的标签/字段是否已被拖入表格（已拖入则禁止再次拖动）
   const fieldId = String((field as any).id ?? '');
-  const labelUsed = !!usedFieldKeys?.has(`${fieldId}_label`);
-  const fieldUsed = !!usedFieldKeys?.has(`${fieldId}_field`);
+  const scopeKey = `${fieldScopeOf(field)}:${displayFieldName}`;
+  const labelUsed = !!usedFieldKeys?.has(`${fieldId}_label`) || !!usedFieldKeys?.has(`${scopeKey}_label`);
+  const fieldUsed = !!usedFieldKeys?.has(`${fieldId}_field`) || !!usedFieldKeys?.has(`${scopeKey}_field`);
 
   return (
     <div
@@ -394,9 +401,11 @@ const FieldPalette: React.FC<FieldPaletteProps> = ({ onFieldSelect, onFieldHover
   // 字段是否已放置到画布（标签格或字段格命中即算已放置）
   const isFieldUsed = useCallback(
     (f: FieldDefinition) => {
+      if (!usedFieldKeys) return false;
       const id = String((f as any).id ?? '');
-      if (!id || !usedFieldKeys) return false;
-      return usedFieldKeys.has(`${id}_label`) || usedFieldKeys.has(`${id}_field`);
+      const scopeKey = `${fieldScopeOf(f)}:${getFieldDisplayName(f)}`;
+      return usedFieldKeys.has(`${id}_label`) || usedFieldKeys.has(`${id}_field`)
+        || usedFieldKeys.has(`${scopeKey}_label`) || usedFieldKeys.has(`${scopeKey}_field`);
     },
     [usedFieldKeys],
   );

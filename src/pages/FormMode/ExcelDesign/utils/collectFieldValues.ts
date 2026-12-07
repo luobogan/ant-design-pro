@@ -167,7 +167,9 @@ export function buildSubmitValues(
   values: AnyObj,
   customFns?: CustomFunctionResolver,
 ): AnyObj {
-  const detailRows = collectDetailRows(layoutData, values);
+  const formulaResults = collectFormulaResults(layoutData, values, customFns);
+  // 公式结果先并入值集合，再汇总明细行；否则新增行里的公式结果不会进入 detailRows
+  const detailRows = collectDetailRows(layoutData, { ...values, ...formulaResults });
   return {
     ...pickFieldNameValues(values),
     ...collectFieldValues(layoutData, values, customFns),

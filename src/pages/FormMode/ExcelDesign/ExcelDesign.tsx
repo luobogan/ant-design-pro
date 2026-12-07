@@ -494,7 +494,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // 字段面板的完整字段定义（autoInitAllFields 时按面板顺序批量写入 Univer）
   const [fieldDefs, setFieldDefs] = useState<any[]>([]);
   // 表单字段选项（供「属性面板 → 合计字段选择器」使用：合计字段需指定对哪个字段求和）
-  const [fieldOptions, setFieldOptions] = useState<{ label: string; value: string }[]>([]);
+  const [fieldOptions, setFieldOptions] = useState<{ label: string; value: string; scope?: string }[]>([]);
   // 「插入公式」既有规范 风格弹框状态：坐标 + 回显值；由网格桥接事件打开
   // list = 公式列表（一格多公式，index 0 = 主公式）
   const [formulaDialog, setFormulaDialog] = useState<{
@@ -553,7 +553,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
           return Number(a?.fieldOrder ?? 0) - Number(b?.fieldOrder ?? 0);
         });
         const seenOptions = new Set<string>();
-        const options: { label: string; value: string }[] = [];
+        const options: { label: string; value: string; scope: string }[] = [];
         dedupedForOptions.forEach((f: any) => {
           const value = String(f?.fieldName || '');
           if (!value) return;
@@ -565,7 +565,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
           const dedupeKey = `${scopeKey}:${value}`;
           if (seenOptions.has(dedupeKey)) return;
           seenOptions.add(dedupeKey);
-          options.push({ label: `${scope}${f.fieldLabel || f.fieldName}（${value}）`, value });
+          options.push({ label: `${scope}${f.fieldLabel || f.fieldName}（${value}）`, value, scope: scopeKey });
         });
         setFieldOptions(options);
       } catch (e) {
@@ -1916,13 +1916,25 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     // 只取表格上报会漏掉初始化时写入明细子画布的字段（面板不置灰）。
     const keys = new Set<string>();
     if (gridUsedKeys) gridUsedKeys.forEach((k) => keys.add(k));
-    const collectFromCellData = (cellData: any) => {
+    const scopeOf = (detailTable: any, fallback?: number) => {
+      const dt = Number(detailTable ?? fallback ?? 0);
+      return dt > 0 ? `dt${dt}` : 'main';
+    };
+    const collectFromCellData = (cellData: any, fallbackDt?: number) => {
       Object.values(cellData || {}).forEach((rowData: any) => {
         Object.values(rowData || {}).forEach((cell: any) => {
           const meta = cell?.fieldMeta;
-          if (meta && meta.fieldId !== undefined && meta.fieldId !== null && meta.fieldId !== '') {
+          if (!meta) return;
+          if (meta.fieldId !== undefined && meta.fieldId !== null && meta.fieldId !== '') {
             keys.add(`${String(meta.fieldId)}_${meta.cellType}`);
           }
+          // 历史布局里的 fieldId 可能与当前字段定义不一致，补一组「作用域:字段名」键
+          const rawName = String(meta.fieldName || '');
+          if (!rawName) return;
+          const baseName = meta.cellType === 'label' && rawName.endsWith('_label')
+            ? rawName.slice(0, -6)
+            : rawName;
+          keys.add(`${scopeOf(meta.detailTable, fallbackDt)}:${baseName}_${meta.cellType}`);
         });
       });
     };
@@ -1939,12 +1951,13 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     }
     // 明细表子画布布局里的字段同样要在面板置灰
     try {
-      Object.values(detailLayouts || {}).forEach((lay: any) => {
+      Object.entries(detailLayouts || {}).forEach(([idx, lay]: [string, any]) => {
+        const detailIdx = Number(idx);
         const sheets = lay?.sheets;
         if (sheets) {
-          Object.values(sheets).forEach((sheet: any) => collectFromCellData(sheet?.cellData));
+          Object.values(sheets).forEach((sheet: any) => collectFromCellData(sheet?.cellData, detailIdx));
         } else {
-          collectFromCellData(lay?.cellData);
+          collectFromCellData(lay?.cellData, detailIdx);
         }
       });
     } catch (e) {

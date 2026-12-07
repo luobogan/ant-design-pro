@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Input, Select, Switch, Button, Space, Tooltip, Typography, Empty, Segmented, Tag, message } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import FieldMultiSelectModal from '@/components/FormMode/FieldMultiSelectModal';
 import {
   FORMULA_FUNCTION_GROUPS,
   FORMULA_TRIGGER_OPTIONS,
+  getFormulaDestFields,
+  getFormulaDestRefs,
+  getFormulaTriggerRefs,
+  makeFormulaFieldRef,
+  normalizeFormulaFieldScope,
+  parseFormulaFieldRef,
   validateFormulaExpression,
   type FormulaConfig,
   type FormulaFunctionDef,
@@ -35,7 +42,7 @@ interface FormulaDialogProps {
   /** 初始值（编辑已有公式格时回显） */
   initial?: { expr: string; cfg: FormulaConfig; list?: FormulaConfig[] } | null;
   /** 目标字段下拉（表单字段定义） */
-  fieldOptions: { label: string; value: string }[];
+  fieldOptions: { label: string; value: string; scope?: string }[];
   /** 数据面板字段（按 scope 分组） */
   dataFields?: FormulaDataField[];
   onCancel: () => void;
@@ -106,6 +113,52 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
       return true;
     });
   }, [fieldOptions]);
+  // 按「作用域::字段名」找选项；旧值只有字段名时退化为按名字找
+  const optionByRef = (value?: string): { label: string; value: string; scope?: string } | null => {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    const { scope, name } = parseFormulaFieldRef(raw);
+    const all = [...fieldOptions, ...dataFields] as Array<{ label: string; value: string; scope?: string }>;
+    if (scope) {
+      const scoped = all.find((o) => String(o.value) === name
+        && normalizeFormulaFieldScope(o.scope) === scope);
+      if (scoped) return scoped;
+    }
+    return all.find((o) => String(o.value) === (name || raw)) || null;
+  };
+  // 公式内容里的字段引用：带作用域，避免主表/明细表同名字段混淆
+  const fieldRefOf = (f: { label: string; value: string; scope?: string }): string =>
+    makeFormulaFieldRef(f.scope, f.value);
+
+  // 「字段名=公式」展示：取目标字段（无目标时退到公式所在字段）的中文标签
+  const fieldLabelOf = (value?: string): string => {
+    const raw = String(value || '').trim();
+    if (!raw) return '字段';
+    const { name } = parseFormulaFieldRef(raw);
+    const hit = optionByRef(raw);
+    const rawLabel = String(hit?.label || name || raw);
+    return rawLabel.replace(/^\[[^\]]+\]\s*/, '').replace(/（[^）]*）$/, '').trim() || name || raw;
+  };
+  // 已选字段展示：保留 [主表]/[明细表N] 前缀，便于区分作用域
+  const fieldFullLabelOf = (value?: string): string => {
+    const raw = String(value || '').trim();
+    if (!raw) return '字段';
+    const { name } = parseFormulaFieldRef(raw);
+    const hit = optionByRef(raw);
+    return String(hit?.label || name || raw);
+  };
+  const destLabelText = (item: FormulaConfig): string => {
+    const refs = getFormulaDestRefs(item);
+    return (refs.length ? refs : [String(item.sourceField || '')]).map(fieldLabelOf).join('、');
+  };
+  const formulaDisplayText = (item: FormulaConfig): string => {
+    const raw = String(item.expr || '').trim();
+    // 表达式本身已以 = 开头，前缀不再补 =，避免出现 字段==SUM(...)
+    return `${destLabelText(item)}${raw.startsWith('=') ? raw : `=${raw || '='}`}`;
+  };
+
+  const [destPickerOpen, setDestPickerOpen] = useState(false);
+  const [triggerPickerOpen, setTriggerPickerOpen] = useState(false);
   const [expr, setExpr] = useState('');
   const [cfg, setCfg] = useState<FormulaConfig>({});
   // 公式列表（一格多公式，按workflow_formula_htmllayout）：index 0 = 主公式
@@ -306,7 +359,7 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
         message.warning(`第 ${i + 1} 条公式：${err}`);
         return;
       }
-      if (!finalList[i]?.destField) {
+      if (!getFormulaDestFields(finalList[i]).length) {
         message.warning(`第 ${i + 1} 条公式：请选择目标字段（结果写入）`);
         return;
       }
@@ -316,6 +369,7 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
   };
 
   return (
+    <>
     <Modal
       title="插入公式"
       open={open}
@@ -389,9 +443,9 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {c.expr || '='}
+                      {formulaDisplayText(c)}
                     </Text>
-                    {c.destField ? <Tag>{c.destField}</Tag> : null}
+                    {getFormulaDestFields(c).map((name) => <Tag key={name}>{name}</Tag>)}
                     <Button
                       size="small"
                       type="text"
@@ -441,18 +495,17 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
             />
           </div>
           <div>
-            <Text type="secondary" style={{ fontSize: 12 }}>目标字段（结果写入）</Text>
-            <Select
+            <Text type="secondary" style={{ fontSize: 12 }}>目标字段（结果写入，可多选）</Text>
+            <Button
               size="small"
-              style={{ width: '100%' }}
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="选择公式结果要写入的字段"
-              value={cfg.destField}
-              options={targetFieldOptions}
-              onChange={(v) => patchCfg({ destField: v })}
-            />
+              block
+              style={{ textAlign: 'left', height: 30 }}
+              onClick={() => setDestPickerOpen(true)}
+            >
+              {getFormulaDestRefs(cfg).length
+                ? getFormulaDestRefs(cfg).map(fieldFullLabelOf).join('、')
+                : '选择公式结果要写入的字段'}
+            </Button>
           </div>
           <div>
             <Text type="secondary" style={{ fontSize: 12 }}>触发动作</Text>
@@ -464,6 +517,21 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
               options={FORMULA_TRIGGER_OPTIONS}
               onChange={(v) => patchCfg({ trigger: v })}
             />
+          </div>
+          <div>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              触发字段（值改变时，可多选；不选则任意字段变化不触发）
+            </Text>
+            <Button
+              size="small"
+              block
+              style={{ textAlign: 'left', height: 30 }}
+              onClick={() => setTriggerPickerOpen(true)}
+            >
+              {getFormulaTriggerRefs(cfg).length
+                ? getFormulaTriggerRefs(cfg).map(fieldFullLabelOf).join('、')
+                : '未选择（不触发）'}
+            </Button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 14 }}>
             <Text type="secondary" style={{ fontSize: 12 }}>金额大写</Text>
@@ -492,15 +560,20 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
               </Tooltip>
             </Space>
           </div>
-          <Input.TextArea
-            ref={textRef}
-            rows={4}
-            value={expr}
-            onChange={(e) => setExpr(e.target.value)}
-            // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）不是模板字符串
-            placeholder={'=SUM(A1:A10)\n=${借款金额}*0.05'}
-            style={{ fontFamily: 'Consolas, Monaco, monospace', fontSize: 13 }}
-          />
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+            <Text code style={{ flex: 'none', paddingTop: 5, fontSize: 13 }}>
+              {fieldLabelOf(cfg.destField || cfg.sourceField)}
+            </Text>
+            <Input.TextArea
+              ref={textRef}
+              rows={4}
+              value={expr}
+              onChange={(e) => setExpr(e.target.value)}
+              // biome-ignore lint/suspicious/noTemplateCurlyInString: 公式里的字段引用语法（${字段名}）不是模板字符串
+              placeholder={'=SUM(A1:A10)\n=${借款金额}*0.05'}
+              style={{ flex: 1, fontFamily: 'Consolas, Monaco, monospace', fontSize: 13 }}
+            />
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
             {OPERATORS.map((op) => (
               <Button key={op} size="small" style={{ minWidth: 30 }} onClick={() => insertAtCursor(op)}>
@@ -535,9 +608,9 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
               {filteredFields.length === 0 ? (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="无匹配字段" />
               ) : filteredFields.map((f) => (
-                <Tooltip key={`${f.scope}_${f.value}`} title={`双击插入 \${${f.value}}`}>
+                <Tooltip key={`${f.scope}_${f.value}`} title={`双击插入 \${${fieldRefOf(f)}}`}>
                   <div
-                    onDoubleClick={() => insertAtCursor(`\${${f.value}}`)}
+                    onDoubleClick={() => insertAtCursor(`\${${fieldRefOf(f)}}`)}
                     style={{
                       padding: '3px 6px', cursor: 'pointer', fontSize: 12,
                       borderRadius: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -601,6 +674,41 @@ const FormulaDialog: React.FC<FormulaDialogProps> = ({
         </div>
       </div>
     </Modal>
+    <FieldMultiSelectModal
+      open={destPickerOpen}
+      title="选择目标字段（可多选）"
+      options={targetFieldOptions}
+      value={getFormulaDestRefs(cfg)}
+      valueMode="ref"
+      showScopePrefix={false}
+      onCancel={() => setDestPickerOpen(false)}
+      onOk={(refs) => {
+        const names = refs.map((r) => parseFormulaFieldRef(r).name).filter(Boolean);
+        patchCfg({
+          destFieldRefs: refs,
+          destField: names[0] || undefined,
+          destFields: names,
+        });
+        setDestPickerOpen(false);
+      }}
+    />
+    <FieldMultiSelectModal
+      open={triggerPickerOpen}
+      title="选择触发字段（可多选）"
+      options={targetFieldOptions}
+      value={getFormulaTriggerRefs(cfg)}
+      valueMode="ref"
+      showScopePrefix={false}
+      onCancel={() => setTriggerPickerOpen(false)}
+      onOk={(refs) => {
+        patchCfg({
+          triggerFieldRefs: refs,
+          triggerFields: refs.map((r) => parseFormulaFieldRef(r).name).filter(Boolean),
+        });
+        setTriggerPickerOpen(false);
+      }}
+    />
+    </>
   );
 };
 
