@@ -240,6 +240,10 @@ export interface TableDesignProps {
   onSaved?: (id?: string) => void;
   /** 内嵌模式：点击「关闭」回调 */
   onClose?: () => void;
+  /** 新建表名来源：flow=flowtable_main_，mode=modetable_main_（优先于 URL ?source=） */
+  source?: string;
+  /** 新建模式下的表单名称默认值（流程侧从「路径名称」带入） */
+  defaultFormName?: string;
 }
 
 const TableDesign: React.FC<TableDesignProps> = ({
@@ -247,13 +251,15 @@ const TableDesign: React.FC<TableDesignProps> = ({
   embedded,
   onSaved,
   onClose,
+  source: sourceProp,
+  defaultFormName,
 }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // 内嵌模式下由 props 传入表单ID，否则沿用 URL 上的 ?id=
   const resolvedId = formIdProp ?? searchParams.get('id') ?? null;
   // 来源：flow=流程设计（flowtable_main_），mode=表单建模（modetable_main_）
-  const tableSource = searchParams.get('source') || '';
+  const tableSource = sourceProp ?? searchParams.get('source') ?? '';
   const tablePrefix = tableSource === 'flow'
     ? 'flowtable_main_'
     : tableSource === 'mode' ? 'modetable_main_' : 'formtable_main_';
@@ -296,7 +302,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
   // 表配置
   const [tableConfig, setTableConfig] = useState<Partial<WorkflowBill>>({
     id: '',
-    formName: '',
+    formName: defaultFormName || '',
     tableName: '',
     description: '',
     status: 1 as any,
@@ -1985,8 +1991,16 @@ const TableDesign: React.FC<TableDesignProps> = ({
 
   // 保存
   const handleSave = async () => {
-    if (!tableConfig.formName || !tableConfig.tableName) {
-      message.error('请填写表单名称和表名');
+    // 新流程（弹窗内嵌/路由新建）中表名自动生成、表单名可为空 → 自动命名，不再用旧版「请填写表单名称和表名」打断。
+    let tableName = tableConfig.tableName;
+    if (!tableName) {
+      try {
+        tableName = await formApi.getNextTableName(tableSource || undefined);
+      } catch { /* 下面校验仍会兜住 */ }
+    }
+    const formName = tableConfig.formName || tableName;
+    if (!formName || !tableName) {
+      message.error('表名生成失败，请稍后重试');
       return;
     }
     if (fields.length === 0) {
@@ -2020,8 +2034,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
       const detailCount = detailTables.length;
       if (!formId) {
         const result = await formApi.create({
-          formName: tableConfig.formName,
-          tableName: tableConfig.tableName,
+          formName,
+          tableName,
           description: tableConfig.description,
           status: tableConfig.status,
           detailTableCount: detailCount,
@@ -2034,8 +2048,8 @@ const TableDesign: React.FC<TableDesignProps> = ({
         message.success('表单创建成功');
       } else {
         await formApi.update(formId, {
-          formName: tableConfig.formName,
-          tableName: tableConfig.tableName,
+          formName,
+          tableName,
           description: tableConfig.description,
           status: tableConfig.status,
           detailTableCount: detailCount,
@@ -2318,6 +2332,16 @@ const TableDesign: React.FC<TableDesignProps> = ({
         console.error('同步数据库表失败:', error);
         message.warning('表单定义已保存，但数据库表同步失败，请手动同步');
       }
+      // 从流程设计新标签页进入：新建成功后回传表单信息，父页面自动刷新并选中
+      if (searchParams.get('from') === 'workflow' && formId) {
+        try {
+          localStorage.setItem('workflowFormCreated', JSON.stringify({
+            id: formId,
+            formName: tableConfig.formName,
+            at: Date.now(),
+          }));
+        } catch { /* 跨标签页通知失败不影响保存 */ }
+      }
       // 内嵌模式：通知外层保存完成（回传表单ID）
       onSaved?.(formId);
     } catch (error) {
@@ -2404,12 +2428,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
               </Col>
               <Col span={8}>
                 <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>
-                  表描述 <span style={{ color: '#ff4d4f' }}>*</span>
+                  表单名称 <span style={{ color: '#ff4d4f' }}>*</span>
                 </label>
                 <Input
                   value={tableConfig.formName}
                   onChange={(e) => handleTableConfigChange('formName', e.target.value)}
-                  placeholder="输入表描述"
+                  placeholder="输入表单名称"
                 />
               </Col>
               <Col span={4}>

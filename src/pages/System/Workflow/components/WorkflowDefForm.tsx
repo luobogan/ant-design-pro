@@ -17,7 +17,6 @@ import SchemaForm, {
   DataSourceResolver,
 } from '@/components/SchemaForm';
 import WorkflowTypeAddModal from './WorkflowTypeAddModal';
-import WorkflowFormAddModal from './WorkflowFormAddModal';
 import TableDesign from '@/pages/FormMode/TableDesign/TableDesign';
 
 /**
@@ -68,7 +67,9 @@ const WorkflowDefForm: React.FC<WorkflowDefFormProps> = ({
 
   // 对应表单列表刷新键
   const [formListKey, setFormListKey] = useState(0);
-  const [formAddOpen, setFormAddOpen] = useState(false);
+  // 「新建自定义表单」弹窗：弹窗内嵌表设计器（新建模式）
+  const [formCreateOpen, setFormCreateOpen] = useState(false);
+  const [formCreateField, setFormCreateField] = useState<FormField | null>(null);
   // 「配置字段」弹窗：弹窗内嵌表设计器
   const [designOpen, setDesignOpen] = useState(false);
   const [designFormId, setDesignFormId] = useState<string>('');
@@ -216,7 +217,9 @@ const WorkflowDefForm: React.FC<WorkflowDefFormProps> = ({
               setAddTypeField(f);
               setAddTypeOpen(true);
             } else if (f.control === 'formSelect') {
-              setFormAddOpen(true);
+              // 自定义表单：弹窗内嵌表设计器新建，保存后直接回填选中
+              setFormCreateField(f);
+              setFormCreateOpen(true);
             } else {
               message.info(`「${f.label || f.key}」新增功能暂未开放`);
             }
@@ -269,20 +272,40 @@ const WorkflowDefForm: React.FC<WorkflowDefFormProps> = ({
           message.success('路径类型已添加并选中');
         }}
       />
-      <WorkflowFormAddModal
-        open={formAddOpen}
-        onCancel={() => setFormAddOpen(false)}
-        onCreated={(created) => {
-          setFormAddOpen(false);
-          setFormListKey((k) => k + 1);
-          if (created?.id) {
-            form.setFieldsValue({ form: { type: 0, id: String(created.id) } });
-            setDesignFormId(String(created.id));
-            setDesignOpen(true);
-          }
-          message.success(`自定义表单「${created?.formName || ''}」已创建并选中`);
-        }}
-      />
+      <Modal
+        title="新建自定义表单"
+        open={formCreateOpen}
+        onCancel={() => setFormCreateOpen(false)}
+        width="90vw"
+        style={{ top: 24 }}
+        styles={{ body: { height: '78vh', padding: 0 } }}
+        footer={null}
+        destroyOnHidden
+      >
+        {formCreateOpen ? (
+          <TableDesign
+            embedded
+            source="flow"
+            defaultFormName={String(
+              form.getFieldValue(['wfDefinition', 'name'])
+              || form.getFieldValue('name')
+              || form.getFieldValue('wfDefinition')?.name
+              || '',
+            )}
+            onClose={() => setFormCreateOpen(false)}
+            onSaved={(createdId) => {
+              setFormCreateOpen(false);
+              setFormListKey((k) => k + 1);
+              if (createdId) {
+                form.setFieldsValue({
+                  [formCreateField?.key || 'form']: { type: 0, id: String(createdId) },
+                });
+                message.success('自定义表单已创建并选中');
+              }
+            }}
+          />
+        ) : null}
+      </Modal>
 
       <Modal
         title="配置字段"
