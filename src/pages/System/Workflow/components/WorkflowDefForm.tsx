@@ -297,9 +297,12 @@ const WorkflowDefForm: React.FC<WorkflowDefFormProps> = ({
               setFormCreateOpen(false);
               setFormListKey((k) => k + 1);
               if (createdId) {
-                form.setFieldsValue({
-                  [formCreateField?.key || 'form']: { type: 0, id: String(createdId) },
-                });
+                const key = formCreateField?.key || 'form';
+                // 与 SchemaForm.buildInitialValues 同口径：formSelect 的 type 必须是字符串，
+                // 选项 value 由 OptionVO ToStringSerializer 序列化；数字 0 会导致 Select 显示原始值/提交类型错乱。
+                const currentType = form.getFieldValue(key)?.type;
+                const typeValue = currentType != null ? String(currentType) : ('0');
+                form.setFieldsValue({ [key]: { type: typeValue, id: String(createdId) } });
                 message.success('自定义表单已创建并选中');
               }
             }}

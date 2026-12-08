@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormInstance } from 'antd';
 import { Button, Form, Input, InputNumber, Modal, Radio, Select, Switch, Table, message } from 'antd';
 import type { FormField, FormFieldOption } from '@/services/workflow';
+import BrowsePicker from './BrowsePicker';
 
 /**
  * SchemaForm —— 由后端下发的字段描述（condition）动态渲染表单。
@@ -13,6 +14,7 @@ import type { FormField, FormFieldOption } from '@/services/workflow';
  */
 
 export type DataSourceResolver = () => Promise<FormFieldOption[]> | FormFieldOption[];
+
 
 export interface SchemaFormProps {
   fields: FormField[];
@@ -68,15 +70,6 @@ const FormSelectControl: React.FC<{
     [formOptions, currentType],
   );
 
-  // 选择弹窗（浏览框形态）：点击输入框弹出，表格只列出当前类型的表单
-  const [open, setOpen] = useState(false);
-  const [keyword, setKeyword] = useState('');
-
-  const selected = matched.find((o) => String(o.value) === String(val.id));
-  const tableData = keyword
-    ? matched.filter((o) => String(o.label ?? '').includes(keyword))
-    : matched;
-
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       <Select
@@ -86,16 +79,23 @@ const FormSelectControl: React.FC<{
         disabled={disabled}
         onChange={(t) => onChange?.({ type: t, id: undefined })}
       />
-      <Input
-        readOnly
-        value={selected?.label}
-        placeholder={isCustom ? '请选择自定义表单' : '请选择系统表单'}
-        style={{ flex: 1, cursor: 'pointer' }}
+      {/* 复用通用浏览选择组件，不再重复造「只读框 + 搜索弹窗 + 表格」 */}
+      <BrowsePicker
+        value={val.id}
+        onChange={(id) => onChange?.({ ...val, id })}
+        options={matched}
+        loading={loading}
         disabled={disabled}
-        onClick={() => {
-          setKeyword('');
-          setOpen(true);
-        }}
+        placeholder={isCustom ? '请选择自定义表单' : '请选择系统表单'}
+        title={isCustom ? '选择自定义表单' : '选择系统表单'}
+        emptyText={loading
+          ? '加载中...'
+          : isCustom
+            ? '暂无自定义表单，可点击「+」前往表设计器创建'
+            : '暂无系统预置表单'}
+        footer={isCustom && onAdd ? (
+          <Button type="primary" onClick={() => onAdd?.()}>新建自定义表</Button>
+        ) : undefined}
       />
       {onRefresh && (
         <Button onClick={() => onRefresh?.()} title="刷新表单列表">
@@ -112,70 +112,6 @@ const FormSelectControl: React.FC<{
           +
         </Button>
       )}
-      <Modal
-        title={isCustom ? '选择自定义表单' : '选择系统表单'}
-        open={open}
-        onCancel={() => setOpen(false)}
-        width={680}
-        footer={
-          isCustom && onAdd ? (
-            <Button
-              type="primary"
-              onClick={() => {
-                setOpen(false);
-                onAdd();
-              }}
-            >
-              新建自定义表
-            </Button>
-          ) : null
-        }
-        destroyOnHidden
-      >
-        <Input.Search
-          placeholder="搜索表单名称"
-          allowClear
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          style={{ marginBottom: 12 }}
-        />
-        <Table<FormFieldOption>
-          rowKey="value"
-          size="small"
-          loading={loading}
-          dataSource={tableData}
-          pagination={{ defaultPageSize: 8 }}
-          locale={{
-            emptyText: loading
-              ? '加载中...'
-              : isCustom
-                ? '暂无自定义表单，可点击「+」前往表设计器创建'
-                : '暂无系统预置表单',
-          }}
-          columns={[
-            { title: '表单名称', dataIndex: 'label' },
-            {
-              title: '表名',
-              dataIndex: 'description',
-              render: (t: any) => t || '-',
-            },
-            {
-              title: '操作',
-              width: 80,
-              render: (_: any, r: FormFieldOption) => (
-                <a
-                  onClick={() => {
-                    onChange?.({ ...val, id: String(r.value) });
-                    setOpen(false);
-                  }}
-                >
-                  选择
-                </a>
-              ),
-            },
-          ]}
-        />
-      </Modal>
     </div>
   );
 };
@@ -195,16 +131,12 @@ const BrowserBox: React.FC<{
   onAdd?: (f: FormField) => void;
   refreshKey?: number | string;
 }> = ({ value, onChange, field, resolver, onAdd, refreshKey }) => {
-  const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<FormFieldOption[]>([]);
   const [loading, setLoading] = useState(false);
-  const [keyword, setKeyword] = useState('');
 
   const labelMap = useMemo(() => {
     const m: Record<string, string> = {};
-    options.forEach((o) => {
-      m[String(o.value)] = o.label;
-    });
+    options.forEach((o) => { m[String(o.value)] = o.label; });
     return m;
   }, [options]);
 
@@ -212,9 +144,9 @@ const BrowserBox: React.FC<{
     (kw?: string) => {
       if (!resolver) return;
       setLoading(true);
-      Promise.resolve(typeof resolver === 'function' ? resolver(kw) : resolver)
+      Promise.resolve(typeof resolver === "function" ? resolver(kw) : resolver)
         .then((list) => setOptions(list || []))
-        .catch(() => message.error('加载浏览框数据失败'))
+        .catch(() => message.error("加载浏览框数据失败"))
         .finally(() => setLoading(false));
     },
     [resolver],
@@ -222,88 +154,32 @@ const BrowserBox: React.FC<{
 
   // 编辑回显：有值但本地无对应标签时，拉一次全量解析
   useEffect(() => {
-    if (value != null && value !== '' && !labelMap[String(value)]) {
-      load();
-    }
+    if (value != null && value !== "" && !labelMap[String(value)]) { load(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
   // 刷新键变化（如外部新增了选项）：重新拉取选项列表，使新选项入列且已选值可解析标签
   useEffect(() => {
-    if (resolver) {
-      load();
-    }
+    if (resolver) { load(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
-  const selectedLabel =
-    value != null && value !== '' ? labelMap[String(value)] : undefined;
-
   return (
-    <>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Input
-          readOnly
-          value={selectedLabel}
-          placeholder={field.placeholder || '请选择'}
-          style={{ flex: 1, cursor: 'pointer' }}
-          onClick={() => {
-            setKeyword('');
-            load();
-            setOpen(true);
-          }}
-        />
-        {field.browser?.hasAdd && (
-          <Button onClick={() => onAdd?.(field)}>+</Button>
-        )}
-      </div>
-      <Modal
-        title={field.label || '选择'}
-        open={open}
-        onCancel={() => setOpen(false)}
-        width={640}
-        footer={null}
-        destroyOnHidden
-      >
-        <Input.Search
-          placeholder="搜索"
-          allowClear
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          onSearch={(kw) => load(kw)}
-          style={{ marginBottom: 12 }}
-        />
-        <Table<FormFieldOption>
-          rowKey="value"
-          size="small"
-          loading={loading}
-          dataSource={options}
-          pagination={{ defaultPageSize: 8 }}
-          columns={[
-            { title: '名称', dataIndex: 'label' },
-            {
-              title: '描述',
-              dataIndex: 'description',
-              render: (t: any) => t || '-',
-            },
-            {
-              title: '操作',
-              width: 80,
-              render: (_: any, r: FormFieldOption) => (
-                <a
-                  onClick={() => {
-                    onChange?.(String(r.value));
-                    setOpen(false);
-                  }}
-                >
-                  选择
-                </a>
-              ),
-            },
-          ]}
-        />
-      </Modal>
-    </>
+    <div style={{ display: "flex", gap: 8 }}>
+      <BrowsePicker
+        value={value}
+        onChange={(id) => onChange?.(id)}
+        options={options}
+        loading={loading}
+        placeholder={field.placeholder || "请选择"}
+        title={field.label || "选择"}
+        onOpen={() => load()}
+        onSearch={(kw) => load(kw)}
+      />
+      {field.browser?.hasAdd && (
+        <Button onClick={() => onAdd?.(field)}>+</Button>
+      )}
+    </div>
   );
 };
 

@@ -1065,7 +1065,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
         // 合并：默认系统字段 + 从已有主表加载的用户字段
         const userDetailFields = detailFieldsMap[Number(key)] || [];
         newDetailTables.push({
-          key: `dt-${Date.now()}-${counter}`,
+          key: `dt-${counter}`,
           config: {
             id: '',
             formName: `明细表${counter}`,
@@ -1991,15 +1991,19 @@ const TableDesign: React.FC<TableDesignProps> = ({
 
   // 保存
   const handleSave = async () => {
-    // 新流程（弹窗内嵌/路由新建）中表名自动生成、表单名可为空 → 自动命名，不再用旧版「请填写表单名称和表名」打断。
+    // 表名自动生成（异步竞态时现场补取）；表单名称必须填写
     let tableName = tableConfig.tableName;
     if (!tableName) {
       try {
         tableName = await formApi.getNextTableName(tableSource || undefined);
       } catch { /* 下面校验仍会兜住 */ }
     }
-    const formName = tableConfig.formName || tableName;
-    if (!formName || !tableName) {
+    const formName = tableConfig.formName;
+    if (!formName) {
+      message.error('请填写表单名称');
+      return;
+    }
+    if (!tableName) {
       message.error('表名生成失败，请稍后重试');
       return;
     }
@@ -2109,9 +2113,13 @@ const TableDesign: React.FC<TableDesignProps> = ({
       let savedDetailCount = 0;
       for (let dtIndex = 0; dtIndex < detailTables.length; dtIndex++) {
         const detailTable = detailTables[dtIndex];
-        // 从明细表的 key 中提取实际的索引（如 dt-3 提取 3）
-        const match = detailTable.key.match(/dt-(\d+)/);
-        const detailIndex = match ? parseInt(match[1]) : dtIndex + 1;
+        // 从明细表的 key 中提取实际的索引（如 dt-3 提取 3）；非法/超大值回退到顺序索引，
+        // 避免历史 key 里的毫秒时间戳被当成明细表序号提交导致后端 int 溢出。
+        const match = detailTable.key.match(/^dt-(\d+)$/);
+        const parsed = match ? parseInt(match[1], 10) : NaN;
+        const detailIndex = Number.isInteger(parsed) && parsed > 0 && parsed <= detailTables.length
+          ? parsed
+          : dtIndex + 1;
         for (const field of detailTable.fields) {
           const fieldData = {
             ...field,
@@ -2195,9 +2203,12 @@ const TableDesign: React.FC<TableDesignProps> = ({
           // 添加明细表字段
           for (let i = 0; i < detailTables.length; i++) {
             const dt = detailTables[i];
-            // 从 dt.key 中提取原始的明细表索引
-            const match = dt.key.match(/dt-(\d+)/);
-            const dtIdx = match ? parseInt(match[1]) : i + 1;
+            // 从 dt.key 中提取原始的明细表索引；非法/超大值回退到顺序索引（防时间戳污染）
+            const match = dt.key.match(/^dt-(\d+)$/);
+            const parsed = match ? parseInt(match[1], 10) : NaN;
+            const dtIdx = Number.isInteger(parsed) && parsed > 0 && parsed <= detailTables.length
+              ? parsed
+              : i + 1;
             for (const f of dt.fields) {
               if (systemFieldNames.has((f.fieldName || '').toLowerCase())) continue;
               allFieldsToSync.push({
