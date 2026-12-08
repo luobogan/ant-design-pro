@@ -171,6 +171,94 @@ const pruneTabTables = (
   return next;
 };
 
+/** 收集某套布局（主表 + 明细表）里已使用的字段 key，供字段面板置灰；不跨画布混算 */
+const buildUsedFieldKeys = (
+  layout: any,
+  details: Record<string | number, any> | undefined,
+  gridUsedKeys?: Set<string> | null,
+): Set<string> => {
+  const keys = new Set<string>();
+  if (gridUsedKeys) gridUsedKeys.forEach((k) => keys.add(k));
+  const scopeOf = (detailTable: any, fallback?: number) => {
+    const dt = Number(detailTable ?? fallback ?? 0);
+    return dt > 0 ? `dt${dt}` : 'main';
+  };
+  const collectFromCellData = (cellData: any, fallbackDt?: number) => {
+    Object.values(cellData || {}).forEach((rowData: any) => {
+      Object.values(rowData || {}).forEach((cell: any) => {
+        const meta = cell?.fieldMeta;
+        if (!meta) return;
+        if (meta.fieldId !== undefined && meta.fieldId !== null && meta.fieldId !== '') {
+          keys.add(`${String(meta.fieldId)}_${meta.cellType}`);
+        }
+        const rawName = String(meta.fieldName || '');
+        if (!rawName) return;
+        const baseName = meta.cellType === 'label' && rawName.endsWith('_label')
+          ? rawName.slice(0, -6)
+          : rawName;
+        keys.add(`${scopeOf(meta.detailTable, fallbackDt)}:${baseName}_${meta.cellType}`);
+      });
+    });
+  };
+  try {
+    const sheets = layout?.sheets;
+    if (sheets) {
+      Object.values(sheets).forEach((sheet: any) => { collectFromCellData(sheet?.cellData); });
+    } else {
+      collectFromCellData(layout?.cellData);
+    }
+  } catch (e) {
+    console.warn('[ExcelDesign] 解析已放置字段失败:', e);
+  }
+  try {
+    Object.entries(details || {}).forEach(([idx, lay]: [string, any]) => {
+      const detailIdx = Number(idx);
+      const sheets = lay?.sheets;
+      if (sheets) {
+        Object.values(sheets).forEach((sheet: any) => { collectFromCellData(sheet?.cellData, detailIdx); });
+      } else {
+        collectFromCellData(lay?.cellData, detailIdx);
+      }
+    });
+  } catch (e) {
+    console.warn('[ExcelDesign] 解析明细表已放置字段失败:', e);
+  }
+  return keys;
+};
+
+/**
+ * 页签独立明细表：一个页签一套 detailTables，随 tabDetailTables[tabId] 持久化。
+ * 删除页签、或页签内的明细表标记被删掉后，对应子画布布局不再保留。
+ */
+const pruneTabDetailTables = (
+  tabDetailTables: Record<string, Record<number, any>> | undefined,
+  tabTables: Record<string, any>,
+  usedTabs: Set<string>,
+): Record<string, Record<number, any>> => {
+  const src = tabDetailTables || {};
+  const next: Record<string, Record<number, any>> = {};
+  Object.keys(src).forEach((tabId) => {
+    if (!usedTabs.has(tabId)) return;
+    // 页签布局可能是标准 sheets 形态，也可能是子画布回传的 parentData 形态，按两种形状统一扫描
+    const usedDetails = new Set<number>();
+    collectCellDataMaps(tabTables[tabId]).forEach((cellData) => {
+      Object.values(cellData).forEach((row: any) => {
+        Object.values(row || {}).forEach((cell: any) => {
+          const meta = cell?.fieldMeta;
+          if (meta?.cellType === 'detailTableMarker') usedDetails.add(Number(meta.detailTable));
+        });
+      });
+    });
+    const details = src[tabId] || {};
+    const kept: Record<number, any> = {};
+    Object.keys(details).forEach((idx) => {
+      if (usedDetails.has(Number(idx))) kept[Number(idx)] = details[Number(idx)];
+    });
+    next[tabId] = kept;
+  });
+  return next;
+};
+
 /**
  * Excel设计器主页面
  * 集成Univer表格、字段面板、属性配置面板
@@ -499,6 +587,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // list = 公式列表（一格多公式，index 0 = 主公式）
   const [formulaDialog, setFormulaDialog] = useState<{
     row: number; col: number; expr: string; cfg: any; list?: FormulaConfig[];
+    /** 公式真正所在的画布 API：跨画布编辑目标字段时写回原画布 */
+    targetGridApi?: any;
   } | null>(null);
   const [formulaFields, setFormulaFields] = useState<FormulaDataField[]>([]);
   // 「选择单元格」回填引用（列字母 + 行号，如 B3）
@@ -672,6 +762,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   // 主画布 UniverExcelGrid 的 window API 引用：打开明细子画布时会被子实例覆盖，
   // 关闭子画布后据此恢复，避免主画布拖放/操作失效。
   const mainGridApiRef = useRef<any>(null);
+  // 打开明细子画布时所在的父画布（主画布或某个页签画布），关闭时还原
+  const detailParentApiRef = useRef<any>(null);
   // 每个明细表序号对应的「布局变更回调」稳定实例（避免子画布因 onLayoutChange 变化而反复重建 Univer）
   const detailLayoutChangeRef = useRef<Record<number, (data: any) => void>>({});
   const getDetailLayoutChange = (idx: number) => {
@@ -701,7 +793,13 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     group: TabGroupConfig;
   } | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  // 页签画布重建版本号：清空页签内容后 +1，强制子画布重新挂载为空表
+  const [tabCanvasVersion, setTabCanvasVersion] = useState(0);
   const [tabLayouts, setTabLayouts] = useState<Record<string, any>>({});
+  // 每个页签自己的明细表子画布布局：tabDetailLayouts[tabId][明细表序号]
+  const [tabDetailLayouts, setTabDetailLayouts] = useState<Record<string, Record<number, any>>>({});
+  // 明细子画布归属：null=主表，字符串=某个页签（决定用哪一套 detailTables）
+  const [detailOwnerTabId, setDetailOwnerTabId] = useState<string | null>(null);
   // 双击「非标签页元素格」打开的属性编辑弹窗：坐标 + 元素类型定义 + 当前配置
   const [elementEditor, setElementEditor] = useState<{
     row: number;
@@ -711,9 +809,18 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   } | null>(null);
   // 每个页签的「布局变更回调」稳定实例（避免子画布因 onLayoutChange 变化而反复重建 Univer）
   const tabLayoutChangeRef = useRef<Record<string, (data: any) => void>>({});
-  const getTabLayoutChange = (tabId: string) => {
-    if (!tabLayoutChangeRef.current[tabId]) {
-      tabLayoutChangeRef.current[tabId] = (data: any) => {
+  // 清空页签后的短暂屏蔽窗口：挡住旧画布卸载时的异步回写，否则旧内容会覆盖空布局
+  const tabClearAtRef = useRef<Record<string, number>>({});
+  const isTabClearGuardActive = (tabId: string) =>
+    Date.now() - (tabClearAtRef.current[tabId] || 0) < 1200;
+  // 画布版本号镜像：旧版本实例卸载时的异步回写直接丢弃（比时间窗更确定）
+  const tabCanvasVersionRef = useRef(tabCanvasVersion);
+  tabCanvasVersionRef.current = tabCanvasVersion;
+  const getTabLayoutChange = (tabId: string, version: number) => {
+    const refKey = `${tabId}_${version}`;
+    if (!tabLayoutChangeRef.current[refKey]) {
+      tabLayoutChangeRef.current[refKey] = (data: any) => {
+        if (version !== tabCanvasVersionRef.current || isTabClearGuardActive(tabId)) return;
         setTabLayouts((prev) => ({ ...prev, [tabId]: data }));
         setLayoutData((prev) => ({
           ...prev,
@@ -721,7 +828,23 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         }));
       };
     }
-    return tabLayoutChangeRef.current[tabId];
+    return tabLayoutChangeRef.current[refKey];
+  };
+  // 页签明细子画布的布局回调同样保持稳定实例，避免每次父级渲染都重建子画布 Univer。
+  // 与页签主画布一致：只写 tabDetailLayouts，不直接 setLayoutData（避免主画布整表重载丢元数据）。
+  const tabDetailLayoutChangeRef = useRef<Record<string, (idx: number, data: any) => void>>({});
+  const getTabDetailLayoutChange = (tabId: string, version: number) => {
+    const refKey = `${tabId}_${version}`;
+    if (!tabDetailLayoutChangeRef.current[refKey]) {
+      tabDetailLayoutChangeRef.current[refKey] = (idx: number, data: any) => {
+        if (version !== tabCanvasVersionRef.current || isTabClearGuardActive(tabId)) return;
+        setTabDetailLayouts((prev) => ({
+          ...prev,
+          [tabId]: { ...(prev[tabId] || {}), [idx]: data },
+        }));
+      };
+    }
+    return tabDetailLayoutChangeRef.current[refKey];
   };
 
   /** 读主表某单元格上的标签页元素配置 */
@@ -766,8 +889,10 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         // 目标字段格本身没有配置时，按字段名反查真正承载配置的公式格（保存仍写回原格）。
         // 走事件桥接而非直接调回调，避免本回调（定义在弹框 handler 之前）出现 TDZ 依赖。
         const ownCfg = grid?.getCellFormulaCfg?.(row, col);
-        const foundCfg = !ownCfg && cellMeta?.cellType === 'field' && cellMeta.fieldName
-          ? grid?.findFormulaCfgByFieldName?.(String(cellMeta.fieldName))
+        const fieldName = cellMeta?.cellType === 'field' ? String(cellMeta.fieldName || '') : '';
+        const foundCfg = !ownCfg && fieldName
+          ? (grid?.findFormulaCfgByFieldName?.(fieldName)
+            || grid?.findFormulaCfgAcrossCanvases?.(fieldName))
           : null;
         const cfgPos = ownCfg ? { row, col, cur: ownCfg } : foundCfg;
         if (cfgPos) {
@@ -781,6 +906,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
               expr: cfgPos.cur?.expr,
               cfg: cfgPos.cur?.cfg,
               list: cfgPos.cur?.list,
+              targetGridApi: cfgPos.gridApi,
             },
           }));
           return;
@@ -875,6 +1001,16 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     return { ...fromLayout, ...(tabLayouts || {}) };
   }, [tabLayouts]);
 
+  /** 页签独立明细表的合并来源：布局里持久化的 tabDetailTables + 子画布最新回调 tabDetailLayouts */
+  const getMergedTabDetailTables = useCallback((): Record<string, Record<number, any>> => {
+    const fromLayout = (layoutDataRef.current && (layoutDataRef.current as any).tabDetailTables) || {};
+    const merged: Record<string, Record<number, any>> = { ...fromLayout };
+    Object.keys(tabDetailLayouts || {}).forEach((tabId) => {
+      merged[tabId] = { ...(fromLayout[tabId] || {}), ...(tabDetailLayouts[tabId] || {}) };
+    });
+    return merged;
+  }, [tabDetailLayouts]);
+
   /** 页签组配置写回单元格（整体替换，避免删页签后残留 order_N 复活） */
   const writeTabGroup = useCallback((row: number, col: number, group: TabGroupConfig) => {
     const api = mainGridApiRef.current || (window as any).univerExcelGrid;
@@ -894,20 +1030,88 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     [tabEditor, writeTabGroup],
   );
 
-  /** 新增标签页 = 新建一张独立 Excel 布局（按append_SingleTab + etables[tab_N]） */
+  /** 按当前表单字段生成一套页签独立布局：主表字段 + 明细表标记 + 各明细表子画布 */
+  const buildTabInitLayouts = useCallback((cfg: any) => {
+    const keyOf = (f: any) => String(f.id || f.fieldId || f.fieldName || '');
+    const grouped = new Map<number, any[]>();
+    fieldDefs.forEach((f: any) => {
+      const dt = Number(f.detailTable ?? f.detailtable ?? 0);
+      if (dt > 0) {
+        if (!grouped.has(dt)) grouped.set(dt, []);
+        grouped.get(dt)!.push(f);
+      }
+    });
+    const mainFields = fieldDefs.filter((f: any) => {
+      const dt = Number(f.detailTable ?? f.detailtable ?? 0);
+      return dt <= 0 && cfg?.fieldAttrs?.[keyOf(f)]?.show !== false;
+    });
+    const detailIdxList = Array.from(grouped.keys()).sort((a, b) => a - b);
+    const details: Record<number, any> = {};
+    grouped.forEach((list, dt) => {
+      details[dt] = buildDetailInitLayout(list, dt, cfg);
+    });
+    return { main: buildMainInitLayout(mainFields, detailIdxList, cfg), details };
+  }, [fieldDefs]);
+
+  /** 无向导配置时按「两列 + 全部字段」兜底，仅用于手动初始化 */
+  const tabInitConfig = useCallback(() => props.autoInitConfig || (fieldDefs.length
+    ? { title: `${formName || '表单'}显示模板`, columns: 2, fieldAttrs: {} }
+    : null), [props.autoInitConfig, fieldDefs, formName]);
+
+  /** 新增标签页 = 新建一套「空白」的独立主表 + 明细表布局（按append_SingleTab + etables[tab_N]） */
   const handleAddTab = useCallback(() => {
     if (!tabEditor) return;
     const id = nextTabId(tabEditor.group.tabs.map((t) => t.id));
-    // 只更新 tabLayouts（页签独立布局的权威来源）：
-    // 不要在这里 setLayoutData —— layoutData 一变就会触发画布的「整表重载」，
-    // 重载会清空 cellFieldMetaMap（字段元数据全丢，保存出去的布局没有 fieldMeta）。
-    // 保存 / 预览时由 getMergedTabTables() 合并 layoutData.tabTables + tabLayouts。
+    // 默认清空：只建空布局槽位，字段由用户自行拖入；不在这里 setLayoutData，避免整表重载丢元数据。
     setTabLayouts((prev) => ({ ...prev, [id]: {} }));
+    setTabDetailLayouts((prev) => ({ ...prev, [id]: {} }));
     updateTabGroup({
       ...tabEditor.group,
       tabs: [...tabEditor.group.tabs, { id, name: `标签页${tabEditor.group.tabs.length + 1}` }],
     });
+    // 立即切到新页签的空白画布，避免继续显示上一个页签的旧内容
+    setEditingTabId(id);
+    setTabCanvasVersion((v) => v + 1);
   }, [tabEditor, updateTabGroup]);
+
+  /** 初始化已有（空白）页签的主表与明细表内容 */
+  const handleInitTabContent = useCallback(() => {
+    const tabId = editingTabId || tabEditor?.group.tabs[Math.min(tabEditor.group.defShow, tabEditor.group.tabs.length - 1)]?.id;
+    if (!tabId) {
+      message.warning('请先双击标签页单元格进入页签编辑');
+      return;
+    }
+    const cfg = tabInitConfig();
+    if (!cfg || !fieldDefs.length) {
+      message.warning('暂无字段定义，无法初始化页签内容');
+      return;
+    }
+    const { main, details } = buildTabInitLayouts(cfg);
+    // 与清空同理：挡住重挂载瞬间旧实例的空布局回写
+    tabClearAtRef.current[tabId] = Date.now();
+    setTabLayouts((prev) => ({ ...prev, [tabId]: main }));
+    setTabDetailLayouts((prev) => ({ ...prev, [tabId]: details }));
+    setEditingTabId(tabId);
+    setTabCanvasVersion((v) => v + 1);
+    message.success('已初始化当前页签的主表与明细表');
+  }, [editingTabId, tabEditor, tabInitConfig, fieldDefs, buildTabInitLayouts, message]);
+
+  /** 清空当前页签的主表与明细表内容（包括公式配置），强制重建为空白画布 */
+  const handleClearTabContent = useCallback(() => {
+    const tabId = editingTabId || tabEditor?.group.tabs[Math.min(tabEditor.group.defShow, tabEditor.group.tabs.length - 1)]?.id;
+    if (!tabId) {
+      message.warning('请先双击标签页单元格进入页签编辑');
+      return;
+    }
+    // 先打开保护窗口，再清空；旧画布卸载时的异步回写会被忽略
+    tabClearAtRef.current[tabId] = Date.now();
+    setTabLayouts((prev) => ({ ...prev, [tabId]: {} }));
+    setTabDetailLayouts((prev) => ({ ...prev, [tabId]: {} }));
+    // 清空布局槽位后触发子画布重挂载，否则空对象不会触发 reload，旧内容会残留
+    setTabCanvasVersion((v) => v + 1);
+    setEditingTabId(tabId);
+    message.success('已清空当前页签的主表与明细表');
+  }, [editingTabId, tabEditor, message]);
 
   const handleRenameTab = useCallback(
     (index: number, name: string) => {
@@ -926,6 +1130,12 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       const tabs = tabEditor.group.tabs.filter((_, i) => i !== index);
       // 级联清理该页签的独立布局，避免孤儿页签（内容还在但页签没了）
       setTabLayouts((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      // 页签自己的明细表布局一并清理
+      setTabDetailLayouts((prev) => {
         const next = { ...prev };
         delete next[target.id];
         return next;
@@ -1051,8 +1261,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   // ── 既有规范 风格「插入公式」弹框：网格桥接 → 打开 / 保存 / 清除 ──────────────
   const openFormulaDialog = useCallback(
-    (row: number, col: number, expr?: string, cfg?: any, list?: FormulaConfig[]) => {
-      const grid: any = (window as any).univerExcelGrid;
+    (row: number, col: number, expr?: string, cfg?: any, list?: FormulaConfig[], targetGridApi?: any) => {
+      const grid: any = targetGridApi || (window as any).univerExcelGrid;
       const cur = grid?.getCellFormulaCfg?.(row, col);
       setFormulaFields(Array.isArray(grid?.getFormulaFields?.()) ? grid.getFormulaFields() : []);
       setFormulaDialog({
@@ -1060,6 +1270,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         expr: expr ?? cur?.expr ?? '=',
         cfg: cfg ?? cur?.cfg ?? {},
         list: Array.isArray(list) ? list : cur?.list ?? [],
+        targetGridApi: targetGridApi || grid,
       });
     },
     [],
@@ -1069,7 +1280,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
       if (d.row == null || d.col == null) return;
-      openFormulaDialog(Number(d.row), Number(d.col), d.expr, d.cfg, d.list);
+      openFormulaDialog(Number(d.row), Number(d.col), d.expr, d.cfg, d.list, d.targetGridApi);
     };
     window.addEventListener('excel-formula-dialog-open', onOpen);
     return () => window.removeEventListener('excel-formula-dialog-open', onOpen);
@@ -1087,15 +1298,17 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     const col = Number(pos.col);
     const ownCfg = grid?.getCellFormulaCfg?.(row, col);
     const meta = grid?.getCellFieldMeta?.(row, col);
-    const found = !ownCfg && meta?.cellType === 'field' && meta.fieldName
-      ? grid?.findFormulaCfgByFieldName?.(String(meta.fieldName))
+    const fieldName = meta?.cellType === 'field' ? String(meta.fieldName || '') : '';
+    const found = !ownCfg && fieldName
+      ? (grid?.findFormulaCfgByFieldName?.(fieldName) || grid?.findFormulaCfgAcrossCanvases?.(fieldName))
       : null;
-    openFormulaDialog(found?.row ?? row, found?.col ?? col);
+    openFormulaDialog(found?.row ?? row, found?.col ?? col, undefined, undefined, undefined, found?.gridApi);
   }, [openFormulaDialog, message]);
 
   const handleFormulaDialogSave = useCallback((payload: FormulaDialogPayload) => {
     if (!formulaDialog) return;
-    const grid: any = (window as any).univerExcelGrid;
+    // 跨画布编辑目标字段时，写回公式真正所在的画布（如从明细表编辑主表公式）
+    const grid: any = formulaDialog.targetGridApi || (window as any).univerExcelGrid;
     if (!grid?.setCellFormula) {
       message.warning('设计器尚未就绪，请稍候再试');
       return;
@@ -1124,7 +1337,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   const handleFormulaDialogClear = useCallback(() => {
     if (!formulaDialog) return;
-    const grid: any = (window as any).univerExcelGrid;
+    const grid: any = formulaDialog.targetGridApi || (window as any).univerExcelGrid;
     grid?.clearCellFormula?.(formulaDialog.row, formulaDialog.col);
     setSelectedField(null);
     setFormulaDialog(null);
@@ -1431,6 +1644,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         setDetailLayouts((layoutJson && layoutJson.detailTables) || {});
         // 页签独立布局（既有规范 etables.tab_N → tabTables）：与明细表同理随布局一起加载
         setTabLayouts((layoutJson && (layoutJson as any).tabTables) || {});
+        // 每个页签各自独立的明细表子画布布局
+        setTabDetailLayouts((layoutJson && (layoutJson as any).tabDetailTables) || {});
         console.log('[LoadFormLayout] 已加载布局数据', { hasFieldMeta: JSON.stringify(layoutJson).includes('fieldMeta') });
         if (!silent) message.success('布局数据加载成功');
       }
@@ -1465,6 +1680,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     // 主画布 saveLayoutData() 只返回主表布局，需手动并入，预览才能渲染嵌套明细表。
     // 只保留主表仍有标记的明细表，剔除「被替换/删除后残留的孤儿明细表」（如明细表1被明细表2替换）。
     const usedDetailPreview = collectUsedDetailTables(data);
+    const mergedTabTables = getMergedTabTables();
+    const usedTabs = collectUsedTabIds(data);
     return {
       ...data,
       // 布局级代码块随预览数据一并传递，预览页注入执行（按表单加载时执行脚本）
@@ -1475,9 +1692,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       ),
       // 页签容器内容表（既有规范 etables.tab_N）：主画布 saveLayoutData() 只含主表，
       // 必须手动并入，否则预览时页签只有页签条、没有各自的独立 Excel 布局。
-      tabTables: pruneTabTables(getMergedTabTables(), collectUsedTabIds(data)),
+      tabTables: pruneTabTables(mergedTabTables, usedTabs),
+      // 每个页签自己的明细表子画布布局
+      tabDetailTables: pruneTabDetailTables(getMergedTabDetailTables(), mergedTabTables, usedTabs),
     };
-  }, [detailLayouts, getMergedTabTables]);
+  }, [detailLayouts, getMergedTabTables, getMergedTabDetailTables]);
 
   const handlePreview = useCallback(() => {
     const previewData = buildPreviewData();
@@ -1579,6 +1798,9 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     // 必须一并写入后端，否则「总保存」后明细表布局丢失（预览页 handlePreview 已做同样合并，此处补齐）。
     // 只保留主表仍有标记的明细表，剔除「被替换/删除后残留的孤儿明细表」（如明细表1被明细表2替换后，明细表1不再写出）。
     const usedDetail = collectUsedDetailTables(sheetLayoutData);
+    const mergedTabTables = getMergedTabTables();
+    const usedTabs = collectUsedTabIds(sheetLayoutData);
+    const tabsForSave = pruneTabTables(getMergedTabTables(), usedTabs);
     const finalLayoutData = {
       ...sheetLayoutData,
       detailTables: pruneDetailTables(
@@ -1587,7 +1809,9 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       ),
       // 页签容器内容表（既有规范 etables.tab_N）：与明细表同理，主画布保存不含，
       // 必须一并写入后端，否则「保存→重新打开」页签的独立 Excel 布局全丢。
-      tabTables: pruneTabTables(getMergedTabTables(), collectUsedTabIds(sheetLayoutData)),
+      tabTables: tabsForSave,
+      // 每个页签各自的明细表子画布布局，随布局一并落库
+      tabDetailTables: pruneTabDetailTables(getMergedTabDetailTables(), mergedTabTables, usedTabs),
     };
 
     setSaving(true);
@@ -1630,7 +1854,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     } finally {
       setSaving(false);
     }
-  }, [formId, nodeKey, detailLayouts, getMergedTabTables, message, loadFormLayout, props.onSaved]);
+  }, [formId, nodeKey, detailLayouts, getMergedTabTables, getMergedTabDetailTables, message, loadFormLayout, props.onSaved]);
 
   // 代码块弹窗的「保存」：更新布局级脚本并立即持久化。
   // 按InsertCode 弹窗的「保存 / 关闭」按钮语义 —— 代码块不写入单元格，只存布局级脚本。
@@ -1749,20 +1973,23 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       ...data,
       detailTables: prev.detailTables || {},
       tabTables: (prev as any).tabTables || {},
+      tabDetailTables: (prev as any).tabDetailTables || {},
     }));
   }, []);
 
   // ──────────────────────────────────────────────
   // 打开 / 关闭明细表子画布
   // ──────────────────────────────────────────────
-  const openDetailCanvas = useCallback((idx: number) => {
+  const openDetailCanvas = useCallback((idx: number, tabId?: string | null) => {
     // 字段权限白名单下，未授权字段所属的明细表不允许进入设计
     if (allowedFieldIdSet && !detailTableOptions.some((o) => o.idx === idx)) {
       message.warning(`明细表${idx}没有可配置的字段权限，已跳过`);
       return;
     }
-    // 记下沉主画布 API，待子画布关闭后恢复（子实例会把 window.univerExcelGrid 覆盖为自身）
-    mainGridApiRef.current = (window as any).univerExcelGrid;
+    // 记下发起打开的画布 API，关闭子画布后恢复（子实例会覆盖 window.univerExcelGrid）
+    detailParentApiRef.current = (window as any).univerExcelGrid;
+    if (!tabId) mainGridApiRef.current = detailParentApiRef.current;
+    setDetailOwnerTabId(tabId ?? null);
     setEditingDetail(idx);
   }, [allowedFieldIdSet, detailTableOptions, message]);
 
@@ -1783,11 +2010,25 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
 
   const closeDetailCanvas = useCallback(() => {
     setEditingDetail(null);
-    // 恢复主画布 API，避免主画布拖放/属性操作失效
-    if (mainGridApiRef.current) {
-      (window as any).univerExcelGrid = mainGridApiRef.current;
+    setDetailOwnerTabId(null);
+    // 恢复发起打开的画布 API（主画布或页签画布），避免拖放/属性操作失效
+    const parent = detailParentApiRef.current || mainGridApiRef.current;
+    if (parent) {
+      (window as any).univerExcelGrid = parent;
     }
   }, []);
+
+  /** 页签画布里明细表标记被删除：只清理该页签自己的明细表子布局 */
+  const handleTabDetailMarkerRemoved = useCallback((tabId: string, idx: number) => {
+    setTabDetailLayouts((prev) => {
+      const details = { ...(prev[tabId] || {}) };
+      delete details[idx];
+      return { ...prev, [tabId]: details };
+    });
+    if (detailOwnerTabId === tabId && editingDetail === idx) {
+      closeDetailCanvas();
+    }
+  }, [detailOwnerTabId, editingDetail, closeDetailCanvas]);
 
   // ──────────────────────────────────────────────
   // 「表单结构」面板：字段属性三态 / 删除字段
@@ -1814,13 +2055,13 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       const idx = Number(String(scope).replace('dt', ''));
       if (!Number.isFinite(idx)) return false;
       if (editingDetail !== idx) {
-        openDetailCanvas(idx);
+        openDetailCanvas(idx, editingTabId);
         message.info(`已切换到「明细表${idx}」画布，请再次操作`);
         return false;
       }
       return true;
     },
-    [editingDetail, openDetailCanvas, closeDetailCanvas, message],
+    [editingDetail, editingTabId, openDetailCanvas, closeDetailCanvas, message],
   );
 
   /** 结构面板：删除字段（整字段移除并把格子还原为初始状态） */
@@ -1908,65 +2149,27 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
   }, []);
 
   // ──────────────────────────────────────────────
-  // 已拖入表格的字段集合（供字段面板置灰，避免重复拖入）
+  // 已拖入字段集合（供字段面板置灰）：按当前画布隔离，页签不继承主表占用
   // key 格式：`${fieldId}_${cellType}`，标签与字段占位符各自独立计数
   // ──────────────────────────────────────────────
-  const usedFieldKeys = useMemo(() => {
-    // 合并三处事实源：主画布实时上报 + 主表布局 + 各明细表子画布布局。
-    // 只取表格上报会漏掉初始化时写入明细子画布的字段（面板不置灰）。
-    const keys = new Set<string>();
-    if (gridUsedKeys) gridUsedKeys.forEach((k) => keys.add(k));
-    const scopeOf = (detailTable: any, fallback?: number) => {
-      const dt = Number(detailTable ?? fallback ?? 0);
-      return dt > 0 ? `dt${dt}` : 'main';
-    };
-    const collectFromCellData = (cellData: any, fallbackDt?: number) => {
-      Object.values(cellData || {}).forEach((rowData: any) => {
-        Object.values(rowData || {}).forEach((cell: any) => {
-          const meta = cell?.fieldMeta;
-          if (!meta) return;
-          if (meta.fieldId !== undefined && meta.fieldId !== null && meta.fieldId !== '') {
-            keys.add(`${String(meta.fieldId)}_${meta.cellType}`);
-          }
-          // 历史布局里的 fieldId 可能与当前字段定义不一致，补一组「作用域:字段名」键
-          const rawName = String(meta.fieldName || '');
-          if (!rawName) return;
-          const baseName = meta.cellType === 'label' && rawName.endsWith('_label')
-            ? rawName.slice(0, -6)
-            : rawName;
-          keys.add(`${scopeOf(meta.detailTable, fallbackDt)}:${baseName}_${meta.cellType}`);
-        });
-      });
-    };
-
-    try {
-      const sheets = layoutData?.sheets;
-      if (sheets) {
-        Object.values(sheets).forEach((sheet: any) => collectFromCellData(sheet?.cellData));
-      } else {
-        collectFromCellData(layoutData?.cellData);
-      }
-    } catch (e) {
-      console.warn('[ExcelDesign] 解析已放置字段失败:', e);
-    }
-    // 明细表子画布布局里的字段同样要在面板置灰
-    try {
-      Object.entries(detailLayouts || {}).forEach(([idx, lay]: [string, any]) => {
-        const detailIdx = Number(idx);
-        const sheets = lay?.sheets;
-        if (sheets) {
-          Object.values(sheets).forEach((sheet: any) => collectFromCellData(sheet?.cellData, detailIdx));
-        } else {
-          collectFromCellData(lay?.cellData, detailIdx);
-        }
-      });
-    } catch (e) {
-      console.warn('[ExcelDesign] 解析明细表已放置字段失败:', e);
-    }
-    // 诊断：面板置灰由 keys 决定，清空字段后这里应相应减少（若不变说明 layoutData 未更新）
-    console.log('[ExcelDesign] usedFieldKeys 重算 =', Array.from(keys), 'layoutData.cellData?', !!layoutData?.cellData, 'layoutData.sheets?', !!layoutData?.sheets);
-    return keys;
-  }, [layoutData, gridUsedKeys, detailLayouts]);
+  const usedFieldKeys = useMemo(
+    () => buildUsedFieldKeys(layoutData, detailLayouts, gridUsedKeys),
+    [layoutData, gridUsedKeys, detailLayouts],
+  );
+  // 页签画布只看该页签自己的主表 + 明细表占用
+  const tabUsedFieldKeys = useMemo(
+    () => (editingTabId
+      ? buildUsedFieldKeys(tabLayouts[editingTabId], tabDetailLayouts[editingTabId] || {})
+      : usedFieldKeys),
+    [editingTabId, tabLayouts, tabDetailLayouts, usedFieldKeys],
+  );
+  // 从页签里打开的明细子画布同样用该页签的占用集合
+  const detailUsedFieldKeys = useMemo(
+    () => (detailOwnerTabId
+      ? buildUsedFieldKeys(tabLayouts[detailOwnerTabId], tabDetailLayouts[detailOwnerTabId] || {})
+      : usedFieldKeys),
+    [detailOwnerTabId, tabLayouts, tabDetailLayouts, usedFieldKeys],
+  );
 
   // ══════════════════════════════════════════════
   // Univer Event.Drop 原生拖拽放置事件处理
@@ -2474,9 +2677,10 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         return;
       }
       const ok = grid.insertDetailMarker(idx);
-      if (ok) openDetailCanvas(idx);
+      // 当前在页签画布里插的标记 → 明细子画布归属该页签；否则归属主表
+      if (ok) openDetailCanvas(idx, detailOwnerTabId ?? editingTabId);
     },
-    [message, openDetailCanvas],
+    [message, openDetailCanvas, detailOwnerTabId, editingTabId],
   );
 
   const ribbonOptsRef = useRef<any>(null);
@@ -2777,11 +2981,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
             <div style={{ width: 320, minWidth: 320, borderLeft: '1px solid #f0f0f0', overflow: 'auto' }}>
               <div style={{ padding: '10px 12px', borderBottom: '1px solid #f0f0f0' }}>
                 <LayoutStructurePanel
-                  mainLayout={layoutData}
-                  detailLayouts={detailLayouts}
+                  mainLayout={editingTabId ? (tabLayouts[editingTabId] || {}) : layoutData}
+                  detailLayouts={editingTabId ? (tabDetailLayouts[editingTabId] || {}) : detailLayouts}
                   detailIndexes={detailTableOptions.map((o) => o.idx)}
                   editingDetail={editingDetail}
-                  onOpenDetail={openDetailCanvas}
+                  onOpenDetail={(idx) => openDetailCanvas(idx, editingTabId)}
                   onDeleteField={handleStructureDelete}
                   // 明细表组属性按「formId + 明细表序号」读写（设计器只有 formId）
                   formId={formId}
@@ -2823,7 +3027,11 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         title={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <TableOutlined style={{ color: '#1677ff' }} />
-            <span style={{ color: '#999' }}>主表</span>
+            <span style={{ color: '#999' }}>
+              {detailOwnerTabId
+                ? (tabEditor?.group.tabs.find((t) => t.id === detailOwnerTabId)?.name || detailOwnerTabId)
+                : '主表'}
+            </span>
             <span style={{ color: '#999' }}>/</span>
             <ApartmentOutlined style={{ color: '#13c2c2' }} />
             <strong>明细表{editingDetail ?? ''}</strong>
@@ -2836,7 +3044,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         style={{ top: 24 }}
         footer={
           <Space>
-            <Button onClick={closeDetailCanvas}>返回主表</Button>
+            <Button onClick={closeDetailCanvas}>{detailOwnerTabId ? '返回页签' : '返回主表'}</Button>
             <Button type="primary" onClick={closeDetailCanvas}>
               完成
             </Button>
@@ -2854,7 +3062,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
                 onFieldSelect={handleFieldSelect}
                 onFieldHover={handleFieldHover}
                 formId={formId || undefined}
-                usedFieldKeys={usedFieldKeys}
+                usedFieldKeys={detailUsedFieldKeys}
                 allowedFieldIds={props.allowedFieldIds}
                 detailTableFilter={editingDetail}
               />
@@ -2864,18 +3072,29 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
             <div style={{ flex: 1, overflow: 'auto', padding: '16px' }}>
               <Card>
                 <UniverExcelGrid
-                  key={editingDetail}
+                  key={`${detailOwnerTabId || 'main'}_${editingDetail}`}
                   isDetailCanvas
                   ribbonOptions={subCanvasRibbonOpts}
                   detailTableFilterIdx={editingDetail}
                   sheetName="Sheet1"
-                  layoutData={detailLayouts[editingDetail] || {}}
-                  onLayoutChange={getDetailLayoutChange(editingDetail)}
+                  // 页签里打开明细表 → 用该页签自己的明细布局，不共享主表 detailTables
+                  layoutData={detailOwnerTabId
+                    ? (tabDetailLayouts[detailOwnerTabId]?.[editingDetail as number] || {})
+                    : (detailLayouts[editingDetail as number] || {})}
+                  onLayoutChange={(data: any) => {
+                    if (detailOwnerTabId) {
+                      getTabDetailLayoutChange(detailOwnerTabId, tabCanvasVersion)(editingDetail as number, data);
+                    } else {
+                      getDetailLayoutChange(editingDetail as number)(data);
+                    }
+                  }}
                   formId={formId || undefined}
                   customFunctions={customFunctions}
                   allFieldDefs={fieldDefs}
                   pendingField={selectedField || (window as any).__pendingField}
                   hoveredField={hoveredField}
+                  // 子画布双击公式格同样要打开公式弹窗
+                  onCellDoubleClick={handleCellDoubleClick}
                 />
               </Card>
             </div>
@@ -2942,6 +3161,8 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
                   tabEditor.group.tabs[Math.min(tabEditor.group.defShow, tabEditor.group.tabs.length - 1)]?.id;
                 if (id) setEditingTabId(id);
               }}
+              onInitializeContent={handleInitTabContent}
+              onClearContent={handleClearTabContent}
             />
             {editingTabId && (
               <div style={{ display: 'flex', height: '58vh' }}>
@@ -2951,24 +3172,31 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
                     onFieldSelect={handleFieldSelect}
                     onFieldHover={handleFieldHover}
                     formId={formId || undefined}
-                    usedFieldKeys={usedFieldKeys}
-                allowedFieldIds={props.allowedFieldIds}
+                    usedFieldKeys={tabUsedFieldKeys}
+                    allowedFieldIds={props.allowedFieldIds}
                   />
                 </div>
                 {/* 中间：该标签页的独立 Excel 画布 */}
                 <div style={{ flex: 1, overflow: 'auto', padding: '8px' }}>
                   <Card>
                     <UniverExcelGrid
-                      key={editingTabId}
+                      key={`${editingTabId}_${tabCanvasVersion}`}
                       isDetailCanvas
+                      // 页签是独立数据，不继承主画布/其它页签的（fx）标记
+                      inheritFormulaTargets={false}
                       ribbonOptions={subCanvasRibbonOpts}
                       sheetName="Sheet1"
                       layoutData={tabLayouts[editingTabId] || {}}
-                      onLayoutChange={getTabLayoutChange(editingTabId)}
+                      onLayoutChange={getTabLayoutChange(editingTabId, tabCanvasVersion)}
                       formId={formId || undefined}
-      customFunctions={customFunctions}
+                      customFunctions={customFunctions}
                       pendingField={selectedField || (window as any).__pendingField}
                       hoveredField={hoveredField}
+                      // 页签里的明细表标记 → 打开/删除该页签自己的明细表画布
+                      onDetailMarkerOpen={(idx) => openDetailCanvas(idx, editingTabId)}
+                      onDetailMarkerRemoved={(idx) => editingTabId && handleTabDetailMarkerRemoved(editingTabId, idx)}
+                      // 页签画布双击公式格也要打开公式弹窗
+                      onCellDoubleClick={handleCellDoubleClick}
                     />
                   </Card>
                 </div>

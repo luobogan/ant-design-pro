@@ -242,7 +242,7 @@ const collectTriggerValueKeys = (
       scan(sheet, keyPrefix || '', name);
       Object.entries(inlineDetailTables || {}).forEach(([idx, sub]) => {
         const count = detailRowCounts?.[Number(idx)] ?? 1;
-        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `dt${idx}__r${n}__`, name);
+        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `${keyPrefix || ''}dt${idx}__r${n}__`, name);
       });
       Object.entries(tabTables || {}).forEach(([tabId, sub]) => {
         scan(firstSheetOfLayout(sub), `${tabId}__`, name);
@@ -254,7 +254,7 @@ const collectTriggerValueKeys = (
       const sub = inlineDetailTables?.[idx];
       if (sub) {
         const count = detailRowCounts?.[idx] ?? 1;
-        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `${scope}__r${n}__`, name);
+        for (let n = 0; n < count; n++) scan(firstSheetOfLayout(sub), `${keyPrefix || ''}${scope}__r${n}__`, name);
       }
     } else if (tabTables?.[scope]) {
       scan(firstSheetOfLayout(tabTables[scope]), `${scope}__`, name);
@@ -286,7 +286,7 @@ const findFormulaTargetKey = (
     for (const [idx, sub] of Object.entries(inlineDetailTables || {})) {
       const sh = firstSheetOfLayout(sub);
       const key = sh ? findFieldCellKey(sh, name) : null;
-      if (key) return `dt${idx}__r${scopeRow}__${key}`;
+      if (key) return `${keyPrefix || ''}dt${idx}__r${scopeRow}__${key}`;
     }
     for (const [tabId, sub] of Object.entries(tabTables || {})) {
       const sh = firstSheetOfLayout(sub);
@@ -1106,7 +1106,8 @@ const useTabbedSheet = (
 ) => {
   // 自定义函数（workflow_formula）：由 ExcelPreview 顶层 Provider 下发
   const customFns = useCustomFunctionContext();
-  // 公式求值用的表单值快照：只有触发字段变化时才更新；未配置触发字段则冻结首次值
+  // 公式求值用的表单值快照：仅「指定了触发字段」的公式才冻结快照按需更新；
+  // 未配置触发字段（值改变/载入时）必须用最新 formValues，否则公式永远拿首次空值 → 不生效。
   const formulaValuesRef = useRef<Record<string, any> | null>(null);
   const formulaInputValues = useMemo(() => {
     if (!formulaValuesRef.current) {
@@ -1114,12 +1115,20 @@ const useTabbedSheet = (
       return formValues;
     }
     const names = new Set<string>();
+    let hasChangeTrigger = false;
     Object.entries(sheet.cellData || {}).forEach(([, row]) => {
       Object.entries(row || {}).forEach(([, c]) => {
-        getFormulaConfigs(c).forEach((cfg) => getFormulaTriggerRefs(cfg).forEach((n) => names.add(String(n))));
+        getFormulaConfigs(c).forEach((cfg) => {
+          const trigger = String((cfg as any).trigger || '').trim();
+          if (!trigger || trigger === 'change') hasChangeTrigger = true;
+          getFormulaTriggerRefs(cfg).forEach((n) => names.add(String(n)));
+        });
       });
     });
-    if (!names.size) return formulaValuesRef.current;
+    if (!names.size) {
+      if (hasChangeTrigger) formulaValuesRef.current = formValues;
+      return formulaValuesRef.current;
+    }
     const keys = collectTriggerValueKeys(Array.from(names), sheet, keyPrefix || '');
     const changed = keys.some((k) => !Object.is((formulaValuesRef.current as any)[k], formValues[k]));
     if (changed) formulaValuesRef.current = formValues;
@@ -1291,6 +1300,8 @@ const SheetPreviewForm: React.FC<{
   defId?: any;
   /** 页签容器内容表（既有规范 etables.tab_N → layout.tabTables[tabId]）：每个页签一张独立 Excel */
   tabTables?: Record<string, any>;
+  /** 每个页签自己的明细表布局：tabDetailTables[tabId][明细表序号] */
+  tabDetailTables?: Record<string, Record<number, any>>;
 }> = ({
   sheet,
   formValues,
@@ -1315,6 +1326,7 @@ const SheetPreviewForm: React.FC<{
   instanceId,
   defId,
   tabTables,
+  tabDetailTables,
   adaptiveWidth,
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
@@ -1402,10 +1414,13 @@ const SheetPreviewForm: React.FC<{
     };
     const prev = prevFormulaValuesRef.current;
     const shouldEvaluate = (cfg: FormulaConfig): boolean => {
-      // 首次载入计算一次；之后字段值变化时，未配置触发字段的公式不重算
+      // 首次载入必算；未配置触发字段（或「值改变」）等价于任意字段变化都重算，
+      // 与公式弹框「触发动作：值改变/载入时」口径一致，不能冻结首次值导致公式不生效。
       if (!prev) return true;
       const names = getFormulaTriggerRefs(cfg);
-      if (!names.length) return false;
+      const trigger = String((cfg as any).trigger || '').trim();
+      if (!names.length && trigger && trigger !== 'change') return false;
+      if (!names.length) return true;
       const keys = collectTriggerValueKeys(names, sheet, keyPrefix || '', detailTablesForFormula, tabTables, detailRowCounts);
       return keys.some((k) => !Object.is(prev[k], formValues[k]));
     };
@@ -1443,7 +1458,11 @@ const SheetPreviewForm: React.FC<{
               return fieldGetter(name);
             };
             let result: any;
-            try { result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns); }
+            try {
+              result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns);
+              if (!keyPrefix && expr.includes('eeramt')) {
+              }
+            }
             catch { continue; }
             if (result === undefined || result === null) continue;
             dests.forEach((dest) => {
@@ -1680,6 +1699,18 @@ const SheetPreviewForm: React.FC<{
                                   defId={defId}
                                   showGridlines={showGridlines}
                                   adaptiveWidth
+                                  tabTables={tabTables}
+                                  tabDetailTables={tabDetailTables}
+                                  formulaFieldValueResolver={formulaFieldValueResolver}
+                                  formulaFieldValueResolverForPrefix={formulaFieldValueResolverForPrefix}
+                                  detailRowCounts={detailRowCounts}
+                                  onAddDetailRow={onAddDetailRow}
+                                  onCopyDetailRow={onCopyDetailRow}
+                                  onDeleteDetailRow={onDeleteDetailRow}
+                                  detailSelectedRows={detailSelectedRows}
+                                  onToggleDetailRow={onToggleDetailRow}
+                                  onToggleAllDetailRows={onToggleAllDetailRows}
+                                  onDeleteSelectedDetailRows={onDeleteSelectedDetailRows}
                                 />
                               ) : (
                                 <div
@@ -1728,7 +1759,7 @@ const SheetPreviewForm: React.FC<{
                               <div key={mc} style={{ flex: '1 1 0', minWidth: 320 }}>
                                 <DetailBlock
                                   layout={dtLayout}
-                                  prefix={`dt${dtIdx}__`}
+                                  prefix={`${keyPrefix || ''}dt${dtIdx}__`}
                                   rowCount={detailRowCounts?.[dtIdx] ?? 1}
                                   formValues={formValues}
                                   errors={errors}
@@ -1841,7 +1872,26 @@ const TabContentBlock: React.FC<{
   instanceId?: any;
   defId?: any;
   showGridlines?: boolean;
-}> = ({ layout, tabId, formValues, errors, onFieldChange, readOnly, nodePermission, instanceId, defId, showGridlines }) => {
+  adaptiveWidth?: boolean;
+  /** 该页签自己的明细表子画布布局 */
+  tabDetailTables?: Record<string, Record<number, any>>;
+  formulaFieldValueResolver?: FormulaFieldValueResolver;
+  formulaFieldValueResolverForPrefix?: (prefix: string) => FormulaFieldValueResolver;
+  detailRowCounts?: Record<number, number>;
+  onAddDetailRow?: (idx: number) => void;
+  onCopyDetailRow?: (idx: number, rowIdx: number) => void;
+  onDeleteDetailRow?: (idx: number, rowIdx: number) => void;
+  detailSelectedRows?: Record<number, number[]>;
+  onToggleDetailRow?: (idx: number, rowIdx: number, checked: boolean) => void;
+  onToggleAllDetailRows?: (idx: number, checked: boolean) => void;
+  onDeleteSelectedDetailRows?: (idx: number) => void;
+  tabTables?: Record<string, any>;
+}> = ({
+  layout, tabId, formValues, errors, onFieldChange, readOnly, nodePermission, instanceId, defId,
+  showGridlines, tabDetailTables, formulaFieldValueResolver, formulaFieldValueResolverForPrefix,
+  detailRowCounts, onAddDetailRow, onCopyDetailRow, onDeleteDetailRow,
+  detailSelectedRows, onToggleDetailRow, onToggleAllDetailRows, onDeleteSelectedDetailRows, tabTables,
+}) => {
   const sheets = extractSheets(layout);
   if (!sheets.length) {
     return (
@@ -1866,6 +1916,20 @@ const TabContentBlock: React.FC<{
           showGridlines={showGridlines}
           instanceId={instanceId}
           defId={defId}
+          // 页签内容里的明细表标记使用「本页签」的明细布局，不与主表共享
+          tabTables={tabTables}
+          inlineDetailTables={tabDetailTables?.[tabId] || {}}
+          allDetailTables={tabDetailTables?.[tabId] || {}}
+          formulaFieldValueResolver={formulaFieldValueResolver}
+          formulaFieldValueResolverForPrefix={formulaFieldValueResolverForPrefix}
+          detailRowCounts={detailRowCounts}
+          onAddDetailRow={onAddDetailRow}
+          onCopyDetailRow={onCopyDetailRow}
+          onDeleteDetailRow={onDeleteDetailRow}
+          detailSelectedRows={detailSelectedRows}
+          onToggleDetailRow={onToggleDetailRow}
+          onToggleAllDetailRows={onToggleAllDetailRows}
+          onDeleteSelectedDetailRows={onDeleteSelectedDetailRows}
         />
       ))}
     </>
@@ -1910,6 +1974,8 @@ const MobileSheetForm: React.FC<{
   defId?: any;
   /** 页签容器内容表（既有规范 etables.tab_N → layout.tabTables[tabId]） */
   tabTables?: Record<string, any>;
+  /** 每个页签自己的明细表布局 */
+  tabDetailTables?: Record<string, Record<number, any>>;
   showGridlines?: boolean;
 }> = ({
   sheet,
@@ -1934,6 +2000,7 @@ const MobileSheetForm: React.FC<{
   instanceId,
   defId,
   tabTables,
+  tabDetailTables,
   showGridlines,
 }) => {
   // 自定义函数（workflow_formula）：供触发动作求值使用
@@ -2015,10 +2082,13 @@ const MobileSheetForm: React.FC<{
     };
     const prev = prevFormulaValuesRef.current;
     const shouldEvaluate = (cfg: FormulaConfig): boolean => {
-      // 首次载入计算一次；之后字段值变化时，未配置触发字段的公式不重算
+      // 首次载入必算；未配置触发字段（或「值改变」）等价于任意字段变化都重算，
+      // 与公式弹框「触发动作：值改变/载入时」口径一致，不能冻结首次值导致公式不生效。
       if (!prev) return true;
       const names = getFormulaTriggerRefs(cfg);
-      if (!names.length) return false;
+      const trigger = String((cfg as any).trigger || '').trim();
+      if (!names.length && trigger && trigger !== 'change') return false;
+      if (!names.length) return true;
       const keys = collectTriggerValueKeys(names, sheet, keyPrefix || '', detailTablesForFormula, tabTables, detailRowCounts);
       return keys.some((k) => !Object.is(prev[k], formValues[k]));
     };
@@ -2056,7 +2126,11 @@ const MobileSheetForm: React.FC<{
               return fieldGetter(name);
             };
             let result: any;
-            try { result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns); }
+            try {
+              result = evaluateFormula(expr, cellGetter, rowFieldGetter, customFns);
+              if (!keyPrefix && expr.includes('eeramt')) {
+              }
+            }
             catch { continue; }
             if (result === undefined || result === null) continue;
             dests.forEach((dest) => {
@@ -2121,6 +2195,18 @@ const MobileSheetForm: React.FC<{
                     instanceId={instanceId}
                     defId={defId}
                     showGridlines={showGridlines}
+                    tabTables={tabTables}
+                    tabDetailTables={tabDetailTables}
+                    formulaFieldValueResolver={formulaFieldValueResolver}
+                    formulaFieldValueResolverForPrefix={formulaFieldValueResolverForPrefix}
+                    detailRowCounts={detailRowCounts}
+                    onAddDetailRow={onAddDetailRow}
+                    onCopyDetailRow={onCopyDetailRow}
+                    onDeleteDetailRow={onDeleteDetailRow}
+                    detailSelectedRows={detailSelectedRows}
+                    onToggleDetailRow={onToggleDetailRow}
+                    onToggleAllDetailRows={onToggleAllDetailRows}
+                    onDeleteSelectedDetailRows={onDeleteSelectedDetailRows}
                   />
                 </div>
               )}
@@ -2159,7 +2245,7 @@ const MobileSheetForm: React.FC<{
             >
               <DetailBlock
                 layout={dtLayout}
-                prefix={`dt${item.idx}__`}
+                prefix={`${keyPrefix || ''}dt${item.idx}__`}
                 mobile
                 rowCount={detailRowCounts?.[item.idx] ?? 1}
                 formValues={formValues}
@@ -2659,6 +2745,12 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     return (tt && typeof tt === 'object' ? tt : {}) as Record<string, any>;
   }, [layoutData]);
 
+  /** 每个页签自己的明细表子画布布局：tabDetailTables[tabId][明细表序号] */
+  const tabDetailTables = useMemo(() => {
+    const tt = (layoutData as any)?.tabDetailTables;
+    return (tt && typeof tt === 'object' ? tt : {}) as Record<string, Record<number, any>>;
+  }, [layoutData]);
+
   // 解析各明细表子画布布局（detailTables[idx]），按序号升序；
   // 用于在预览中渲染「嵌套明细表」，与主表标记（detailTableMarker）一一对应，保证数据关联可见。
   // keyPrefix 用于隔离各明细表与主表的表单值命名空间，避免 sheetId 相同导致冲突。
@@ -3119,6 +3211,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               readOnly={readOnly}
               nodePermission={nodePermission}
               tabTables={tabTables}
+              tabDetailTables={tabDetailTables}
               inlineDetailTables={detailLayoutMap}
               allDetailTables={allDetailTables}
               formulaFieldValueResolver={formulaFieldValueResolver}
@@ -3183,6 +3276,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
               readOnly={readOnly}
               nodePermission={nodePermission}
               tabTables={tabTables}
+              tabDetailTables={tabDetailTables}
               inlineDetailTables={detailLayoutMap}
               allDetailTables={allDetailTables}
               formulaFieldValueResolver={formulaFieldValueResolver}

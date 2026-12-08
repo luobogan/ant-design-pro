@@ -43,6 +43,10 @@ export interface TabEditorProps {
   onSettingsChange: (patch: Partial<TabGroupConfig>) => void;
   /** 编辑当前页签内容（切到该页签的独立画布） */
   onEditContent: () => void;
+  /** 初始化当前页签内容（主表字段 + 明细表标记 + 明细子画布） */
+  onInitializeContent?: () => void;
+  /** 清空当前页签内容（主表 + 明细表都置空） */
+  onClearContent?: () => void;
 }
 
 const TabEditor: React.FC<TabEditorProps> = ({
@@ -56,6 +60,8 @@ const TabEditor: React.FC<TabEditorProps> = ({
   onMove,
   onSettingsChange,
   onEditContent,
+  onInitializeContent,
+  onClearContent,
 }) => {
   const [renaming, setRenaming] = useState<number | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -186,6 +192,20 @@ const TabEditor: React.FC<TabEditorProps> = ({
           </Button>
         </Tooltip>
         <div style={{ flex: 1 }} />
+        {onClearContent && (
+          <Tooltip title="清空该页签的主表和明细表内容（不影响其它页签）">
+            <Button size="small" danger onClick={onClearContent}>
+              清空当前内容
+            </Button>
+          </Tooltip>
+        )}
+        {onInitializeContent && (
+          <Tooltip title="按当前表单字段初始化该页签的主表和明细表（已有内容会被覆盖）">
+            <Button size="small" onClick={onInitializeContent}>
+              初始化当前页签内容
+            </Button>
+          </Tooltip>
+        )}
         <Button size="small" type="primary" onClick={onEditContent}>
           编辑当前页签内容
         </Button>

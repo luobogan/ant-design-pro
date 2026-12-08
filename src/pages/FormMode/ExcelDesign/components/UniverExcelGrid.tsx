@@ -421,14 +421,22 @@ interface FieldMeta {
     const isFormulaTargetField = (
       fieldName: string,
       cfgMap?: Record<string, FormulaConfig[]> | null,
+      scanOtherCanvases = true,
     ): boolean => {
       const name = normalizeFormulaFieldName(fieldName);
       if (!name) return false;
       const hasInMap = (map?: Record<string, FormulaConfig[]> | null): boolean => Object.values(map || {}).some(
         (list) => list?.some((c) => formulaFieldNames(c).includes(name)),
       );
-      // 公式可能配在主表画布、目标字段却位于明细表/页签子画布：扫描全部存活实例
       if (hasInMap(cfgMap)) return true;
+      // 主表画布的公式目标字段可能位于明细表/页签子画布，需扫描全部存活实例；
+      // 但子画布（明细表/页签）是各自独立的数据，不能继承其它画布的（fx）标记。
+      if (!scanOtherCanvases) {
+        // 子画布自己的公式目标仍要显示（fx）：只取当前桥接的子画布配置，
+        // 不扫描主画布或其它页签/明细表，避免跨画布误标。
+        const activeGrid: any = (window as any)?.univerExcelGrid;
+        return !!(activeGrid?.isDetailCanvas && hasInMap(activeGrid?.formulaCfgMapRef?.current));
+      }
       if (hasInMap(getActiveFormulaCfgMap())) return true;
       return __univerActiveStack.some((inst) => hasInMap(inst?.formulaCfgMapRef?.current));
     };
@@ -438,7 +446,11 @@ interface FieldMeta {
     * - 标签(cellType=label)：标签文字，静态说明文本
     * - 字段(cellType=field)：图标 + ${字段名} 占位符，标记数据绑定；公式目标字段追加（fx）
     */
-    const getCellDisplayValue = (meta: FieldMeta, cfgMap?: Record<string, FormulaConfig[]> | null): string => {
+    const getCellDisplayValue = (
+      meta: FieldMeta,
+      cfgMap?: Record<string, FormulaConfig[]> | null,
+      scanOtherCanvasesOverride?: boolean,
+    ): string => {
     if (meta.cellType === 'detailTableMarker') {
       return meta.fieldLabel || `明细表${meta.detailTable ?? ''}`;
     }
@@ -459,7 +471,22 @@ interface FieldMeta {
     // 字段属性图标（参照 既有规范 viewAttr）：0=不显示🚫 1=只读🔒 3=必填⚠️；2=可编辑不额外加图标
     const attrIcon = meta.fieldAttr === 1 ? '🔒' : meta.fieldAttr === 3 ? '⚠️' : meta.fieldAttr === 0 ? '🚫' : '';
     const iconPart = [attrIcon, typeIcon].filter(Boolean).join(' ');
-    const fxSuffix = isFormulaTargetField(String(meta.fieldName || ''), cfgMap) ? '（fx）' : '';
+    // 按 cfgMap 反查所属实例，确定是主画布还是明细/页签子画布（模块级工具取不到组件 prop）。
+    // 子画布是独立数据，不能继承其它画布公式配置的（fx）标记。
+    const topInst = __univerActiveStack[__univerActiveStack.length - 1];
+    const ownerInst = cfgMap
+      ? __univerActiveStack.find((inst) => inst?.formulaCfgMapRef?.current === cfgMap)
+      : null;
+    // window 桥接的当前实例作为兜底（子画布初始化早于激活栈登记时栈可能为空）
+    const activeIsDetail = !!(window as any)?.univerExcelGrid?.isDetailCanvas;
+    const scanOtherCanvases = scanOtherCanvasesOverride !== undefined
+      ? scanOtherCanvasesOverride
+      : (ownerInst ? !ownerInst.isDetailCanvas : !(topInst?.isDetailCanvas || activeIsDetail));
+    const fxSuffix = isFormulaTargetField(
+      String(meta.fieldName || ''),
+      cfgMap,
+      scanOtherCanvases,
+    ) ? '（fx）' : '';
     const placeholder = `\${${meta.fieldName}}${fxSuffix}`;
     return iconPart ? `${iconPart} ${placeholder}` : placeholder;
     };
@@ -610,6 +637,11 @@ interface UniverExcelGridProps {
    * 并配合 FieldPalette 的 detailTableFilterIdx 只展示该明细表的字段。
    */
   isDetailCanvas?: boolean;
+  /**
+   * 是否继承其它画布（主画布）的公式目标标记（fx）。
+   * 明细表子画布属于同一份表单数据，应为 true（默认）；页签是独立数据，传 false。
+   */
+  inheritFormulaTargets?: boolean;
   /** 子画布模式下，仅渲染该序号对应的明细表字段（用于筛选 FieldPalette） */
   detailTableFilterIdx?: number;
   /**
@@ -651,8 +683,9 @@ const stableStringify = (obj: any): string => {
   }
 };
 
-// 剔除父组件注入的「子画布布局」（detailTables 明细表 / tabTables 页签独立表，由父组件维护，
-// 不属主表自保存内容），使自保存内容与回流 prop 在比较时只针对主表布局。
+// 剔除父组件注入的「子画布布局」（detailTables 明细表 / tabTables 页签独立表 /
+// tabDetailTables 页签各自的明细表，均由父组件维护，不属主表自保存内容），
+// 使自保存内容与回流 prop 在比较时只针对主表布局。
 //
 // ⚠️ 必须同时剔除 tabTables：父组件 handleLayoutChange 会把主画布数据包进
 //    {...data, detailTables, tabTables}，只剔除 detailTables 会导致自保存签名永远失配
@@ -660,7 +693,7 @@ const stableStringify = (obj: any): string => {
 //    → 保存出去的布局没有 fieldMeta（表现为「保存后字段全没了」）。
 const stripParentInjected = (obj: any): any => {
   if (!obj || typeof obj !== 'object') return obj;
-  const { detailTables, tabTables, ...rest } = obj;
+  const { detailTables, tabTables, tabDetailTables, ...rest } = obj;
   return rest;
 };
 
@@ -821,6 +854,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
   onDetailMarkerOpen,
   onDetailMarkerRemoved,
   isDetailCanvas,
+  inheritFormulaTargets = true,
   detailTableFilterIdx,
   onCellDoubleClick,
   ribbonOptions,
@@ -1874,7 +1908,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
       // - 标签(cellType=label)：写入标签文字，作为静态说明文本
       // - 字段(cellType=field)：写入 ${字段名} 占位符，标记数据绑定
       // 用本实例 formulaCfgMapRef 判定（fx），避免多画布激活栈指向别的实例
-      const displayValue = getCellDisplayValue(fieldMeta, formulaCfgMapRef.current);
+      const displayValue = getCellDisplayValue(fieldMeta, formulaCfgMapRef.current, inheritFormulaTargets);
       range.setValue(displayValue);
 
       // 2. 存储字段元数据到内存 Map（FRange 没有 setNote 方法）
@@ -2400,7 +2434,7 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
                   pendingRehome.push({ fromKey: `${row}_${col}`, meta: fieldMeta, fieldName: metaName });
                 } else {
                   // 同字段（仅图标/前缀差异，如只读🔒未刷新）或纯文本占位符被破坏 → 还原期望值，保留元数据
-                  const expected = getCellDisplayValue(fieldMeta);
+                  const expected = getCellDisplayValue(fieldMeta, formulaCfgMapRef.current, inheritFormulaTargets);
                   console.log(`[Save] 单元格 (${row}, ${col}) 值不匹配，还原为期望值: 实际值="${value}", 期望值="${expected}"`);
                   // 排队到扫描结束后统一写回，避免扫描中途派发命令污染 redi
                   pendingRestore.push({ row, col, expected });
@@ -6051,6 +6085,26 @@ const UniverExcelGrid: React.FC<UniverExcelGridProps> = ({
         insertFormula,
         getCellFormulaCfg,
         findFormulaCfgByFieldName,
+        /**
+         * 跨画布反查公式配置：主画布公式的目标字段可能位于明细表/页签，
+         * 子画布自己的配置表里没有该配置，需从激活实例栈里找到真正承载公式的画布。
+         */
+        findFormulaCfgAcrossCanvases: (fieldName: string) => {
+          const name = normalizeFormulaFieldName(fieldName);
+          if (!name) return null;
+          for (const inst of [...__univerActiveStack].reverse()) {
+            const map = inst?.formulaCfgMapRef?.current as Record<string, any[]> | undefined;
+            if (!map) continue;
+            for (const [key, list] of Object.entries(map)) {
+              if (!list?.length || !list.some((c: any) => formulaFieldNames(c).includes(name))) continue;
+              const [r, c] = key.split('_').map(Number);
+              if (!Number.isFinite(r) || !Number.isFinite(c)) continue;
+              const cur = inst.gridApi?.getCellFormulaCfg?.(r, c);
+              if (cur) return { row: r, col: c, ...cur, gridApi: inst.gridApi };
+            }
+          }
+          return null;
+        },
         setCellFormula,
         setCellFormulaList,
         setCellFormulaCfg,

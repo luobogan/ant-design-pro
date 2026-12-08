@@ -898,8 +898,16 @@ export const buildLayoutFieldValueResolver = (
 ): FormulaFieldValueResolver => {
   const coordByRef = new Map<string, string>();
   const register = (layout: any, scope: string, prefix: string) => {
-    const sheets = layout?.sheets || {};
-    const order: string[] = layout?.sheetOrder || Object.keys(sheets);
+    // 兼容两种布局形状：标准 {sheets:{...}} 与子画布回传的 parentData
+    // {Sheet1:{sheets:{...}}, cellData}（无顶层 sheets）。只认前者会让 dt{idx}::字段
+    // 解析不到坐标、公式按 0 计算（表现为「SUM 算不出来」）。
+    const root = layout?.sheets
+      ? layout
+      : (layout?.sheetName && layout?.[layout.sheetName]?.sheets)
+        ? layout[layout.sheetName]
+        : (layout?.cellData ? layout : null);
+    const sheets = root?.sheets || {};
+    const order: string[] = root?.sheetOrder || Object.keys(sheets);
     order.forEach((sid) => {
       const sheet = sheets[sid];
       if (!sheet) return;
