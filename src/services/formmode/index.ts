@@ -186,12 +186,12 @@ export const workflowBillApi = {
 
   /**
    * 获取下一个自增表名
-   * 规则：formtable_main_{N}，自动查询最大N值并累加
+   * 规则：flow→flowtable_main_{N}，mode→modetable_main_{N}，默认 formtable_main_{N}
    */
-  getNextTableName: async () => {
+  getNextTableName: async (source?: 'flow' | 'mode' | string) => {
     const response = await request<BladeResponse<string>>(
       `${FORM_DEFINITION_BASE_URL}/next-table-name`,
-      { method: 'GET' },
+      { method: 'GET', params: source ? { source } : undefined },
     );
     return response.data;
   },

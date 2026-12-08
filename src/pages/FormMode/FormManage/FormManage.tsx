@@ -184,9 +184,9 @@ const FormManageList: React.FC = () => {
     }
   };
 
-  // 新增
+  // 新增：直接进表设计器，表单建模的表使用 modetable_main_{N} 前缀
   const handleAdd = () => {
-    navigate(`/formmode/formmanage/aae?mode=add${selectedDirId ? `&dirId=${selectedDirId}` : ''}`);
+    navigate(`/formmode/tabledesign?source=mode${selectedDirId ? `&dirId=${selectedDirId}` : ''}`);
   };
 
   // 编辑 - 跳转到表设计器并回显数据

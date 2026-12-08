@@ -252,6 +252,11 @@ const TableDesign: React.FC<TableDesignProps> = ({
   const [searchParams] = useSearchParams();
   // 内嵌模式下由 props 传入表单ID，否则沿用 URL 上的 ?id=
   const resolvedId = formIdProp ?? searchParams.get('id') ?? null;
+  // 来源：flow=流程设计（flowtable_main_），mode=表单建模（modetable_main_）
+  const tableSource = searchParams.get('source') || '';
+  const tablePrefix = tableSource === 'flow'
+    ? 'flowtable_main_'
+    : tableSource === 'mode' ? 'modetable_main_' : 'formtable_main_';
   const [saving, setSaving] = useState(false);
   const [hasTableData, setHasTableData] = useState(false);
   const [tableDataCount, setTableDataCount] = useState(0);
@@ -564,14 +569,14 @@ const TableDesign: React.FC<TableDesignProps> = ({
   useEffect(() => {
     const formId = resolvedId;
     if (!formId) {
-      // 新建模式：自动获取自增表名
-      formApi.getNextTableName().then((name) => {
+      // 新建模式：按来源自动获取自增表名
+      formApi.getNextTableName(tableSource || undefined).then((name) => {
         setTableConfig(prev => ({ ...prev, tableName: name }));
       }).catch((err) => {
         console.error('获取表名失败:', err);
       });
     }
-  }, [resolvedId]);
+  }, [resolvedId, tableSource]);
 
   // 加载已有表单列表（新建表单选主表、外键配置选主表共用）
   useEffect(() => {
@@ -2394,7 +2399,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
                   style={{ backgroundColor: '#f5f5f5' }}
                 />
                 <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
-                  命名规则：formtable_main_{'{'}N{'}'}，N 自动累加
+                  命名规则：{tablePrefix}{'{'}N{'}'}，N 按来源自动累加
                 </div>
               </Col>
               <Col span={8}>

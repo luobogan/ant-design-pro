@@ -9,7 +9,7 @@ import { workflowBillApi, fieldDefinitionApi } from '@/services/formmode';
  * 与「路径类型」的 WorkflowTypeAddModal 同一套交互：点「+」就地弹出小窗，不跳转页面。
  *
  * 行为：
- *   1) 数据库表名由后端按 formtable_main_{N} 规则自动生成（getNextTableName），界面不暴露；
+ *   1) 数据库表名由后端按流程设计前缀 flowtable_main_{N} 自动生成（getNextTableName），界面不暴露；
  *   2) 可选「从已有表单复制」：选定来源表单后，把其字段定义复制到新表单，并同步物理表；
  *   3) 创建成功后回传新表单 id，由父级刷新下拉并自动选中。
  *
@@ -110,7 +110,7 @@ const WorkflowFormAddModal: React.FC<WorkflowFormAddModalProps> = ({
     setSubmitting(true);
     try {
       // 1) 表名按规则自动生成，不展示给用户
-      const nameRes: any = await workflowBillApi.getNextTableName();
+      const nameRes: any = await workflowBillApi.getNextTableName('flow');
       const rawName: any = pickPayload(nameRes);
       const tableName = typeof rawName === 'string' ? rawName : rawName?.tableName;
       if (!tableName) throw new Error('自动生成表名失败');
