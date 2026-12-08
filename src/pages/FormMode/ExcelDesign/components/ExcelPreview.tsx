@@ -1653,21 +1653,26 @@ const SheetPreviewForm: React.FC<{
           {Array.from({ length: model.rowCount }, (_, ri) => model.startRow + ri)
             .filter((r) => tabRow == null || r === tabRow || !!model.grid[r])
             .map((r, ri) => {
-            // 页签行不再整行替换：只替换 tabCol 所在单元格，B6/D6 等同行的标签/字段照常渲染。
+            // 页签行整行独占：页签条 + 当前页签内容纵向排版，同行其它格子跳过，
+            // 避免页签条与「经办分部/经办部门」等字段挤在同一行。
+            const isTabRow = tabRow != null && r === tabRow;
             return (
-              <tr key={r} style={{ height: sheet.rowData?.[String(r)]?.h ? `${sheet.rowData[String(r)].h}px` : undefined }}>
+              <tr key={r} style={{ height: isTabRow ? undefined : (sheet.rowData?.[String(r)]?.h ? `${sheet.rowData[String(r)].h}px` : undefined) }}>
                 {Array.from({ length: model.colCount }).map((_, ci) => {
                   const c = model.startCol + ci;
+                  // 页签行只渲染整行 td 一次，其余列跳过
+                  if (isTabRow && c !== (tabCol ?? model.startCol)) return null;
                   const key = `${r}_${c}`;
                   if (model.covered.has(key)) return null; // 被合并单元格覆盖，跳过
                   const merge = model.mergeMap.get(key);
                   const cell = model.grid[r]?.[c];
 
                   // 页签元素格：只替换这一个单元格，同行其它标签/字段继续按正常网格渲染。
-                  if (tabRow != null && tabCol != null && r === tabRow && c === tabCol) {
+                  if (isTabRow && c === (tabCol ?? model.startCol)) {
                     return (
                       <td
                         key={c}
+                        colSpan={model.colCount}
                         style={{
                           ...cellBorderToCss(cell?.s?.bd, showGridlines),
                           padding: 0,
@@ -1676,15 +1681,13 @@ const SheetPreviewForm: React.FC<{
                           whiteSpace: 'normal',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'stretch', width: 'max-content', minWidth: '100%' }}>
-                          <TabHeader
-                            tabCfg={tabCfg}
-                            group={tabGroup}
-                            activeTab={activeTab}
-                            onChange={setActiveTab}
-                            inline
-                          />
-                          <div style={{ flex: '0 0 auto', maxWidth: 420, overflowX: 'auto', overflowY: 'hidden' }}>
+                        <TabHeader
+                          tabCfg={tabCfg}
+                          group={tabGroup}
+                          activeTab={activeTab}
+                          onChange={setActiveTab}
+                        />
+                        <div style={{ width: '100%', overflowX: 'auto', overflowY: 'hidden' }}>
                             {tabGroup && (
                               activeTabLayout ? (
                                 <TabContentBlock
@@ -1724,7 +1727,6 @@ const SheetPreviewForm: React.FC<{
                                 </div>
                               )
                             )}
-                          </div>
                         </div>
                       </td>
                     );
