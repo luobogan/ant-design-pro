@@ -27,6 +27,7 @@ import { listModeDirs, moveFormsToDir, type ModeDir } from '@/services/formmode/
 import FormDirTree from './components/FormDirTree';
 import type { WorkflowBill, PageParams } from '@/services/formmode/typings';
 import AuthSchemeDrawer from '@/pages/FormMode/FormRight/AuthSchemeDrawer';
+import FormVersionDrawer from './components/FormVersionDrawer';
 
 const { Search } = Input;
 
@@ -47,6 +48,10 @@ const FormManageList: React.FC = () => {
   const [rightVisible, setRightVisible] = useState(false);
   const [rightFormId, setRightFormId] = useState<string>();
   const [rightFormName, setRightFormName] = useState<string>();
+  // 版本管理抽屉状态
+  const [versionVisible, setVersionVisible] = useState(false);
+  const [versionFormId, setVersionFormId] = useState<string>();
+  const [versionFormName, setVersionFormName] = useState<string>();
   const [formManagePermission, setFormManagePermission] = useState<FormManagePermission>({ all: true, formIds: [], rightTypes: [], formRights: {} });
   const [selectedDirId, setSelectedDirId] = useState<string | undefined>();
   const [movingFormId, setMovingFormId] = useState<string | undefined>();
@@ -516,6 +521,17 @@ const FormManageList: React.FC = () => {
               权限
             </Button>
           )}
+          <Button
+            type="link"
+            size="small"
+            onClick={() => {
+              setVersionFormId(String(record.id));
+              setVersionFormName(record.formName);
+              setVersionVisible(true);
+            }}
+          >
+            版本
+          </Button>
           {hasPermission('formmanage_aae', record.id) && (
             <Button type="link" size="small" onClick={() => setMovingFormId(String(record.id))}>
               移动到目录
@@ -715,6 +731,14 @@ const FormManageList: React.FC = () => {
         formName={rightFormName}
         open={rightVisible}
         onClose={() => setRightVisible(false)}
+      />
+
+      {/* 表单结构版本：历史列表、差异对比、回滚与变更日志 */}
+      <FormVersionDrawer
+        formId={versionFormId}
+        formName={versionFormName}
+        open={versionVisible}
+        onClose={() => setVersionVisible(false)}
       />
     </PageContainer>
   );

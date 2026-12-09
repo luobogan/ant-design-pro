@@ -50,7 +50,13 @@ export const saveModeDirAuth = async (dirId: string, auths: ModeDirAuth[]) => {
 
 export const getFormDir = async (formId: string): Promise<string | undefined> => {
   const res: any = await request(`${BASE}/form/${formId}`, { method: 'GET' });
-  return res?.data === null || res?.data === undefined ? undefined : String(res.data);
+  const data = res?.data;
+  if (data === null || data === undefined) return undefined;
+  // 后端「暂无承载数据」时可能返回 {}，String 化会变成 "[object Object]" 显示在选择框上。
+  // 只接受标量 id（字符串/数字），对象/数组一律视为未分配目录。
+  if (typeof data === 'object') return undefined;
+  const id = String(data);
+  return id === '' || id === 'null' || id === 'undefined' ? undefined : id;
 };
 
 export const moveFormToDir = async (formId: string, dirId?: string) => {
