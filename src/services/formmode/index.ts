@@ -109,10 +109,11 @@ export const workflowBillApi = {
   /**
    * 创建表单
    */
-  create: async (data: WorkflowBillFormData) => {
+  create: async (data: WorkflowBillFormData, skipVersion = false) => {
     const response = await request<BladeResponse<WorkflowBill>>(FORM_DEFINITION_BASE_URL, {
       method: 'POST',
       data,
+      params: skipVersion ? { skipVersion: true } : undefined,
     });
     return response.data;
   },
@@ -120,12 +121,13 @@ export const workflowBillApi = {
   /**
    * 更新表单
    */
-  update: async (id: string, data: WorkflowBillFormData) => {
+  update: async (id: string, data: WorkflowBillFormData, skipVersion = false) => {
     const response = await request<BladeResponse<WorkflowBill>>(
       `${FORM_DEFINITION_BASE_URL}/${id}`,
       {
         method: 'PUT',
         data,
+        params: skipVersion ? { skipVersion: true } : undefined,
       },
     );
     return response.data;
@@ -471,10 +473,11 @@ export const fieldDefinitionApi = {
   /**
    * 创建字段
    */
-  create: async (data: FieldDefinitionFormData) => {
+  create: async (data: FieldDefinitionFormData, skipVersion = false) => {
     const response = await request<BladeResponse<FieldDefinition>>(FIELD_DEFINITION_BASE_URL, {
       method: 'POST',
       data: buildFieldPayload(data),
+      params: skipVersion ? { skipVersion: true } : undefined,
     });
     return response.data;
   },
@@ -482,12 +485,13 @@ export const fieldDefinitionApi = {
   /**
    * 更新字段
    */
-  update: async (id: string, data: FieldDefinitionFormData) => {
+  update: async (id: string, data: FieldDefinitionFormData, skipVersion = false) => {
     const response = await request<BladeResponse<FieldDefinition>>(
       `${FIELD_DEFINITION_BASE_URL}/${id}`,
       {
         method: 'PUT',
         data: buildFieldPayload(data, id),
+        params: skipVersion ? { skipVersion: true } : undefined,
       },
     );
     return response.data;
@@ -496,9 +500,10 @@ export const fieldDefinitionApi = {
   /**
    * 删除字段
    */
-  delete: async (id: string) => {
+  delete: async (id: string, skipVersion = false) => {
     return request(`${FIELD_DEFINITION_BASE_URL}/${id}`, {
       method: 'DELETE',
+      params: skipVersion ? { skipVersion: true } : undefined,
     });
   },
 
@@ -1038,7 +1043,7 @@ export const browserApi = {
 
 /**
  * 既有规范 表单导入 API
- * 对应后端 LegacyFormImportController（/form-definition/既有规范）
+ * 对应后端 LegacyFormImportController（/form-definition/legacy）
  */
 export const legacyImportApi = {
   /**
@@ -1046,7 +1051,7 @@ export const legacyImportApi = {
    */
   listForms: async () => {
     const response = await request<BladeResponse<Array<Record<string, any>>>>(
-      `${FORM_DEFINITION_BASE_URL}/既有规范/forms`,
+      `${FORM_DEFINITION_BASE_URL}/legacy/forms`,
       { method: 'GET' },
     );
     return response.data;
@@ -1058,7 +1063,7 @@ export const legacyImportApi = {
    */
   importForms: async (legacyFormIds: number[]) => {
     const response = await request<BladeResponse<Array<Record<string, any>>>>(
-      `${FORM_DEFINITION_BASE_URL}/既有规范/import`,
+      `${FORM_DEFINITION_BASE_URL}/legacy/import`,
       {
         method: 'POST',
         data: { legacyFormIds },

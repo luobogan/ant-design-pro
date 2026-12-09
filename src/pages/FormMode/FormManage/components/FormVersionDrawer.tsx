@@ -20,6 +20,7 @@ import {
   listFormVersionLogs,
   listFormVersions,
   rollbackFormVersion,
+  type FormFieldChange,
   type FormVersion,
   type FormVersionDiff,
   type FormVersionDiffEntry,
@@ -183,6 +184,13 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
       },
     },
     { title: '变更摘要', dataIndex: 'changeSummary', ellipsis: true },
+    {
+      title: '变化字段',
+      dataIndex: 'changedFields',
+      ellipsis: true,
+      render: (fields: FormFieldChange[]) =>
+        (fields || []).map((f) => f.fieldLabel || f.fieldName).join('、') || '-',
+    },
     { title: '操作人', dataIndex: 'operatorName', width: 110 },
     { title: '变更时间', dataIndex: 'createTime', width: 170 },
     {
@@ -312,7 +320,7 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
                     loading={versionLoading}
                     columns={versionColumns}
                     dataSource={versions}
-                    scroll={{ x: 760 }}
+                    scroll={{ x: 900 }}
                     pagination={{
                       current: versionPage.current,
                       pageSize: versionPage.pageSize,
@@ -405,15 +413,52 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
         open={detailOpen}
         onCancel={() => setDetailOpen(false)}
         footer={null}
-        width={520}
+        width={720}
         destroyOnHidden
       >
-        <Descriptions size="small" column={1} bordered>
-          <Descriptions.Item label="变更类型">{detail?.changeType || '-'}</Descriptions.Item>
-          <Descriptions.Item label="变更摘要">{detail?.changeSummary || '-'}</Descriptions.Item>
-          <Descriptions.Item label="操作人">{detail?.operatorName || '-'}</Descriptions.Item>
-          <Descriptions.Item label="变更时间">{detail?.createTime || '-'}</Descriptions.Item>
-        </Descriptions>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Descriptions size="small" column={1} bordered>
+            <Descriptions.Item label="变更类型">{detail?.changeType || '-'}</Descriptions.Item>
+            <Descriptions.Item label="变更摘要">{detail?.changeSummary || '-'}</Descriptions.Item>
+            <Descriptions.Item label="操作人">{detail?.operatorName || '-'}</Descriptions.Item>
+            <Descriptions.Item label="变更时间">{detail?.createTime || '-'}</Descriptions.Item>
+          </Descriptions>
+          {(detail?.changedFields || []).length > 0 ? (
+            <Table
+              size="small"
+              rowKey={(row) => `${row.fieldName}-${row.detailTable}`}
+              dataSource={detail?.changedFields || []}
+              pagination={false}
+              scroll={{ x: 640 }}
+              columns={[
+                {
+                  title: '字段',
+                  dataIndex: 'fieldLabel',
+                  render: (_: any, row: FormFieldChange) => `${row.fieldLabel || row.fieldName}（${row.fieldName}）`,
+                },
+                {
+                  title: '动作',
+                  dataIndex: 'changeType',
+                  width: 80,
+                  render: (value: string) => {
+                    const meta = DIFF_LABEL[value] || { color: 'default', text: value };
+                    return <Tag color={meta.color}>{meta.text}</Tag>;
+                  },
+                },
+                {
+                  title: '变化属性',
+                  dataIndex: 'changes',
+                  render: (changes: any[]) =>
+                    (changes || [])
+                      .map((c) => `${c.propertyLabel}: ${c.oldValue ?? '-'} → ${c.newValue ?? '-'}`)
+                      .join('；') || '-',
+                },
+              ]}
+            />
+          ) : (
+            <div style={{ textAlign: 'center', color: '#999', padding: 16 }}>本次保存没有字段值变化</div>
+          )}
+        </Space>
       </Modal>
     </>
   );
