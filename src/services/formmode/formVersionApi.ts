@@ -23,14 +23,30 @@ export interface PageResult<T> {
 	total: number;
 }
 
+export interface FormFieldPropertyChange {
+  property: string;
+  propertyLabel: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface FormFieldChange {
+  fieldName: string;
+  fieldLabel: string;
+  changeType: 'added' | 'removed' | 'changed' | string;
+  detailTable: number;
+  changes: FormFieldPropertyChange[];
+}
+
 export interface FormVersion {
-	id: string;
+  id: string;
 	formId: string;
 	versionNo: number;
 	versionLabel: string;
 	changeType: 'CREATE' | 'UPDATE' | 'ROLLBACK' | 'MANUAL' | string;
-	changeSummary: string;
-	operatorId: string;
+  changeSummary: string;
+  changedFields: FormFieldChange[];
+  operatorId: string;
 	operatorName: string;
 	createTime: string;
 }
@@ -91,6 +107,19 @@ export function diffFormVersions(fromId: string, toId: string) {
 
 export function rollbackFormVersion(versionId: string) {
 	return unwrap<boolean>(request(`${BASE}/${versionId}/rollback`, { method: 'POST' }));
+}
+
+/**
+ * 一次「保存表单设置」完成后统一捕获版本。
+ * 逐字段保存时通过 skipVersion=true 抑制字段级捕获，最后调用本接口只生成一个版本。
+ */
+export function captureFormVersion(formId: string, summary?: string) {
+	return unwrap<boolean>(
+		request(`${BASE}/capture/${formId}`, {
+			method: 'POST',
+			params: summary ? { summary } : undefined,
+		}),
+	);
 }
 
 export function listFormVersionLogs(formId: string, current = 1, size = 20, action?: string) {

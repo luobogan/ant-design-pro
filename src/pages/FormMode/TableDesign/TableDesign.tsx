@@ -39,6 +39,7 @@ import {
 } from 'antd';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formApi, fieldApi, fieldOptionApi, workflowBillApi } from '@/services/formmode';
+import { captureFormVersion } from '@/services/formmode/formVersionApi';
 import { formForeignKeyApi, formIndexApi } from '@/services/formmode/dbConfigApi';
 import { getFormDir, listModeDirs, moveFormToDir, type ModeDir } from '@/services/formmode/modeDirApi';
 import type {
@@ -2043,7 +2044,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           description: tableConfig.description,
           status: tableConfig.status,
           detailTableCount: detailCount,
-        } as any);
+        } as any, true);
         formId = result.id;
         setTableConfig(prev => ({ ...prev, id: formId }));
         if (selectedDirId) {
@@ -2057,7 +2058,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
           description: tableConfig.description,
           status: tableConfig.status,
           detailTableCount: detailCount,
-        } as any);
+        } as any, true);
         message.success('表单更新成功');
       }
 
@@ -2096,9 +2097,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
         console.log('[TableDesign] 保存主表字段:', field.fieldName, '| id:', field.id || '新增', '| isMain:', fieldData.isMain);
         try {
           if (field.id) {
-            await fieldApi.update(field.id, fieldData);
+            await fieldApi.update(field.id, fieldData, true);
           } else {
-            const created = await fieldApi.create(fieldData);
+            const created = await fieldApi.create(fieldData, true);
             if (created && created.id) field.id = created.id; // 捕获新ID，供选项保存使用
           }
           savedMainCount++;
@@ -2135,9 +2136,9 @@ const TableDesign: React.FC<TableDesignProps> = ({
               if (originalDetailTable !== undefined && originalDetailTable !== null && originalDetailTable !== 0) {
                 fieldData.detailTable = originalDetailTable;
               }
-              await fieldApi.update(field.id, fieldData);
+              await fieldApi.update(field.id, fieldData, true);
             } else {
-              const created = await fieldApi.create(fieldData);
+              const created = await fieldApi.create(fieldData, true);
               if (created && created.id) field.id = created.id; // 捕获新ID，供选项保存使用
             }
             savedDetailCount++;
@@ -2342,6 +2343,14 @@ const TableDesign: React.FC<TableDesignProps> = ({
       } catch (error) {
         console.error('同步数据库表失败:', error);
         message.warning('表单定义已保存，但数据库表同步失败，请手动同步');
+      }
+      // 6. 一次表单设置保存只在全部字段/选项/索引处理完成后生成一个版本
+      if (formId) {
+        try {
+          await captureFormVersion(formId, '保存表单结构');
+        } catch (versionError) {
+          console.error('[TableDesign] 记录表单结构版本失败:', versionError);
+        }
       }
       // 从流程设计新标签页进入：新建成功后回传表单信息，父页面自动刷新并选中
       if (searchParams.get('from') === 'workflow' && formId) {

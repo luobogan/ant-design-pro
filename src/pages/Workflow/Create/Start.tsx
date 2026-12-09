@@ -607,7 +607,9 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         dataId: dataId || savedDataId || undefined,
         // 草稿续填提交：把草稿实例原地提升为正式运行实例（复用同一行，避免唯一键冲突）
         draftInstId: draftInstId || undefined,
-        title: def?.name,
+        // 不要写死 def.name：后端 resolveTitle 会按流程级标题设置（标题字段/自定义模板/
+        // 节点标题模板）生成实例标题，仅当都没配时才回退流程名。前端传死流程名会让这些配置全部失效。
+        title: undefined,
         starter: userId,
         fieldValues: payload,
         variables: payload,
