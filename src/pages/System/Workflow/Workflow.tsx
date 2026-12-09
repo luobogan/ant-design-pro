@@ -1,9 +1,9 @@
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 import { history, useRequest } from '@umijs/max';
-import { Button, message, Modal, Tag, Upload, Input, Space, Dropdown } from 'antd';
+import { Button, message, Modal, Tag, Upload, Input, Space, Dropdown, Select } from 'antd';
 import React, { useMemo, useState, useRef } from 'react';
 import * as workflowApi from '@/services/workflow';
 import { workflowBrowserApi, FormFieldOption } from '@/services/workflow';
@@ -57,6 +57,10 @@ const Workflow: React.FC = () => {
   const [importing, setImporting] = useState(false);
   // 表格实例引用：导入成功后重置搜索条件（避免客户端 search 过滤把新行挡掉）
   const actionRef = useRef<any>(null);
+  // 导出 BPMN：工具栏「导出」按钮 -> 选择流程 -> 下载 .bpmn（与「导入」对称）
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportId, setExportId] = useState<string | undefined>(undefined);
+  const [exporting, setExporting] = useState(false);
 
   // 列表：全局拦截器返回 ApiResponse 包装体，用 data?.data 取数组（兼容后端直接返回数组的情况）
   const { data, loading, refresh } = useRequest(() => workflowApi.listDefinitions());
@@ -154,6 +158,13 @@ const Workflow: React.FC = () => {
             onClick: () => history.push(`/formmode/workflowdesign?defId=${record.id}`),
           });
         }
+        // 导出 BPMN：与工具栏导入对称，直接下载该行流程定义（只读，无需额外权限位）
+        menuItems.push({
+          key: 'export-bpmn',
+          label: '导出 BPMN',
+          icon: <DownloadOutlined />,
+          onClick: () => downloadBpmn(record),
+        });
         if (hasPerm('workflow_delete')) {
           menuItems.push({ key: 'delete', label: '删除', danger: true, onClick: () => handleRemove(record) });
         }
@@ -288,6 +299,33 @@ const Workflow: React.FC = () => {
     }
   };
 
+  /** 调后端取 BPMN XML 并触发浏览器下载；文件名用 procKey，无则用流程名 */
+  const downloadBpmn = async (def: WorkflowDef) => {
+    if (!def.id) return;
+    setExporting(true);
+    try {
+      const res = await workflowApi.getBpmn(def.id);
+      const xml = res?.data;
+      if (!xml || typeof xml !== 'string') {
+        throw new Error(res?.msg || 'BPMN XML 为空');
+      }
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${def.procKey || def.name || 'workflow'}.bpmn`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      message.success('已导出 BPMN');
+    } catch (e: any) {
+      message.error('导出失败：' + (e?.message || '未知错误'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleSaveAsNewVersion = async (id: number) => {
     try {
       await workflowApi.saveAsNewVersion(id);
@@ -331,6 +369,16 @@ const Workflow: React.FC = () => {
             onClick={() => setImportOpen(true)}
           >
             导入
+          </Button>,
+          <Button
+            key="export"
+            icon={<DownloadOutlined />}
+            onClick={() => {
+              setExportId(undefined);
+              setExportOpen(true);
+            }}
+          >
+            导出
           </Button>,
           <Button key="refresh" onClick={refresh}>
             刷新
@@ -440,6 +488,43 @@ const Workflow: React.FC = () => {
           </Upload>
           <div style={{ color: '#999', fontSize: 12 }}>
             导入将新建一个版本=1 的草稿流程，并自动解析 wf: 扩展配置节点操作者 / 操作菜单 / 字段权限。
+          </div>
+        </Space>
+      </Modal>
+
+      {/* 导出 BPMN：选择流程 -> 调后端 /definition/{id}/bpmn -> 浏览器下载 .bpmn */}
+      <Modal
+        title="导出流程 (BPMN)"
+        open={exportOpen}
+        onOk={async () => {
+          const def = defs.find((d) => String(d.id) === String(exportId));
+          if (!def) {
+            message.warning('请选择要导出的流程');
+            return;
+          }
+          await downloadBpmn(def);
+          setExportOpen(false);
+        }}
+        onCancel={() => setExportOpen(false)}
+        confirmLoading={exporting}
+        okText="导出"
+        destroyOnHidden
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+          <Select
+            showSearch
+            placeholder="请选择流程"
+            style={{ width: '100%' }}
+            value={exportId}
+            onChange={setExportId}
+            optionFilterProp="label"
+            options={defs.map((d) => ({
+              value: String(d.id),
+              label: `${d.name}（${d.procKey || '无Key'} · v${d.version}）`,
+            }))}
+          />
+          <div style={{ color: '#999', fontSize: 12 }}>
+            导出为 .bpmn 文件（含 wf: 扩展的节点/操作者/菜单/权限配置），可用「导入」原样还原。
           </div>
         </Space>
       </Modal>
