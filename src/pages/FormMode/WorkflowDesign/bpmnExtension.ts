@@ -27,6 +27,8 @@ export interface WfOperator {
   levelMax?: string;
   signOrder?: string;
   batchNo?: string;
+  /** E9 签字顺序值 0-999.99（依次审批时决定派单先后） */
+  signSortValue?: string;
   groupName?: string;
   canView?: string;
   conditionJson?: string;
@@ -245,6 +247,7 @@ export const getWfNodeExt = (element: any): WfNodeExt | null => {
     levelMax: str(o.levelMax),
     signOrder: str(o.signOrder),
     batchNo: str(o.batchNo),
+    signSortValue: str(o.signSortValue),
     groupName: str(o.groupName),
     canView: str(o.canView),
     conditionJson: str(o.conditionJson),
@@ -473,6 +476,7 @@ const buildOperators = (moddle: any, ops?: WfOperator[]) =>
       levelMax: o.levelMax,
       signOrder: o.signOrder,
       batchNo: o.batchNo,
+      signSortValue: o.signSortValue,
       groupName: o.groupName,
       canView: o.canView,
       conditionJson: o.conditionJson,

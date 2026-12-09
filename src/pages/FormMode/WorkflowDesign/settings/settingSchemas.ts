@@ -197,7 +197,7 @@ export const ADVANCED_SETTINGS_FIELDS: FormField[] = [
   json('plan', '流程计划', 'JSON 对象：计划节点与触发规则'),
   json('number', '流程编号', 'JSON 对象：复用 odoc 编号规则配置'),
   json('createDoc', '流程创建文档', 'JSON 对象：建文设置'),
-  json('subflow', '子流程', 'JSON 对象：子流程触发与回写规则'),
+  json('subflow', '子流程', '仅存档兼容，运行期不读取；实际生效配置在「节点信息 → 子流程设置」'),
   json('displayLinkage', '显示属性联动', 'JSON 对象'),
   json('fieldLinkage', '字段联动', 'JSON 对象'),
   json('fieldGroup', '字段分组', 'JSON 对象：分组键与字段清单'),
@@ -319,9 +319,9 @@ export const ADVANCED_TAB_GROUPS: AdvancedTabDef[] = [
   },
   {
     key: 'subflow',
-    label: '子流程',
+    label: '子流程（仅存档，实际配置在节点信息的子流程设置）',
     fields: [
-      sw('subflowEnabled', '启用子流程'),
+      sw('subflowEnabled', '启用子流程', '仅存档兼容，运行期不读取；请到「节点信息 → 子流程设置」配置触发/字段映射/数据汇总'),
       num('subflowTriggerMode', '触发模式', [
         { value: 'same', label: '触发相同流程' },
         { value: 'different', label: '触发不同流程' },

@@ -1,5 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Result, Spin } from 'antd';
+import { Button, Modal, Result, Spin } from 'antd';
+import { getFormLayout } from '@/services/formmode/formLayoutApi';
 import ExcelPreview, { NodePermissionResolver } from './ExcelPreview';
 import ProcessNumberControl from './ProcessNumberControl';
 import { collectFieldValues, expandInitialValues } from '../utils/collectFieldValues';
@@ -164,10 +165,12 @@ export interface ApprovalFormRenderProps {
   onSubmit?: (values: Record<string, any>, fieldValues: Record<string, any>) => void;
 }
 
-/** 命令式句柄：外层用自绘按钮触发与内置按钮同样的必填校验 */
+  /** 命令式句柄：外层用自绘按钮触发与内置按钮同样的必填校验 */
 export interface ApprovalFormHandle {
   /** 跑布局级必填校验；通过则回调 onSubmit(values) */
   submit: () => void;
+  /** 打开打印预览（用已配置的打印布局 layouttype=4 渲染；无打印布局时回退屏显布局） */
+  print: () => void;
 }
 
 const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalFormRenderProps>(({
@@ -186,13 +189,27 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
 }, ref) => {
   /** 内层 ExcelPreview 的命令式句柄（ref.submit → 必填校验 → onSubmit 回调） */
   const previewRef = useRef<any>(null);
-  useImperativeHandle(ref, () => ({ submit: () => previewRef.current?.submit?.() }), []);
   const [layoutData, setLayoutData] = useState<any>(null);
   const [nodePermission, setNodePermission] = useState<NodePermissionResolver | undefined>(undefined);
   const [values, setValues] = useState<Record<string, any>>({});
   const [pkgNodeKey, setPkgNodeKey] = useState<string | undefined>();
   /** 渲染包里的表单ID（workflow_bill.id）：自定义函数按表单作用域加载的依据 */
   const [pkgFormId, setPkgFormId] = useState<string | undefined>(undefined);
+  /** 节点表单页边距 / 移动模板（来自渲染包 settings.formContent） */
+  const [formMargin, setFormMargin] = useState<any>(undefined);
+  const [mobileTemplate, setMobileTemplate] = useState<any>(undefined);
+  /** 打印预览：用已配置的打印布局（layouttype=4）只读渲染 */
+  const [printOpen, setPrintOpen] = useState(false);
+  const [printLayoutData, setPrintLayoutData] = useState<any>(null);
+  // 命令式句柄必须在 state 声明之后（否则 TDZ：Cannot access 'layoutData' before initialization）
+  useImperativeHandle(ref, () => ({
+    submit: () => previewRef.current?.submit?.(),
+    print: () => {
+      // 打印布局在 applyPkg 时已异步取好；若取不到则回退屏显布局，保证能打印
+      setPrintLayoutData(printLayoutData || layoutData);
+      setPrintOpen(true);
+    },
+  }), [layoutData, printLayoutData]);
   // 自定义函数（workflow_formula）：随表单作用域加载，供预览渲染与提交载荷求值
   const customFns = useCustomFunctionResolver(pkgFormId);
   const [loading, setLoading] = useState(true);
@@ -220,6 +237,8 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
         return;
       }
       setPkgNodeKey(pkg.nodeKey);
+      setFormMargin(pkg.formMargin || undefined);
+      setMobileTemplate(pkg.mobileTemplate || undefined);
       // 渲染包带 formId（workflow_bill.id）：用于按表单作用域加载自定义函数
       setPkgFormId(pkg.formId ? String(pkg.formId) : undefined);
       onPackageRef.current?.(pkg);
@@ -230,6 +249,14 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
         layout = null;
       }
       setLayoutData(layout);
+      // 打印布局（layouttype=4）：异步取，取不到/类型不为4时保持 null（打印回退屏显布局）
+      setPrintLayoutData(null);
+      if (pkg.formId && pkg.nodeKey) {
+        getFormLayout(String(pkg.formId), 4, pkg.nodeKey).then((res: any) => {
+          if (!alive || res?.data?.layoutType !== 4 || !res.data.layoutJson) return;
+          try { setPrintLayoutData(JSON.parse(res.data.layoutJson)); } catch { /* 忽略坏 JSON */ }
+        }).catch(() => { /* 打印布局可选，失败静默回退 */ });
+      }
       // 明细表「显示时」字段筛选：隐藏不匹配规则的明细行（不影响原始 dataJson 之外的数据）
       setValues(applyDetailFilter(pkg.dataJson, pkg.detailFilters, layout));
       // 构建节点权限解析器：B5 行级按「scope|field」登记，解析时 dt{idx}_r{row} → dt{idx} → main 回退
@@ -389,6 +416,8 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       defId={previewDefId}
       formId={previewFormId ?? pkgFormId}
       taskId={taskId}
+      formMargin={formMargin}
+      forcedViewMode={mobileTemplate?.templateName ? 'mobile' : undefined}
       // 快照可能是坐标键（Excel 路径）或字段名键（旧 FieldRenderer/测试页场景表单），
       // 后者补成坐标键才能回显
       initialValues={initialValues}
@@ -407,6 +436,50 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
         onSubmit?.(vals, collectFieldValues(layoutData, vals, customFns));
       }}
     />
+
+    {/* 打印预览：用已配置的打印布局（layouttype=4）只读渲染；无打印布局时回退屏显布局。
+        值桥接：屏显布局坐标键 → 字段名 → 打印布局坐标键，避免打印视图空白。 */}
+    <Modal
+      title={printLayoutData ? '打印预览（打印布局）' : '打印预览（显示布局，未配置打印布局）'}
+      open={printOpen}
+      onCancel={() => setPrintOpen(false)}
+      width={900}
+      footer={[
+        <Button key="close" onClick={() => setPrintOpen(false)}>关闭</Button>,
+        <Button key="print" type="primary" onClick={() => window.print()}>打印</Button>,
+      ]}
+    >
+      <style>{`
+        @media print {
+          body > *:not(.ant-modal-root) { display: none !important; }
+          .ant-modal-root, .ant-modal-wrap, .ant-modal, .ant-modal-content { display: block !important; position: static !important; }
+          .ant-modal-mask, .ant-modal-close, .ant-modal-footer, .ant-modal-header { display: none !important; }
+          .ant-modal-body { padding: 0 !important; max-height: none !important; overflow: visible !important; }
+        }
+      `}</style>
+      {printLayoutData ? (
+        <ExcelPreview
+          key="print-view"
+          layoutData={printLayoutData}
+          open
+          standalone
+          hideHeader
+          readOnly
+          interactive={false}
+          nodeId={nodeKey || pkgNodeKey}
+          instanceId={instanceId}
+          defId={previewDefId}
+          formId={previewFormId ?? pkgFormId}
+          initialValues={expandInitialValues(
+            printLayoutData,
+            { ...values, ...collectFieldValues(layoutData, values, customFns) },
+          )}
+          title="打印预览"
+        />
+      ) : (
+        <div style={{ color: 'var(--th-text-secondary, #666)' }}>当前节点未配置打印布局，将按显示布局打印。</div>
+      )}
+    </Modal>
     </>
   );
 });

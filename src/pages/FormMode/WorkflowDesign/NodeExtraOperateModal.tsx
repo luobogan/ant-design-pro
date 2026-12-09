@@ -72,7 +72,7 @@ const API_TARGET_META: Record<string, { field: 'target' | 'payload' | 'script'; 
     field: 'target',
     label: '接口动作',
     ph: '选择已注册的自定义接口动作',
-    hint: '执行时由后端反射实例化该动作类并调用 execute(WfActionRequest)',
+    hint: '执行时由后端反射实例化该动作类并调用 execute(WfActionRequest)；SOAP/WebService、ESB、SAP 请注册自定义接口动作接入（不设专用类型）',
   },
   callApi: {
     field: 'target',
@@ -90,7 +90,7 @@ const API_TARGET_META: Record<string, { field: 'target' | 'payload' | 'script'; 
     field: 'payload',
     label: '消息内容',
     ph: '您有一张单据待处理',
-    hint: '消息通道尚未接入引擎，仅保存配置',
+    hint: '消息通道已接入：接收人填用户ID（多个逗号分隔）或 ${operator} 等表达式',
   },
   script: {
     field: 'script',

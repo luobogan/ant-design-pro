@@ -267,7 +267,7 @@ export interface BpmnDesignerProps {
   /** 批量新增节点（节点信息「编辑」弹窗）：在画布尾部追加节点形状并连线，随后自动保存 */
   createNodesEvt?: {
     seq: number;
-    nodes: { nodeName: string; nodeType: number; operators?: any[]; extJson?: string }[];
+    nodes: { nodeName: string; nodeType: number; operators?: any[]; extJson?: string; nodeKey?: string }[];
   };
   /**
    * 外部删除画布节点（节点信息列表「删除」后同步移除形状，seq 变化触发）：
@@ -1222,7 +1222,9 @@ const BpmnDesigner: React.FC<BpmnDesignerProps> = ({
         let prev: any = insertAfter;
         createNodesEvt.nodes.forEach((nn) => {
           const type = shapeTypeFor(nn.nodeType);
-          const id = genId(type);
+          // 回收站恢复：传原 nodeKey 复用被逻辑删除的行（后端 saveBpmn 走复活分支）；
+          // 普通新增不传，继续用生成的唯一 ID。
+          const id = (nn as any).nodeKey || genId(type);
           const bo: any = moddle.create(
             type === 'bpmn:StartEvent' ? 'bpmn:StartEvent' : type === 'bpmn:EndEvent' ? 'bpmn:EndEvent' : 'bpmn:UserTask',
             { id, name: nn.nodeName || '' },

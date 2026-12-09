@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Input, Modal, Radio, Space, Switch, Table, Tag, Tooltip, message } from 'antd';
-import { ArrowDownOutlined, ArrowUpOutlined, HolderOutlined } from '@ant-design/icons';
+import { Button, Input, Modal, Radio, Select, Space, Switch, Table, Tabs, Tag, Tooltip, message } from 'antd';
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { WfProcessNode } from '@/services/workflow';
-import { DEFAULT_MENUS, MENUS_OPTIONS, REQUIRED_MENUS } from './wfDict';
+import {
+  DEFAULT_MENUS, FEEDBACK_CONTROLS, MENUS_OPTIONS, OPERATOR_TYPES,
+  PARTICIPANT_MENU_OPTIONS, REQUIRED_MENUS,
+} from './wfDict';
 import {
   buildExtJson,
   menusFromItems,
   nodeSettings,
   normalizeOperateMenu,
+  normalizeParticipantMenu,
   OperateMenuItem,
+  ParticipantMenuItem,
 } from './nodeSettings';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { getWfNodeExt, setWfNodeExt } from './bpmnExtension';
@@ -46,6 +51,8 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
 }) => {
   const [items, setItems] = useState<OperateMenuItem[]>([]);
   const [defaultKey, setDefaultKey] = useState<string | undefined>(undefined);
+  /** E9 第二套菜单：其他流程参与人（操作主体/反馈控制/默认意见） */
+  const [participantItems, setParticipantItems] = useState<ParticipantMenuItem[]>([]);
   const [saving, setSaving] = useState(false);
 
   /** 路线 B：extJson 优先读 BPMN `wf:node` 扩展；画布未就绪时回退父级传入的 node.extJson */
@@ -61,6 +68,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     const om = nodeSettings(extJson != null ? { ...node, extJson } : node).operateMenu || {};
     setItems(normalizeOperateMenu(om));
     setDefaultKey(typeof om.default === 'string' ? om.default : undefined);
+    setParticipantItems(normalizeParticipantMenu(om));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, node?.nodeKey, node?.extJson]);
 
@@ -141,9 +149,23 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     // 落库前强制补回必填项（提交/保存）：即便本地 items 因旧数据/异常状态没勾上，
     // 保存到定义里也一定是启用的，杜绝「节点没有提交按钮」的配置流入线上。
     const cleaned: OperateMenuItem[] = items.map((i) => ({
+      ...i,
       key: i.key,
       name: (i.name || '').trim() || dictName(i.key),
       enabled: REQUIRED_MENUS.includes(i.key) ? true : !!i.enabled,
+    }));
+    // 第二套校验：显示名称必填
+    const badParticipant = participantItems.find((i) => !(i.name || '').trim());
+    if (badParticipant) {
+      message.warning('其他参与人菜单的显示名称不能为空');
+      return;
+    }
+    const cleanedParticipant: ParticipantMenuItem[] = participantItems.map((i) => ({
+      ...i,
+      key: i.key,
+      name: (i.name || '').trim(),
+      operatorType: Number(i.operatorType ?? 0),
+      feedbackControl: Number(i.feedbackControl ?? 0),
     }));
     // 默认操作必须处于启用状态
     const dk =
@@ -154,6 +176,8 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
         items: cleaned,
         default: dk,
         menus: menusFromItems(cleaned),
+        // 第二套独立存储，绝不混入 menus（否则污染办理人按钮）
+        participantItems: cleanedParticipant,
       };
     });
 
@@ -300,6 +324,86 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     },
   ];
 
+  /** 第二套：其他流程参与人菜单列（无启用列，用增删行表达是否显示） */
+  const participantColumns = [
+    {
+      title: '操作', width: 110,
+      render: (_: any, r: ParticipantMenuItem) =>
+        PARTICIPANT_MENU_OPTIONS.find((o) => String(o.value) === r.key)?.label ?? r.key,
+    },
+    {
+      title: '显示名称', width: 140,
+      render: (_: any, r: ParticipantMenuItem) => (
+        <Input
+          size="small" value={r.name}
+          onChange={(e) => setParticipantItems((prev) =>
+            prev.map((p) => (p.key === r.key ? { ...p, name: e.target.value } : p)))}
+        />
+      ),
+    },
+    {
+      title: '操作主体', width: 150,
+      render: (_: any, r: ParticipantMenuItem) => (
+        <Select
+          size="small" style={{ width: '100%' }} value={r.operatorType}
+          options={OPERATOR_TYPES}
+          onChange={(v) => setParticipantItems((prev) =>
+            prev.map((p) => (p.key === r.key ? { ...p, operatorType: v } : p)))}
+        />
+      ),
+    },
+    {
+      title: '反馈控制', width: 140,
+      render: (_: any, r: ParticipantMenuItem) => (
+        <Select
+          size="small" style={{ width: '100%' }} value={r.feedbackControl}
+          options={FEEDBACK_CONTROLS}
+          onChange={(v) => setParticipantItems((prev) =>
+            prev.map((p) => (p.key === r.key ? { ...p, feedbackControl: v } : p)))}
+        />
+      ),
+    },
+    {
+      title: '默认审批意见', width: 180,
+      render: (_: any, r: ParticipantMenuItem) => (
+        <Input
+          size="small" value={r.defaultSign}
+          placeholder="留空不预填"
+          onChange={(e) => setParticipantItems((prev) =>
+            prev.map((p) => (p.key === r.key ? { ...p, defaultSign: e.target.value } : p)))}
+        />
+      ),
+    },
+    {
+      title: '操作', width: 60,
+      render: (_: any, r: ParticipantMenuItem) => (
+        <Button
+          type="link" size="small" danger icon={<DeleteOutlined />}
+          onClick={() => setParticipantItems((prev) => prev.filter((p) => p.key !== r.key))}
+        />
+      ),
+    },
+  ];
+
+  const addParticipant = () => {
+    const used = new Set(participantItems.map((i) => i.key));
+    const next = PARTICIPANT_MENU_OPTIONS.find((o) => !used.has(String(o.value)));
+    if (!next) {
+      message.info('所有接收人操作均已添加');
+      return;
+    }
+    setParticipantItems((prev) => [
+      ...prev,
+      {
+        key: String(next.value),
+        name: next.label,
+        operatorType: 1, // 默认抄送接收人
+        feedbackControl: 0, // 默认需反馈
+        defaultSign: '',
+      },
+    ]);
+  };
+
   return (
     <Modal
       title={node ? `操作菜单（${node.nodeName || node.nodeKey}）` : '操作菜单'}
@@ -308,52 +412,81 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
       onOk={handleOk}
       confirmLoading={saving}
       destroyOnHidden
-      width={720}
+      width={980}
       okText="保存"
       cancelText="取消"
     >
-      <Space style={{ marginBottom: 8 }}>
-        <Button size="small" onClick={() => setAll(true)}>
-          全选
-        </Button>
-        <Button size="small" onClick={() => setAll(false)}>
-          清空
-        </Button>
-        <Button size="small" onClick={resetDefault}>
-          恢复默认
-        </Button>
-      </Space>
-      <Table
-        size="small"
-        rowKey="key"
-        pagination={false}
-        dataSource={items}
-        columns={columns as any}
-        scroll={{ y: 360 }}
-        // 鼠标拖拽排序：拖到目标行即插入该位置（保留上移/下移按钮作兜底）
-        rowClassName={(r: OperateMenuItem) =>
-          dragKey && dragOverKey && r.key === dragOverKey && r.key !== dragKey ? 'wf-row-dragover' : ''
-        }
-        onRow={(r: OperateMenuItem) => ({
-          onDragOver: (e: React.DragEvent) => {
-            if (!dragKey || r.key === dragKey) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            if (dragOverKey !== r.key) setDragOverKey(r.key);
+      <Tabs
+        items={[
+          {
+            key: 'operator',
+            label: '节点操作者菜单',
+            children: (
+              <>
+                <Space style={{ marginBottom: 8 }}>
+                  <Button size="small" onClick={() => setAll(true)}>全选</Button>
+                  <Button size="small" onClick={() => setAll(false)}>清空</Button>
+                  <Button size="small" onClick={resetDefault}>恢复默认</Button>
+                </Space>
+                <Table
+                  size="small"
+                  rowKey="key"
+                  pagination={false}
+                  dataSource={items}
+                  columns={columns as any}
+                  scroll={{ y: 340 }}
+                  rowClassName={(r: OperateMenuItem) =>
+                    dragKey && dragOverKey && r.key === dragOverKey && r.key !== dragKey ? 'wf-row-dragover' : ''
+                  }
+                  onRow={(r: OperateMenuItem) => ({
+                    onDragOver: (e: React.DragEvent) => {
+                      if (!dragKey || r.key === dragKey) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverKey !== r.key) setDragOverKey(r.key);
+                    },
+                    onDrop: (e: React.DragEvent) => {
+                      if (!dragKey || r.key === dragKey) return;
+                      e.preventDefault();
+                      moveTo(dragKey, r.key);
+                      setDragKey(undefined);
+                      setDragOverKey(undefined);
+                    },
+                  })}
+                />
+                <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 8 }}>
+                  可改显示名称、启停与顺序（拖柄可拖动排序，也可用上移/下移按钮）；
+                  「默认」指定打开表单时默认选中的操作（需先启用）。
+                </div>
+              </>
+            ),
           },
-          onDrop: (e: React.DragEvent) => {
-            if (!dragKey || r.key === dragKey) return;
-            e.preventDefault();
-            moveTo(dragKey, r.key);
-            setDragKey(undefined);
-            setDragOverKey(undefined);
+          {
+            key: 'participant',
+            label: '其他流程参与人菜单',
+            children: (
+              <>
+                <Space style={{ marginBottom: 8 }}>
+                  <Button size="small" icon={<PlusOutlined />} onClick={addParticipant}>添加接收人操作</Button>
+                </Space>
+                <Table
+                  size="small"
+                  rowKey="key"
+                  pagination={false}
+                  dataSource={participantItems}
+                  columns={participantColumns as any}
+                  scroll={{ y: 340 }}
+                  locale={{ emptyText: '未配置：接收人侧仅显示系统默认的意见入口' }}
+                />
+                <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 8 }}>
+                  E9 第二套菜单：按操作主体配置批注/回复/批示，反馈控制 0=需反馈 / 1=统一不需反馈 / 2=操作者选择。
+                  未添加任何行表示不限制（保持现状）。
+                </div>
+              </>
+            ),
           },
-        })}
+        ]}
       />
-      <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 8 }}>
-        可改显示名称、启停与顺序（按住左侧拖柄可鼠标拖动排序，也可用上移/下移按钮）；
-        「默认」指定打开表单时默认选中的操作（需先启用）。
-      </div>
     </Modal>
   );
 };

@@ -12,7 +12,7 @@ import {
   Switch,
   message,
 } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, LinkOutlined, PlusOutlined } from '@ant-design/icons';
 import { WfNodeTimeout } from '@/services/workflow';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { getWfNodeExt, setWfNodeExt, WfTimeout } from './bpmnExtension';
@@ -105,6 +105,11 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
   const [rules, setRules] = useState<WfNodeTimeout[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 同步到其它节点（复用操作者同步范式：纯前端写目标节点 BPMN 扩展，画布自动保存落库） */
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [nodeOptions, setNodeOptions] = useState<{ value: string; label: string }[]>([]);
+  const [targetKeys, setTargetKeys] = useState<string[]>([]);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     if (!open || !nodeKey) return;
@@ -129,6 +134,52 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
   const update = (idx: number, patch: Partial<WfNodeTimeout>) =>
     setRules((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
 
+  /** 当前编辑态 → BPMN 扩展载荷（onSave 与 handleSync 共用，保证同源） */
+  const buildPayload = () => rules
+    .filter((r) => r.actionWay)
+    .map((r, i) => ({ ...toExt(r), seq: String(i) }));
+
+  const openSync = () => {
+    const reg = getActiveModeler()?.get('elementRegistry');
+    const nodes = reg?.filter((el: any) => el.type === 'bpmn:UserTask') || [];
+    setNodeOptions(nodes
+      .filter((n: any) => n.id !== nodeKey)
+      .map((n: any) => ({ value: n.id, label: n.businessObject?.name || n.id })));
+    setTargetKeys([]);
+    setSyncOpen(true);
+  };
+
+  const handleSync = async () => {
+    if (!targetKeys.length) {
+      message.warning('请选择要同步到的节点');
+      return;
+    }
+    const modeler = getActiveModeler();
+    const reg = modeler?.get('elementRegistry');
+    if (!modeler || !reg) {
+      message.error('画布未就绪，无法同步');
+      return;
+    }
+    const payload = buildPayload();
+    setSyncing(true);
+    try {
+      let count = 0;
+      for (const tk of targetKeys) {
+        const el = reg.get(tk);
+        if (!el) continue;
+        const ext = getWfNodeExt(el) || {};
+        setWfNodeExt(modeler, el, { ...ext, timeout: payload });
+        count++;
+      }
+      message.success(`超时规则已同步到 ${count} 个节点（画布自动保存后生效）`);
+      setSyncOpen(false);
+    } catch (e: any) {
+      message.error(e?.message || '同步失败');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const onSave = async () => {
     if (!nodeKey) return;
     const modeler = getActiveModeler();
@@ -137,9 +188,7 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
       message.error('画布未就绪，无法保存');
       return;
     }
-    const payload = rules
-      .filter((r) => r.actionWay)
-      .map((r, i) => ({ ...toExt(r), seq: String(i) }));
+    const payload = buildPayload();
     setSaving(true);
     try {
       const ext = getWfNodeExt(element) || {};
@@ -154,6 +203,7 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
   };
 
   return (
+    <>
     <Modal
       title={`超时设置 · ${nodeName || nodeKey || ''}`}
       open={open}
@@ -163,6 +213,15 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
       confirmLoading={saving}
       okText="保存"
       destroyOnHidden
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <Button icon={<LinkOutlined />} onClick={openSync}>同步到其它节点</Button>
+          <Space>
+            <Button onClick={onClose}>取消</Button>
+            <Button type="primary" loading={saving} onClick={onSave}>保存</Button>
+          </Space>
+        </div>
+      }
     >
       {loading ? (
         <Empty description="加载中…" />
@@ -310,6 +369,31 @@ const NodeTimeoutModal: React.FC<NodeTimeoutModalProps> = ({ open, nodeKey, node
         </div>
       )}
     </Modal>
+
+    <Modal
+      title="同步超时规则到其它节点"
+      open={syncOpen}
+      onCancel={() => setSyncOpen(false)}
+      onOk={handleSync}
+      okText="同 步"
+      confirmLoading={syncing}
+      width={520}
+      destroyOnHidden
+    >
+      <div style={{ marginBottom: 8, color: 'var(--th-text-secondary, #666)', fontSize: 12 }}>
+        将当前编辑的 {rules.filter((r) => r.actionWay).length} 条超时规则覆盖写入所选节点（画布自动保存后生效）。
+      </div>
+      <Select
+        mode="multiple"
+        style={{ width: '100%' }}
+        placeholder="选择要同步到的节点"
+        value={targetKeys}
+        onChange={setTargetKeys}
+        options={nodeOptions}
+        maxTagCount="responsive"
+      />
+    </Modal>
+    </>
   );
 };
 

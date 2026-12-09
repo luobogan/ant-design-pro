@@ -685,26 +685,22 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
                 <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
               ),
           },
-          // E9 对齐：创建节点不配会签/批次；普通节点才显示
-          ...(String(node?.nodeType ?? '') === '0'
-            ? []
-            : [
-                {
-                  title: '会签',
-                  width: 110,
-                  render: (_: any, r: WfNodeOperator) =>
-                    r.signOrder != null ? (
-                      SIGN_ORDERS.find((o) => o.value === r.signOrder)?.label ?? String(r.signOrder)
-                    ) : (
-                      <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
-                    ),
-                },
-                {
-                  title: '批次',
-                  width: 70,
-                  render: (_: any, r: WfNodeOperator) => r.batchNo ?? 0,
-                },
-              ]),
+          // E9 实测：创建节点「已设操作者」表格同样保留会签属性/批次列（仅添加区无对应控件），故所有节点一致展示
+          {
+            title: '会签',
+            width: 110,
+            render: (_: any, r: WfNodeOperator) =>
+              r.signOrder != null ? (
+                SIGN_ORDERS.find((o) => o.value === r.signOrder)?.label ?? String(r.signOrder)
+              ) : (
+                <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
+              ),
+          },
+          {
+            title: '批次',
+            width: 70,
+            render: (_: any, r: WfNodeOperator) => r.batchNo ?? 0,
+          },
         ]}
       />
       {String(node?.nodeType ?? '') !== '0' && (

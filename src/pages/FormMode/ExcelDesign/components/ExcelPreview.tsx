@@ -2638,6 +2638,8 @@ interface ExcelPreviewProps {
   showGridlines?: boolean;
   /** 设计器左侧面板强制预览模式；独立/弹窗预览不传时仍按设备自动识别 */
   forcedViewMode?: 'pc' | 'mobile';
+  /** 节点「表单页边距」（settings.formContent.margin，custom=true）：作用于内容容器 padding */
+  formMargin?: { custom?: boolean; type?: number; top?: number; bottom?: number; left?: number; right?: number };
   /** false 时只渲染只读表单：不安装字段访问器、不执行布局脚本（设计器内嵌预览） */
   interactive?: boolean;
 }
@@ -2679,6 +2681,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   taskId,
   showGridlines = false,
   forcedViewMode,
+  formMargin,
   interactive = true,
 }, ref) => {
   // 自定义函数（workflow_formula）：顶层加载一次，经 Context 下发给深层组件求值使用。
@@ -3368,14 +3371,27 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     </>
   );
 
+  // 节点表单页边距（settings.formContent.margin）：custom=true 时应用到内容容器；
+  // 包在 content 层可覆盖 standalone/审批态/打印（window.print 打印同一 DOM）全部场景。
+  const marginStyle: React.CSSProperties | undefined = formMargin?.custom && Number(formMargin.type) === 0
+    ? {
+        paddingTop: formMargin.top,
+        paddingBottom: formMargin.bottom,
+        paddingLeft: formMargin.left,
+        paddingRight: formMargin.right,
+        boxSizing: 'border-box',
+      }
+    : undefined;
   const content = (
-    <CustomFunctionContext.Provider value={customFns}>
-      <ElementContext.Provider value={{ instanceId, defId, nodeId, formId, taskId, formValues }}>
-        {runtimeOverlay}
-        {isMobile ? mobileContent : pcContent}
-        <div id={LAYOUT_SCRIPT_HOST_ID} />
-      </ElementContext.Provider>
-    </CustomFunctionContext.Provider>
+    <div style={marginStyle} className={marginStyle ? 'wf-form-margin' : undefined}>
+      <CustomFunctionContext.Provider value={customFns}>
+        <ElementContext.Provider value={{ instanceId, defId, nodeId, formId, taskId, formValues }}>
+          {runtimeOverlay}
+          {isMobile ? mobileContent : pcContent}
+          <div id={LAYOUT_SCRIPT_HOST_ID} />
+        </ElementContext.Provider>
+      </CustomFunctionContext.Provider>
+    </div>
   );
 
   // 操作按钮：弹窗里作为 footer，独立页面里作为顶部工具栏

@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Input, Popconfirm, Select, Space, Table, Tag, message } from 'antd';
-import { CheckCircleFilled, HolderOutlined, PlusOutlined } from '@ant-design/icons';
-import { WfNodeOperator, WfProcessNode } from '@/services/workflow';
+import { Button, Checkbox, Dropdown, Input, Modal, Popconfirm, Select, Space, Table, Tag, message } from 'antd';
+import { CheckCircleFilled, CopyOutlined, HolderOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
+import {
+  nodeAuditLog, nodeRecycleList, nodeRecyclePurge,
+  WfNodeConfigAudit, WfNodeOperator, WfNodeRecycle, WfProcessNode,
+} from '@/services/workflow';
 import { getActiveModeler } from './bpmnModelerHolder';
 import { getWfNodeExt, setWfNodeExt } from './bpmnExtension';
 import { readOperatorsBatch } from './nodeOperatorIO';
@@ -57,6 +60,7 @@ export interface NodeInfoTableProps {
     nodeType: number;
     operators: WfNodeOperator[];
     extJson: string;
+    nodeKey?: string; // 回收站恢复时传原 key，走后端复活分支
   }[]) => void;
 }
 
@@ -81,6 +85,7 @@ const SETTING_COLUMN_KEYS = [
   'formLogScope',
   'appointFlow',
   'reject',
+  'odoc',
 ];
 
 /**
@@ -140,6 +145,25 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
   const [opDraftIndex, setOpDraftIndex] = useState<number | undefined>();
   /** 正在编辑设置项的真实节点 {nodeKey, key} */
   const [settingCell, setSettingCell] = useState<{ nodeKey: string; key: string } | undefined>();
+  /** 节点配置变更日志弹窗：nodeKey=undefined 表示查整条流程 */
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditNodeKey, setAuditNodeKey] = useState<string | undefined>();
+  const [auditRows, setAuditRows] = useState<WfNodeConfigAudit[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  /** 节点回收站面板 */
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [recycleRows, setRecycleRows] = useState<WfNodeRecycle[]>([]);
+  const [recycleLoading, setRecycleLoading] = useState(false);
+  /** 列定制：隐藏的列 key 集合（localStorage 持久化，按 defId 区分） */
+  /** 勾选（批量删除）：草稿/网关行禁用勾选 */
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [hiddenCols, setHiddenCols] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`wf_node_hidden_cols_${defId}`) || '[]');
+    } catch {
+      return [];
+    }
+  });
   /** 正在编辑设置项的草稿行下标（draftMode） */
   const [settingDraftIndex, setSettingDraftIndex] = useState<number | undefined>();
   /** 正在编辑「操作菜单」的真实节点 key / 草稿行下标（既有规范 形态：独立弹窗承载） */
@@ -767,7 +791,7 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
     },
     {
       title: '操作',
-      width: 130,
+      width: 180,
       __draftAware: true,
       render: (_: any, r: WfProcessNode) =>
         isDraft(r) ? (
@@ -788,6 +812,32 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
           <Space size={2}>
             <Button type="link" size="small" onClick={() => onLocate?.(r.nodeKey!)}>
               定位
+            </Button>
+            {/* E9 对齐：复制节点——预填草稿行（新nodeKey由画布创建时生成），保留操作者/菜单/权限/公文/超时配置 */}
+            <Button
+              type="link" size="small" icon={<CopyOutlined />}
+              onClick={() => {
+                const src: any = r;
+                // 真实节点的操作者在 operatorsMap、配置在画布 wf:node.extJson（行对象不携带）
+                const element = getActiveModeler()?.get('elementRegistry')?.get(src.nodeKey);
+                const dup: DraftNode = {
+                  nodeName: `${src.nodeName || '节点'}（副本）`,
+                  nodeType: Number(src.nodeType ?? 1),
+                  operators: (operatorsMap[src.nodeKey] || []).map((o: any) => ({
+                    ...o, id: undefined, nodeId: undefined,
+                  })),
+                  extJson: getWfNodeExt(element)?.extJson || src.extJson || '{}',
+                };
+                setDraftRows((prev) => [...prev, dup]);
+                message.success('已复制为草稿行，请确认后点「保存新增」');
+                // 滚到表尾让用户看到新草稿行
+                setTimeout(() => draftNameRefs.current[draftRows.length]?.focus?.(), 50);
+              }}
+            >
+              复制
+            </Button>
+            <Button type="link" size="small" onClick={() => openAudit(r.nodeKey)}>
+              日志
             </Button>
             <Popconfirm
               title="移除节点"
@@ -814,15 +864,132 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
   ];
 
   // 草稿行所有列均已可编辑，无需再屏蔽任何列
-  const finalColumns = columns;
+  const COL_LOCKED = ['dragSort', '节点名称', '操作'];
+  const colKey = (c: any) => String(c.key || c.title || '');
+  const finalColumns = useMemo(
+    () => columns.filter((c: any) => COL_LOCKED.includes(colKey(c)) || !hiddenCols.includes(colKey(c))),
+    [columns, hiddenCols],
+  );
+  const columnSettingNode = (
+    <Dropdown
+      trigger={['click']}
+      menu={{
+        multiple: true,
+        selectable: true,
+        selectedKeys: hiddenCols,
+        items: columns
+          .filter((c: any) => !COL_LOCKED.includes(colKey(c)))
+          .map((c: any) => ({ key: colKey(c), label: colKey(c) })),
+        onSelect: ({ selectedKeys }) => {
+          const next = selectedKeys.map(String);
+          setHiddenCols(next);
+          localStorage.setItem(`wf_node_hidden_cols_${defId}`, JSON.stringify(next));
+        },
+        onDeselect: ({ selectedKeys }) => {
+          const next = selectedKeys.map(String);
+          setHiddenCols(next);
+          localStorage.setItem(`wf_node_hidden_cols_${defId}`, JSON.stringify(next));
+        },
+      }}
+    >
+      <Button type="text" size="small" icon={<SettingOutlined />}>列设置</Button>
+    </Dropdown>
+  );
 
   const opModalOpen = !!opNodeKey || opDraftIndex != null;
   const settingModalOpen = !!settingCell || settingDraftIndex != null;
 
+  /** 解析快照 JSON：后端存 { node: "JSON字符串", operators: [...], fieldPerms, detailPerms } */
+  const parseRecycleSnapshot = (row: WfNodeRecycle) => {
+    try {
+      const snap = JSON.parse(row.snapshotJson || '{}');
+      const node = typeof snap.node === 'string' ? JSON.parse(snap.node) : (snap.node || {});
+      return { node, operators: (snap.operators || []) as WfNodeOperator[], extJson: node.extJson as string | undefined };
+    } catch {
+      return { node: {}, operators: [] as WfNodeOperator[], extJson: undefined as string | undefined };
+    }
+  };
+
+  const openRecycle = async () => {
+    setRecycleOpen(true);
+    setRecycleLoading(true);
+    try {
+      const res = await nodeRecycleList(defId);
+      setRecycleRows(res?.data || []);
+    } catch {
+      setRecycleRows([]);
+    } finally {
+      setRecycleLoading(false);
+    }
+  };
+
+  const restoreRecycle = (row: WfNodeRecycle) => {
+    const { node, operators, extJson } = parseRecycleSnapshot(row);
+    // 复用「新增节点」链路在画布重建形状：传原 nodeKey 让后端 saveBpmn 走复活分支，
+    // 并还原操作者 / extJson（字段/明细权限已下沉 BPMN extJson，随 extJson 一起恢复）
+    onCreateNodes?.([{
+      nodeName: row.nodeName || node.nodeName || row.nodeKey || '',
+      nodeType: row.nodeType ?? node.nodeType ?? 1,
+      operators,
+      extJson: extJson || '',
+      nodeKey: row.nodeKey,
+    }]);
+    setRecycleRows((prev) => prev.filter((r) => r.id !== row.id));
+    message.success('节点已恢复到画布，请确认位置与连线后保存');
+  };
+
+  const purgeRecycle = async (row: WfNodeRecycle) => {
+    if (!row.id) return;
+    const res = await nodeRecyclePurge(defId, row.id);
+    if (res?.data) {
+      setRecycleRows((prev) => prev.filter((r) => r.id !== row.id));
+      message.success('已彻底清除');
+    }
+  };
+
+  const openAudit = async (nodeKey?: string) => {
+    setAuditNodeKey(nodeKey);
+    setAuditOpen(true);
+    setAuditLoading(true);
+    try {
+      const res = await nodeAuditLog(defId, nodeKey);
+      setAuditRows(res?.data || []);
+    } catch {
+      setAuditRows([]);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
   return (
     <>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <Space size={4}>
+          {selectedRowKeys.length > 0 && (
+            <Popconfirm
+              title={`删除选中的 ${selectedRowKeys.length} 个节点？`}
+              description="将同时删除这些节点的操作者、权限、出口与布局，是否继续？"
+              okText="删除"
+              okButtonProps={{ danger: true }}
+              cancelText="取消"
+              onConfirm={() => {
+                selectedRowKeys.forEach((k) => onDeleteNode?.(String(k)));
+                setSelectedRowKeys([]);
+              }}
+            >
+              <Button size="small" danger>批量删除（{selectedRowKeys.length}）</Button>
+            </Popconfirm>
+          )}
+        </Space>
+        {columnSettingNode}
+      </div>
       <Table
         rowKey={(r: WfProcessNode) => String(r.nodeKey)}
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (keys) => setSelectedRowKeys(keys),
+          getCheckboxProps: (r: any) => ({ disabled: isDraft(r) || isGatewayNode(r) }),
+        }}
         size="small"
         dataSource={[
           ...nodes,
@@ -885,6 +1052,9 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
         >
           新增节点
         </Button>
+        <Button type="link" size="small" onClick={openRecycle}>
+          节点回收站
+        </Button>
         {draftRows.length > 0 && (
           <>
             <div style={{ color: 'var(--th-warning, #d46b08)', fontSize: 12, lineHeight: '18px' }}>
@@ -902,6 +1072,75 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
           </>
         )}
       </Space>
+
+      <Modal
+        title={auditNodeKey ? `节点配置变更日志：${auditNodeKey}` : '节点配置变更日志'}
+        open={auditOpen}
+        onCancel={() => setAuditOpen(false)}
+        footer={null}
+        width={860}
+      >
+        <Table<WfNodeConfigAudit>
+          rowKey="id"
+          size="small"
+          loading={auditLoading}
+          dataSource={auditRows}
+          pagination={false}
+          scroll={{ y: 420 }}
+          locale={{ emptyText: '暂无变更记录（若提示表不存在，请先执行迁移脚本 V2026.12.08_001）' }}
+          columns={[
+            { title: '时间', dataIndex: 'createTime', width: 160 },
+            {
+              title: '动作', dataIndex: 'action', width: 90,
+              render: (v: string) => {
+                const color = v === 'DELETE' ? 'red' : v === 'CREATE' ? 'green' : v === 'RESTORE' ? 'blue' : 'default';
+                return <Tag color={color}>{v}</Tag>;
+              },
+            },
+            { title: '节点', dataIndex: 'nodeName', width: 120 },
+            { title: '变更摘要', dataIndex: 'changeSummary', ellipsis: true },
+            { title: '操作人', dataIndex: 'operatorName', width: 100 },
+          ]}
+        />
+      </Modal>
+
+      <Modal
+        title="节点回收站"
+        open={recycleOpen}
+        onCancel={() => setRecycleOpen(false)}
+        footer={null}
+        width={860}
+      >
+        <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginBottom: 8 }}>
+          删除节点时自动保存配置快照；「恢复」会在画布重建节点并还原操作者 / 扩展配置，恢复后请确认位置与连线。
+        </div>
+        <Table<WfNodeRecycle>
+          rowKey="id"
+          size="small"
+          loading={recycleLoading}
+          dataSource={recycleRows}
+          pagination={false}
+          scroll={{ y: 420 }}
+          locale={{ emptyText: '回收站为空（若提示表不存在，请先执行迁移脚本 V2026.12.08_002）' }}
+          columns={[
+            { title: '删除时间', dataIndex: 'createTime', width: 160 },
+            { title: '节点名称', dataIndex: 'nodeName', width: 140 },
+            { title: '节点Key', dataIndex: 'nodeKey', width: 140 },
+            { title: '删除人', dataIndex: 'operatorName', width: 100 },
+            {
+              title: '操作', width: 130,
+              render: (_: any, row: WfNodeRecycle) => (
+                <Space size={2}>
+                  <Button type="link" size="small" onClick={() => restoreRecycle(row)}>恢复</Button>
+                  <Popconfirm title="彻底清除？不可恢复" onConfirm={() => purgeRecycle(row)}>
+                    <Button type="link" size="small" danger>清除</Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Modal>
 
       <NodeOperatorModal
         open={opModalOpen}

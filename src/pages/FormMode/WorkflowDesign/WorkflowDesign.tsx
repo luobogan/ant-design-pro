@@ -272,6 +272,7 @@ const WorkflowDesignPage: React.FC = () => {
         nodeType: number;
         operators?: WfNodeOperator[];
         extJson?: string;
+        nodeKey?: string;
       }[];
     } | undefined
   >();

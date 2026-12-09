@@ -355,6 +355,36 @@ export interface WfProcessNode {
   extJson?: string; // 扩展属性（超时/提醒/签章等）
 }
 
+/** 节点回收站快照 */
+export interface WfNodeRecycle {
+  id?: number;
+  defId?: number;
+  nodeKey?: string;
+  nodeName?: string;
+  nodeType?: number;
+  sortOrder?: number;
+  snapshotJson?: string;
+  bpmnRevision?: number;
+  operatorName?: string;
+  createTime?: string;
+}
+
+/** 节点配置变更审计日志 */
+export interface WfNodeConfigAudit {
+  id?: number;
+  defId?: number;
+  nodeKey?: string;
+  nodeName?: string;
+  action?: string; // CREATE/UPDATE/DELETE/RESTORE
+  changeSummary?: string;
+  beforeJson?: string;
+  afterJson?: string;
+  bpmnRevision?: number;
+  operatorId?: number;
+  operatorName?: string;
+  createTime?: string;
+}
+
 export interface WfNodeOperator {
   id?: number;
   nodeId?: number;
@@ -366,6 +396,8 @@ export interface WfNodeOperator {
   bhxj?: number; // 0本部 1含下级 2含上级 3逐级向上
   signOrder?: number;
   batchNo?: number;
+  /** E9 签字顺序值 0-999.99（依次审批时决定派单先后；字符串承载小数） */
+  signSortValue?: string;
   conditionJson?: string;
   // ── 操作组名称与可见性（V2026.09.21_009 新增列，兼容旧数据走 conditionJson.name） ──
   groupName?: string;
@@ -689,6 +721,28 @@ export async function listNodes(id: number | string, design = false) {
     method: 'GET',
     // 设计器保存只写草稿；design=true 读草稿，避免面板/角标回退到旧部署配置
     params: design ? { design: true } : undefined,
+  });
+}
+
+/** 节点回收站列表（表未建时后端返回空列表） */
+export async function nodeRecycleList(id: number | string) {
+  return request<ApiResponse<WfNodeRecycle[]>>(`${WORKFLOW}/definition/${id}/node-recycle`, {
+    method: 'GET',
+  });
+}
+
+/** 彻底清除回收站快照（不可恢复） */
+export async function nodeRecyclePurge(id: number | string, recycleId: number) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/definition/${id}/node-recycle/${recycleId}`, {
+    method: 'DELETE',
+  });
+}
+
+/** 节点配置变更日志（表未建时后端返回空列表） */
+export async function nodeAuditLog(id: number | string, nodeKey?: string) {
+  return request<ApiResponse<WfNodeConfigAudit[]>>(`${WORKFLOW}/definition/${id}/node-audit`, {
+    method: 'GET',
+    params: nodeKey ? { nodeKey } : undefined,
   });
 }
 
@@ -1093,6 +1147,21 @@ export async function markTaskViewed(taskId: string | number) {
   return request<ApiResponse<boolean>>(`${WORKFLOW}/task/${taskId}/view`, { method: 'POST' });
 }
 
+/** E9 第二套菜单：其他流程参与人提交批注/回复/批示（服务端按节点配置守门） */
+export async function submitParticipantOpinion(params: {
+  instId: string | number;
+  nodeKey: string;
+  operatorType: number;
+  menu: string;
+  opinion: string;
+  feedbackChoice?: number;
+}) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/task/participant-opinion`, {
+    method: 'POST',
+    params,
+  });
+}
+
 /** 任务详情：由 taskId 解析出 instanceId（消息中心 / 浮窗点击「待办任务」跳转办理页用，含记录级鉴权） */
 export async function getTask(id: string | number) {
   return request<ApiResponse<any>>(`${WORKFLOW}/task/${id}`, { method: 'GET' });
@@ -1339,6 +1408,20 @@ export interface FormRenderPackage {
    * （提交/退回…）整体消失。后端在渲染包中显式下发本布尔字段以消除该歧义。</p>
    */
   allowMenusUnset?: boolean;
+  /**
+   * E9 第二套菜单（其他流程参与人）：明细含 key/name/operatorType/feedbackControl/defaultSign。
+   * 与 allowMenus 正交；participantMenusUnset=true 表示未配置=不限制。
+   */
+  participantMenus?: Array<{
+    key?: string;
+    name?: string;
+    operatorType?: number;
+    feedbackControl?: number;
+    defaultSign?: string;
+  }>;
+  participantMenusUnset?: boolean;
+  /** 当前登录人作为接收人的操作主体（0-6；null/undefined=非接收人） */
+  participantOperatorType?: number;
   /** 当前节点是否要求填写审批意见 */
   opinionRequired?: boolean;
   /** 节点「打印内容设置」（来自节点信息 → 表单内容 → 打印模板 → 打印内容设置） */
@@ -1366,6 +1449,17 @@ export interface FormRenderPackage {
     stNull?: number;
     /** 意见类型显示白名单（approve/reject/submit/forward/circulate/sign）；空=全部 */
     viewTypes?: string[];
+  };
+  /** 节点「表单页边距」（settings.formContent.margin，custom=true 时下发） */
+  formMargin?: {
+    custom?: boolean;
+    type?: number; // 0自定义 1继承表单默认
+    top?: number; bottom?: number; left?: number; right?: number;
+  };
+  /** 节点「移动模板设置」（settings.formContent.mobile，有 templateName 时下发） */
+  mobileTemplate?: {
+    templateName?: string;
+    nodeKeys?: string[];
   };
 }
 

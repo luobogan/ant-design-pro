@@ -131,6 +131,41 @@ export const DEFAULT_MENUS: string[] = ['submit', 'save', 'reject', 'forward'];
  */
 export const REQUIRED_MENUS: string[] = ['submit', 'save'];
 
+/**
+ * E9 第二套菜单「其他流程参与人」的操作主体字典（对齐 E9 CustomOperationUtil.OPERATORTYPE）。
+ * 与第一套（节点操作者本人）正交：同一菜单 code 可对不同主体配不同反馈控制。
+ */
+export const OPERATOR_TYPES: DictItem[] = [
+  { value: 0, label: '节点操作者' },
+  { value: 1, label: '抄送接收人' },
+  { value: 2, label: '转发接收人' },
+  { value: 3, label: '意见征询接收人' },
+  { value: 4, label: '督办人' },
+  { value: 5, label: '监控人' },
+  { value: 6, label: '传阅接收人' },
+];
+
+/** E9 反馈控制三态：0=需反馈 1=统一不需反馈 2=操作者选择 */
+export const FEEDBACK_CONTROLS: DictItem[] = [
+  { value: 0, label: '需反馈' },
+  { value: 1, label: '统一不需反馈' },
+  { value: 2, label: '操作者选择' },
+];
+
+/**
+ * 第二套菜单候选 code：接收人侧的批注/回复/批示动作。
+ * 这些 code 与第一套 MENUS_OPTIONS 共用键空间，但走独立的 participantItems 存储与守门。
+ */
+export const PARTICIPANT_MENU_OPTIONS: DictItem[] = [
+  { value: 'comment', label: '批注' },
+  { value: 'reply', label: '回复' },
+  { value: 'instruct', label: '批示' },
+  { value: 'forwardComment', label: '转发批注' },
+  { value: 'ccComment', label: '抄送批注' },
+  { value: 'consultReply', label: '征询回复' },
+  { value: 'circulateComment', label: '传阅批注' },
+];
+
 /** 节点「前/后附加操作」类型（按节点前后附加操作） */
 export const EXTRA_OPERATE_TYPES: DictItem[] = [
   { value: 'none', label: '无' },

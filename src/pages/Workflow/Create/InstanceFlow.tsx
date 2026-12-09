@@ -6,6 +6,7 @@ import {
   App,
   Button,
   Dropdown,
+  Input,
   Modal,
   Radio,
   Space,
@@ -48,6 +49,7 @@ import {
   rejectNodes,
   rejectTask,
   saveFormData,
+  submitParticipantOpinion,
   urgeTask,
   validateForm,
   WfProgressView,
@@ -793,6 +795,18 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     return allowed;
   }, [pkg, formEditable, nodes, nodeKey, testMode]);
 
+  /**
+   * E9 第二套菜单（其他流程参与人）：按当前登录人的 operatorType 过滤。
+   * 与办理人菜单（menus）正交——接收人 readOnly 时依然能看到自己被授权的批注/回复/批示。
+   */
+  const participantMenus = useMemo(() => {
+    const ot = pkg?.participantOperatorType;
+    if (ot == null || !pkg?.participantMenus?.length) return [];
+    return pkg.participantMenus.filter((m) => Number(m.operatorType) === Number(ot));
+  }, [pkg]);
+  const [participantMenu, setParticipantMenu] = useState<any>(null);
+  const [participantOpinion, setParticipantOpinion] = useState('');
+
   /** 流程图标记：nodeKey -> 状态（1走通 2走不通） */
   const nodeStatusMap = useMemo(() => {
     const m: Record<string, number> = {};
@@ -830,7 +844,12 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   /** 点击操作按钮：有待办则真实办理，否则提示（实际动作；入口见下方 `run`，由它统一管 loading） */
   const runOperation = async (code: string) => {
     if (code === 'print') {
-      window.print();
+      // 用打印布局（layouttype=4）打开打印预览弹窗，取不到布局时由组件回退显示布局
+      if (formRef.current?.print) {
+        formRef.current.print();
+      } else {
+        window.print();
+      }
       return;
     }
     if (code === 'opinion') {
@@ -1422,6 +1441,66 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
           </Space>
         )}
       </div>
+
+      {/* E9 第二套菜单：其他流程参与人（抄送/传阅/征询接收人）的批注/回复/批示，
+          独立于 readOnly 按钮栏——接收人只读表单时依然能提交自己的意见 */}
+      {participantMenus.length > 0 && (
+        <div style={{ margin: '8px 0' }}>
+          <Space size={6} wrap>
+            <Tag color="gold">接收人操作</Tag>
+            {participantMenus.map((m) => (
+              <Button
+                key={m.key}
+                size="small"
+                onClick={() => {
+                  setParticipantMenu(m);
+                  setParticipantOpinion(m.defaultSign || '');
+                }}
+              >
+                {m.name || m.key}
+              </Button>
+            ))}
+          </Space>
+        </div>
+      )}
+      <Modal
+        title={participantMenu?.name || '接收人意见'}
+        open={!!participantMenu}
+        onCancel={() => setParticipantMenu(null)}
+        onOk={async () => {
+          if (!participantMenu || !participantOpinion.trim()) {
+            message.warning('请填写意见内容');
+            return;
+          }
+          try {
+            const res = await submitParticipantOpinion({
+              instId: instanceId!,
+              nodeKey: nodeKey || '',
+              operatorType: Number(pkg?.participantOperatorType),
+              menu: participantMenu.key,
+              opinion: participantOpinion,
+              feedbackChoice: Number(participantMenu.feedbackControl) === 2 ? 0 : undefined,
+            });
+            if (res?.success !== false) {
+              message.success('已提交');
+              setParticipantMenu(null);
+              setParticipantOpinion('');
+              freshInstance?.();
+            }
+          } catch (e: any) {
+            message.error(e?.message || '提交失败');
+          }
+        }}
+        okText="提交"
+        cancelText="取消"
+      >
+        <Input.TextArea
+          rows={4}
+          value={participantOpinion}
+          placeholder="请输入批注/回复/批示内容"
+          onChange={(e) => setParticipantOpinion(e.target.value)}
+        />
+      </Modal>
 
       {/* ② 节点徽标 + 流程表单 / 流程图 / 流程状态 */}
       <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '4px 8px 0' }}>

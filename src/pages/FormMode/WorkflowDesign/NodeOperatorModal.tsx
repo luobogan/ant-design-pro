@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -15,7 +15,7 @@ import {
   Tabs,
   message,
 } from 'antd';
-import { DeleteOutlined, LinkOutlined } from '@ant-design/icons';
+import { DeleteOutlined, LinkOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import { WfNodeOperator } from '@/services/workflow';
 import { PersonOrgField } from '@/components/FormMode/PersonOrgPicker';
 import { fetchUserNames, loadPersonOrgData } from '@/components/FormMode/personOrg';
@@ -289,6 +289,7 @@ const toExt = (o: WfNodeOperator): WfOperator => ({
   levelMax: o.levelMax != null ? String(o.levelMax) : undefined,
   signOrder: o.signOrder != null ? String(o.signOrder) : undefined,
   batchNo: o.batchNo != null ? String(o.batchNo) : undefined,
+  signSortValue: o.signSortValue || undefined,
   groupName: o.groupName,
   canView: o.canView != null ? String(o.canView) : undefined,
   conditionJson: o.conditionJson,
@@ -318,6 +319,21 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
   const [ops, setOps] = useState<WfNodeOperator[]>([]);
   const [saving, setSaving] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
+  /**
+   * 多组（E9 对齐，A 档）：一个节点可配多组操作者，每组独立维护名称/可见性/条件/协办，
+   * 运行期 WfOperatorResolver 仍拍平为办理人集合（引擎零改动）。
+   * 当前编辑的组由 activeGroupNo 标识；下方单例 state 表示「当前组」的配置。
+   * 存量数据 groupNo 全为 1，打开时默认落在最小组号，行为与旧版一致。
+   */
+  const [activeGroupNo, setActiveGroupNo] = useState<number>(1);
+  /** 操作组模板（localStorage，不跨设备）；存当前组的行配置 */
+  const [templateNames, setTemplateNames] = useState<string[]>(() => {
+    try {
+      return Object.keys(JSON.parse(localStorage.getItem('wf_operator_group_templates') || '{}'));
+    } catch {
+      return [];
+    }
+  });
 
   // ── 添加表单（既有规范「添加操作组」上半区） ──────────────────────────
   const [groupName, setGroupName] = useState('');
@@ -329,6 +345,8 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
   const [levelMax, setLevelMax] = useState<number | undefined>(100);
   const [signOrder, setSignOrder] = useState(0);
   const [batchNo, setBatchNo] = useState(0);
+  /** E9 签字顺序值（0–999.99）：依次审批时按此值升序派单；留空=不参与排序 */
+  const [signSortValue, setSignSortValue] = useState<string | undefined>();
 
   // ── 生效条件（可视化 AND/OR + 规则） ───────────────────────
   const [condLogic, setCondLogic] = useState<'AND' | 'OR'>('AND');
@@ -408,18 +426,29 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       setCondRows([]);
       setMatrixFields([]);
     }
+    // 多组：打开时默认落在最小组号（存量数据全为 1，行为与旧版一致）
+    const groupNos = [...new Set(list.map((o) => Number(o.groupNo ?? 1)).filter((n) => n > 0))].sort((a, b) => a - b);
+    const initialGroup = groupNos[0] || 1;
+    setActiveGroupNo(initialGroup);
+    const groupRows = list.filter((o) => Number(o.groupNo ?? 1) === initialGroup);
+    // 会签属性/批次：从活动组行还原（E9 实测：创建节点表格保留这两列且可能有值，仅添加区无控件）
+    const anySign = groupRows.find((o) => o.signOrder != null);
+    setSignOrder(anySign?.signOrder ?? 0);
+    const anyBatch = groupRows.find((o) => o.batchNo != null);
+    setBatchNo(anyBatch?.batchNo ?? 0);
+    setSignSortValue(groupRows.map((o) => o.signSortValue).find((v) => v) || undefined);
     // 操作组名称：优先取 group_name 列，回退 condition_json 里存的 name
-    const metaName = list.map((o) => o.groupName || parseCondMeta(o.conditionJson).name).find((n) => n);
+    const metaName = groupRows.map((o) => o.groupName || parseCondMeta(o.conditionJson).name).find((n) => n);
     setGroupName(metaName || '');
-    const anyCanView = list.find((o) => o.canView != null);
+    const anyCanView = groupRows.find((o) => o.canView != null);
     setCanView(anyCanView ? (anyCanView.canView as number) : 1);
-    // 条件：取任意一行的 condition_json 还原可视化结构
-    const meta = parseCondMeta(list.map((o) => o.conditionJson).find((c) => c));
+    // 条件：取活动组任意一行的 condition_json 还原可视化结构
+    const meta = parseCondMeta(groupRows.map((o) => o.conditionJson).find((c) => c));
     setCondLogic(meta.logic === 'OR' ? 'OR' : 'AND');
     setRules(meta.rules || []);
     setLegacyExpr(meta.expr);
-    // 协办：取任意一行 isCoadjutant=1 的配置
-    const co = list.find((o) => o.isCoadjutant === 1);
+    // 协办：取活动组任意一行 isCoadjutant=1 的配置
+    const co = groupRows.find((o) => o.isCoadjutant === 1);
     setIsCoadjutant(!!co);
     setCoadjutants(co?.coadjutants || undefined);
     setIsPending(co?.isPending ?? 0);
@@ -496,7 +525,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
     }
     const cfg: MatrixCfgJson = { matrixId: selMatrixId, valueField, conditions: condRows.map(condRowToCond) };
     const row: WfNodeOperator = {
-      groupNo: 1,
+      groupNo: activeGroupNo,
       opType: 99,
       objId: selMatrixId,
       matrixJson: JSON.stringify(cfg),
@@ -504,6 +533,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       levelMax,
       signOrder,
       batchNo,
+      signSortValue,
       groupName: groupName.trim(),
       canView,
       conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
@@ -595,24 +625,156 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
 
   const condMetaOf = (r: WfNodeOperator) => parseCondMeta(r.conditionJson);
 
-  /** 组名/可见性/条件/协办 统一回写进每行，保证重开弹窗可还原 */
-  const buildFinalOps = (source: WfNodeOperator[] = ops): WfNodeOperator[] =>
-    source.map((o) => ({
-      ...o,
-      groupName: groupName.trim(),
-      canView,
-      // E9：创建节点强制不写会签/批次/条件/协办（避免旧配置残留）
-      ...(isCreateNode
-        ? { signOrder: 0, batchNo: 0, conditionJson: undefined, isCoadjutant: 0, isPending: 0, isModify: 0 }
-        : {
-            conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
-            isCoadjutant: isCoadjutant ? 1 : 0,
-            coadjutants: isCoadjutant ? coadjutants || '' : undefined,
-            isPending: isCoadjutant ? isPending : 0,
-            isModify: isCoadjutant ? isModify : 0,
-            signType: isCoadjutant ? signType : undefined,
-          }),
-    }));
+  /** 当前编辑态（组名/可见性/条件/协办）→ 行的组级属性补丁 */
+  const groupPatch = () => ({
+    groupName: groupName.trim(),
+    canView,
+    conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
+    isCoadjutant: isCoadjutant ? 1 : 0,
+    coadjutants: isCoadjutant ? coadjutants || '' : undefined,
+    isPending: isCoadjutant ? isPending : 0,
+    isModify: isCoadjutant ? isModify : 0,
+    signType: isCoadjutant ? signType : undefined,
+  });
+
+  /**
+   * 保存前回写：仅把当前编辑态覆盖到 activeGroupNo 的行；其它组保留各自原值（E9 多组语义）。
+   * E9 实测校正：创建节点表格保留会签属性/条件/批次列（只是添加区无控件），不强制清空旧值。
+   */
+  const buildFinalOps = (source: WfNodeOperator[] = ops): WfNodeOperator[] => {
+    const patch = groupPatch();
+    return source.map((o) =>
+      Number(o.groupNo ?? 1) === activeGroupNo ? { ...o, ...patch } : o);
+  };
+
+  /** 组列表（去重、按编号排序） */
+  const groupNos = useMemo(
+    () => [...new Set(ops.map((o) => Number(o.groupNo ?? 1)).filter((n) => n > 0))].sort((a, b) => a - b),
+    [ops],
+  );
+
+  /** 切换活动组：先把当前编辑态写回旧组，再从目标组还原 state */
+  const switchGroup = (targetNo: number) => {
+    if (targetNo === activeGroupNo) return;
+    const patch = groupPatch();
+    const nextOps = ops.map((o) =>
+      Number(o.groupNo ?? 1) === activeGroupNo ? { ...o, ...patch } : o);
+    setOps(nextOps);
+    const rows = nextOps.filter((o) => Number(o.groupNo ?? 1) === targetNo);
+    const metaName = rows.map((o) => o.groupName || parseCondMeta(o.conditionJson).name).find((n) => n);
+    setGroupName(metaName || '');
+    const anyCanView = rows.find((o) => o.canView != null);
+    setCanView(anyCanView ? (anyCanView.canView as number) : 1);
+    const meta = parseCondMeta(rows.map((o) => o.conditionJson).find((c) => c));
+    setCondLogic(meta.logic === 'OR' ? 'OR' : 'AND');
+    setRules(meta.rules || []);
+    setLegacyExpr(meta.expr);
+    const co = rows.find((o) => o.isCoadjutant === 1);
+    setIsCoadjutant(!!co);
+    setCoadjutants(co?.coadjutants || undefined);
+    setIsPending(co?.isPending ?? 0);
+    setIsModify(co?.isModify ?? 0);
+    setSignType(co?.signType);
+    const anySign = rows.find((o) => o.signOrder != null);
+    setSignOrder(anySign?.signOrder ?? 0);
+    const anyBatch = rows.find((o) => o.batchNo != null);
+    setBatchNo(anyBatch?.batchNo ?? 0);
+    setSignSortValue(rows.map((o) => o.signSortValue).find((v) => v) || undefined);
+    setActiveGroupNo(targetNo);
+    setSelectedKeys([]);
+  };
+
+  /** 新增操作组：当前组状态写回 → 切到新组号 → 清空表单态等待录入 */
+  const addGroup = () => {
+    const patch = groupPatch();
+    const nextOps = ops.map((o) =>
+      Number(o.groupNo ?? 1) === activeGroupNo ? { ...o, ...patch } : o);
+    const maxNo = Math.max(0, ...nextOps.map((o) => Number(o.groupNo ?? 1)));
+    const newNo = maxNo + 1;
+    setOps(nextOps);
+    setActiveGroupNo(newNo);
+    setGroupName('');
+    setCanView(1);
+    setCondLogic('AND');
+    setRules([]);
+    setLegacyExpr(undefined);
+    setIsCoadjutant(false);
+    setCoadjutants(undefined);
+    setIsPending(0);
+    setIsModify(0);
+    setSignType(undefined);
+    setSignSortValue(undefined);
+    setSelectedKeys([]);
+  };
+
+  /** 删除当前操作组（含其下所有操作者行） */
+  const removeGroup = () => {
+    if (groupNos.length <= 1) {
+      message.warning('至少要保留一个操作组');
+      return;
+    }
+    const nextOps = ops.filter((o) => Number(o.groupNo ?? 1) !== activeGroupNo);
+    setOps(nextOps);
+    const remaining = [...new Set(nextOps.map((o) => Number(o.groupNo ?? 1)))].sort((a, b) => a - b);
+    const target = remaining[0];
+    const rows = nextOps.filter((o) => Number(o.groupNo ?? 1) === target);
+    const metaName = rows.map((o) => o.groupName || parseCondMeta(o.conditionJson).name).find((n) => n);
+    setGroupName(metaName || '');
+    setActiveGroupNo(target);
+    setSelectedKeys([]);
+    message.success('操作组已删除');
+  };
+
+  /** 存为本地模板（当前组的行配置） */
+  const saveGroupTemplate = () => {
+    if (!groupName.trim()) {
+      message.warning('请先填写操作组名称');
+      return;
+    }
+    try {
+      const all = JSON.parse(localStorage.getItem('wf_operator_group_templates') || '{}');
+      const rows = ops.filter((o) => Number(o.groupNo ?? 1) === activeGroupNo);
+      all[groupName.trim()] = rows.map((o) => {
+        const { id, nodeId, ...rest } = o as any;
+        return rest;
+      });
+      localStorage.setItem('wf_operator_group_templates', JSON.stringify(all));
+      setTemplateNames(Object.keys(all));
+      message.success('操作组已存为本地模板（不跨设备）');
+    } catch {
+      message.error('模板保存失败');
+    }
+  };
+
+  /** 从本地模板导入为当前组（覆盖当前组的行） */
+  const loadGroupTemplate = (name: string) => {
+    try {
+      const all = JSON.parse(localStorage.getItem('wf_operator_group_templates') || '{}');
+      const rows = all[name];
+      if (!Array.isArray(rows) || !rows.length) {
+        message.warning('模板为空');
+        return;
+      }
+      const imported = rows.map((r: any) => ({ ...r, groupNo: activeGroupNo }));
+      const nextOps = ops.filter((o) => Number(o.groupNo ?? 1) !== activeGroupNo).concat(imported);
+      setOps(nextOps);
+      setGroupName(name);
+      const first = imported[0];
+      setCanView((first?.canView as number) ?? 1);
+      const m = parseCondMeta(first?.conditionJson);
+      setCondLogic(m.logic === 'OR' ? 'OR' : 'AND');
+      setRules(m.rules || []);
+      setLegacyExpr(m.expr);
+      setIsCoadjutant(first?.isCoadjutant === 1);
+      setCoadjutants(first?.coadjutants || undefined);
+      setIsPending(first?.isPending ?? 0);
+      setIsModify(first?.isModify ?? 0);
+      setSignType(first?.signType);
+      message.success(`已导入模板「${name}」`);
+    } catch {
+      message.error('模板导入失败');
+    }
+  };
 
   /** 添加操作者设置：校验 → 追加一行 */
   const addOperator = () => {
@@ -632,7 +794,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       return;
     }
     const row: WfNodeOperator = {
-      groupNo: 1,
+      groupNo: activeGroupNo,
       opType: type,
       objId: needObj ? String(objId) : '',
       bhxj: kind === 'branch' ? 1 : kind === 'dept' || kind === 'selfDept' ? bhxj : undefined,
@@ -640,6 +802,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       levelMax,
       signOrder,
       batchNo,
+      signSortValue,
       groupName: groupName.trim(),
       canView,
       conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
@@ -819,6 +982,17 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
           <span style={{ color: 'var(--th-text-secondary, #666)' }}>批次：</span>
           <InputNumber style={{ width: 80 }} min={0} value={batchNo} onChange={(v) => setBatchNo(v ?? 0)} />
         </Space>
+        <Space size={4}>
+          <span style={{ color: 'var(--th-text-secondary, #666)' }}>签字顺序：</span>
+          <InputNumber
+            style={{ width: 100 }}
+            min={0} max={999.99} step={0.01} precision={2}
+            placeholder="留空不排序"
+            value={signSortValue == null ? null : Number(signSortValue)}
+            onChange={(v) => setSignSortValue(v == null ? undefined : String(v))}
+          />
+          <span style={{ color: 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}>依次审批时按此值升序派单</span>
+        </Space>
       </div>
 
       {/* 生效条件（AND/OR + 可视化规则） */}
@@ -942,6 +1116,31 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       okText="保 存"
       cancelText="取消"
     >
+      {/* 多组管理（E9 对齐，A 档：配置多组、运行期拍平） */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+        <span style={{ color: 'var(--th-text-secondary, #666)' }}>当前操作组：</span>
+        <Select
+          style={{ width: 200 }}
+          value={activeGroupNo}
+          onChange={switchGroup}
+          options={groupNos.map((n) => {
+            const row = ops.find((o) => Number(o.groupNo ?? 1) === n);
+            const nm = row?.groupName || parseCondMeta(row?.conditionJson).name;
+            return { value: n, label: nm ? `${nm}（组${n}）` : `操作组 ${n}` };
+          })}
+        />
+        <Button size="small" icon={<PlusOutlined />} onClick={addGroup}>新增组</Button>
+        <Button size="small" danger icon={<DeleteOutlined />} onClick={removeGroup}>删除组</Button>
+        <Divider type="vertical" />
+        <Button size="small" icon={<SaveOutlined />} onClick={saveGroupTemplate}>存为模板</Button>
+        <Select
+          style={{ width: 160 }}
+          placeholder="导入模板"
+          value={undefined}
+          options={templateNames.map((n) => ({ value: n, label: n }))}
+          onChange={(v) => { loadGroupTemplate(v); }}
+        />
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
         <span>操作组名称：</span>
         <Input
@@ -1125,6 +1324,13 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
           columnWidth: 36,
         }}
         columns={[
+          {
+            title: '操作组', width: 120, dataIndex: 'groupName',
+            render: (_: any, r: WfNodeOperator) => {
+              const nm = r.groupName || parseCondMeta(r.conditionJson).name;
+              return <span>{nm || '操作组'} <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>#{r.groupNo ?? 1}</span></span>;
+            },
+          },
           { title: '类型', width: 150, dataIndex: 'opType', render: (_: any, r: WfNodeOperator) => typeOf(r) },
           {
             title: '名称',
@@ -1141,6 +1347,20 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
               r.levelMin != null && r.levelMax != null ? `${r.levelMin}-${r.levelMax}` : <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>,
           },
           { title: '会签属性', width: 100, render: (_: any, r: WfNodeOperator) => (r.signOrder ? SIGN_ORDERS.find((s) => s.value === r.signOrder)?.label ?? r.signOrder : '') },
+          {
+            title: '签字顺序', width: 100,
+            render: (_: any, r: WfNodeOperator) => (
+              <InputNumber
+                size="small" style={{ width: 84 }}
+                min={0} max={999.99} step={0.01} precision={2}
+                placeholder="—"
+                value={r.signSortValue == null ? null : Number(r.signSortValue)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(v) => setOps((prev) => prev.map((o) =>
+                  o === r ? { ...o, signSortValue: v == null ? undefined : String(v) } : o))}
+              />
+            ),
+          },
           {
             title: '条件',
             width: 220,

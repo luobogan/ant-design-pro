@@ -28,6 +28,7 @@ export const toLocalOp = (o: any): WfNodeOperator => ({
   objId: o?.objId ?? null,
   bhxj: parseInt(o?.bhxj ?? '0', 10),
   batchNo: parseInt(o?.batchNo ?? '0', 10),
+  signSortValue: o?.signSortValue ?? undefined,
   groupNo: parseInt(o?.groupNo ?? '1', 10),
   groupName: o?.groupName ?? null,
   levelMin: o?.levelMin != null ? parseInt(o.levelMin, 10) : null,

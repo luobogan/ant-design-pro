@@ -337,6 +337,11 @@
           "isAttr": true
         },
         {
+          "name": "signSortValue",
+          "type": "String",
+          "isAttr": true
+        },
+        {
           "name": "groupName",
           "type": "String",
           "isAttr": true
