@@ -400,23 +400,33 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
             } catch {
               setLayoutData(null);
             }
+            // 节点字段权限解析器：scope 回退 dt{idx}_r{row} → dt{idx} → main
+            const scopeChain = (scope?: string): string[] => {
+              const s = scope || 'main';
+              if (/^dt\d+_r\d+$/.test(s)) return [s, s.replace(/_r\d+$/, ''), 'main'];
+              if (/^dt\d+$/.test(s)) return [s, 'main'];
+              return ['main'];
+            };
             if (isCreateNode) {
-              // 创建节点：发起人填单，不施加节点字段权限（与 ExcelPreviewPage 设计态同口径：
-              // nodePermission=undefined → 全可编辑、弹窗按钮可见）。必填标红/校验仍由布局
-              // fieldAttr=3 驱动，不受此处影响。
-              setNodePermission(undefined);
+              // 创建节点：发起人是填单人，不施加节点只读/隐藏限制（与 ExcelPreviewPage 设计态同口径）；
+              // 但节点字段权限里的 required 必须传给渲染层显示红色 *，
+              // 否则界面无星号、提交却被服务端 /form/validate 按同一份矩阵拦截。
+              const requiredByScopeField = new Set<string>();
+              (p.fieldPerms || []).forEach((perm: any) => {
+                if (perm.required === true || perm.perm === 3) {
+                  requiredByScopeField.add(`${perm.scope || 'main'}|${perm.fieldName}`);
+                }
+              });
+              setNodePermission(() => (fieldName: string, scope?: string) =>
+                scopeChain(scope).some((sc) => requiredByScopeField.has(`${sc}|${fieldName}`))
+                  ? { required: true }
+                  : undefined,
+              );
             } else {
-              // 节点字段权限解析器：scope 回退 dt{idx}_r{row} → dt{idx} → main
               const permByScopeField = new Map<string, number>();
               (p.fieldPerms || []).forEach((perm: any) => {
                 permByScopeField.set(`${perm.scope || 'main'}|${perm.fieldName}`, perm.perm);
               });
-              const scopeChain = (scope?: string): string[] => {
-                const s = scope || 'main';
-                if (/^dt\d+_r\d+$/.test(s)) return [s, s.replace(/_r\d+$/, ''), 'main'];
-                if (/^dt\d+$/.test(s)) return [s, 'main'];
-                return ['main'];
-              };
               setNodePermission(() => (fieldName: string, scope?: string) => {
                 for (const sc of scopeChain(scope)) {
                   const perm = permByScopeField.get(`${sc}|${fieldName}`);
