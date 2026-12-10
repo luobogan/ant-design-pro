@@ -30,12 +30,18 @@ import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFie
 import { useCustomFunctionResolver } from '@/pages/FormMode/ExcelDesign/utils/customFunctionRuntime';
 import { PersonOrgField } from '@/components/FormMode/PersonOrgPicker';
 import { fetchUserNames } from '@/components/FormMode/personOrg';
-import { MENUS_OPTIONS } from '@/pages/FormMode/WorkflowDesign/wfDict';
+import { MENUS_OPTIONS, resolveMenuAction } from '@/pages/FormMode/WorkflowDesign/wfDict';
 import {
   addSignTask,
   approveTask,
   buildActivityColors,
   circulateTask,
+  consultReplyTask,
+  consultRetractTask,
+  consultTask,
+  consultTransferTask,
+  getConsultStatus,
+  setTaskTimeout,
   executeCustomOperation,
   forwardTask,
   freshInstance,
@@ -92,7 +98,9 @@ const NODE_TYPE: Record<number, string> = {
 };
 
 /** 需要填写/选择额外信息的操作（传阅可多人，走多选人员弹窗；附件走上传弹窗） */
-const NEED_EXTRA = ['forward', 'sign', 'circulate', 'attach'];
+// 需弹窗的菜单码从统一映射派生（含 forward/sign/circulate/attach/consult* 及其别名）
+const NEED_EXTRA = MENUS_OPTIONS.map((o) => o.value)
+  .filter((code) => ['modal', 'alias'].includes(resolveMenuAction(code).kind));
 
 /** /fresh 复检超时哨兵：用于区分「超时」与真实业务错误 */
 const FRESH_TIMEOUT = '__FRESH_TIMEOUT__';
@@ -382,6 +390,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const [modalType, setModalType] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<any>(undefined);
   const [addSignType, setAddSignType] = useState<number>(0);
+  const [timeoutDueText, setTimeoutDueText] = useState<string>('');
+  const [timeoutOpinion, setTimeoutOpinion] = useState<string>('');
 
   // ── 界面新鲜度（过期复检）：与「正式办理页」ApprovalPage 同口径 ──
   // 场景：流程被退回 / 被他人流转 / 被撤回 / 已归档，而本页仍按旧节点渲染。
@@ -826,9 +836,19 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     [nodes, nodeKey],
   );
 
-  const afterOperate = (label: string) => {
+  /**
+   * 操作成功后的收尾。
+   *
+   * <p>默认清掉 taskId（提交/退回/转办/收回等会推进流程或换人，本页任务已失效）。
+   * 但「催办 / 超时设置 / 征询回复 / 征询收回」是<b>非推进型</b>操作：任务仍归我办理，
+   * 清掉 taskId 会让菜单过滤误判为"无待办"→ 写操作按钮全部消失，用户以为点了没反应。
+   * 这类操作传 keepTask=true，只提示 + 刷新进度，保留当前任务继续办理。</p>
+   */
+  const afterOperate = (label: string, keepTask = false) => {
     message.success(`已${label}`);
-    setTaskId(undefined);
+    if (!keepTask) {
+      setTaskId(undefined);
+    }
     onOperated?.();
   };
 
@@ -970,10 +990,39 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     // 走到这里说明本调用跳过了上面的校验分支（非 submit / 已是校验后重入）。
     // 防御性复位：内层重入若在此前的分支提前 return，也会在此清零。
     submitAfterValidateRef.current = false;
-    // 本页已接入的写操作只有 提交 / 退回 / 催办；其余菜单码（转办/转交/传阅/意见征询/抄送…）
-    // 尚未接入，**绝不能兜底成「催办」**（否则点错按钮会执行错误动作）。
-    if (code !== 'submit' && code !== 'reject' && code !== 'urge') {
+    // 本页已接入的写操作：提交 / 退回 / 催办 / 征询回复 / 征询收回 / 超时设置。
+    // 其余菜单码（转办/转交/传阅/意见征询…）走上面的 NEED_EXTRA 弹窗分支；
+    // 真正没实现的（flowSet/submitToReject 等）**绝不能兜底成「催办」**。
+    const kind = resolveMenuAction(code).kind;
+    if (kind !== 'direct') {
       message.info(`「${menuLabel(code)}」在办理页暂未接入，请在正式流程中使用`);
+      return;
+    }
+    // 征询回复 / 收回 / 超时设置：无需选人弹窗，直接执行
+    if (code === 'consultReply' || code === 'consultRetract' || code === 'timeoutSet') {
+      if (!taskId) {
+        message.warning(`当前实例无该节点待办，无法「${menuLabel(code)}」`);
+        return;
+      }
+      // 外层 run() 已 beginActing/endActing，这里不再重复置位
+      try {
+        if (code === 'consultReply') {
+          if (isOpinionRequired('consultReply') && isRichTextEmpty(opinion)) {
+            message.warning('请填写征询回复意见');
+            return;
+          }
+          await consultReplyTask(taskId, { opinion });
+        } else if (code === 'consultRetract') {
+          await consultRetractTask(taskId);
+        } else {
+          setModalType('timeoutSet');
+          return; // 超时设置走下方弹窗
+        }
+        // 征询回复/收回均不推进宿主任务，保留 taskId（否则写操作按钮消失）
+        afterOperate(menuLabel(code), true);
+      } catch (e: any) {
+        notifyFail(e?.msg || e?.message, `${menuLabel(code)}失败`);
+      }
       return;
     }
     if ((code === 'submit' || code === 'reject') && isOpinionRequired(code) && isRichTextEmpty(opinion)) {
@@ -1066,7 +1115,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         return;
       }
       console.log('[WF] 即将 afterOperate');
-      afterOperate(menuLabel(code));
+      // 催办不推进流程、任务仍归我办理 → 保留 taskId，否则菜单会被过滤成只读、按钮消失
+      afterOperate(menuLabel(code), code === 'urge');
       // 与「正式办理页」同口径：提交 / 退回后关闭页签（加签 / 传阅 / 催办 / 附件留在原页继续操作）。
       // 仅非内嵌时自动关闭 —— 内嵌时本组件是宿主页面的一部分，关页会把宿主页面一起关掉。
       const shouldClose = !embedded && (code === 'submit' || code === 'reject');
@@ -1147,6 +1197,33 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
       message.info('流程测试不支持该操作：会给真实用户产生任务或留痕');
       return;
     }
+    // 超时设置：到期时间留空=清除；实例级覆盖设计期规则
+    if (modalType === 'timeoutSet') {
+      const text = (timeoutDueText || '').trim();
+      // 后端 @JsonFormat(pattern="yyyy-MM-dd HH:mm:ss")，按此格式下发（不要 toISOString）
+      let dueTime: string | undefined;
+      if (text) {
+        const d = new Date(text.replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) {
+          message.warning('到期时间格式不正确，请用 YYYY-MM-DD HH:mm');
+          return;
+        }
+        const pad = (n: number) => String(n).padStart(2, '0');
+        dueTime = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
+          + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+      try {
+        await setTaskTimeout(taskId, { dueTime, opinion: timeoutOpinion });
+        closeModal();
+        setTimeoutDueText('');
+        setTimeoutOpinion('');
+        // 超时设置不推进流程，保留 taskId 让办理人继续操作
+        afterOperate(dueTime ? '设置超时' : '清除超时', true);
+      } catch (e: any) {
+        notifyFail(e?.msg || e?.message, '超时设置失败');
+      }
+      return;
+    }
     // 退回：目标节点已在弹窗里选好（单候选则自动取默认节点），不需要选人员
     if (modalType === 'reject') {
       if (!(await guardFresh())) return;
@@ -1207,16 +1284,28 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+      // 别名归一：transfer/deliver 与 forward 同义
+      const effectiveCode = resolveMenuAction(modalType || '').action;
+      const isConsultSend = ['consult', 'consultFb', 'consultNoFb'].includes(effectiveCode);
       const res: any =
-        modalType === 'circulate'
+        effectiveCode === 'circulate'
           ? await circulateTask(taskId, { opinion, assignees })
-          : modalType === 'forward'
-            ? await forwardTask(taskId, { opinion, assignee: String(assignee) })
-            : await addSignTask(taskId, {
+          : isConsultSend
+            ? await consultTask(taskId, {
+                assignees,
                 opinion,
-                assignee: String(assignee),
-                addSignType,
-              });
+                // E9 consultFb/NoFb 成对按钮 → needwfback=1/0；consult 默认需反馈
+                needFeedback: effectiveCode !== 'consultNoFb',
+              })
+            : effectiveCode === 'consultTransfer'
+              ? await consultTransferTask(taskId, { assignee: String(assignee), opinion })
+              : effectiveCode === 'forward'
+                ? await forwardTask(taskId, { opinion, assignee: String(assignee) })
+                : await addSignTask(taskId, {
+                    opinion,
+                    assignee: String(assignee),
+                    addSignType,
+                  });
       if (res?.success === false) {
         message.error(res?.msg || '操作失败');
         return;
@@ -1561,7 +1650,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                   {!preview &&
                     !pkg?.opinionHideArea &&
                     menus.some((c) =>
-                      ['submit', 'reject', 'forward', 'sign', 'urge'].includes(c),
+                      ['submit', 'reject', 'forward', 'sign', 'urge',
+                        'consult', 'consultFb', 'consultNoFb', 'consultReply', 'consultTransfer'].includes(c),
                     ) && (
                       <div id="flow-form-opinion" style={{ margin: '12px 0 4px' }}>
                         <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
@@ -1846,6 +1936,28 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
               </Radio.Group>
             </div>
           </>
+        ) : modalType === 'timeoutSet' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <div style={{ marginBottom: 6 }}>到期时间（留空=清除超时）</div>
+              <Input
+                placeholder="如 2026-12-31 18:00"
+                value={timeoutDueText}
+                onChange={(e) => setTimeoutDueText(e.target.value)}
+              />
+            </div>
+            <div>
+              <div style={{ marginBottom: 6 }}>设置说明</div>
+              <Input
+                placeholder="可选：设置原因/说明"
+                value={timeoutOpinion}
+                onChange={(e) => setTimeoutOpinion(e.target.value)}
+              />
+            </div>
+            <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
+              实例级设置覆盖设计期 BPMN 超时规则，但不写回设计期配置。
+            </div>
+          </div>
         ) : modalType === 'attach' ? (
           <>
             <Upload
@@ -1864,18 +1976,23 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
           <>
             <div style={{ marginBottom: 12 }}>
               <div style={{ marginBottom: 6 }}>
-                {modalType === 'forward'
+                {resolveMenuAction(modalType || '').action === 'forward'
                   ? '转办人'
                   : modalType === 'circulate'
-                    ? '传阅人（可多选）'
-                    : '加签人'}
+                    ? '转发/抄送人（可多选）'
+                    : modalType === 'consultTransfer'
+                      ? '征询转办目标人'
+                      : modalType && modalType.startsWith('consult')
+                        ? '被征询人（可多选）'
+                        : '加签人'}
               </div>
               <PersonOrgField
                 browserType={1}
-                multiple={modalType === 'circulate'}
+                multiple={modalType === 'circulate' || (modalType || '').startsWith('consult')}
                 value={assignee}
                 onChange={(v: any) => setAssignee(v || undefined)}
-                placeholder={modalType === 'circulate' ? '选择传阅人' : '选择人员'}
+                placeholder={modalType === 'circulate' ? '选择转发/抄送人'
+                  : modalType && modalType.startsWith('consult') ? '选择被征询人' : '选择人员'}
               />
             </div>
             {modalType === 'sign' && (

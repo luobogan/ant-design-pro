@@ -135,6 +135,14 @@ const TodoList: React.FC = () => {
     },
     { title: '流程名称', dataIndex: 'defName', ellipsis: true, hideInSearch: true },
     { title: '当前节点', dataIndex: 'nodeName', hideInSearch: true },
+    {
+      title: '任务类型',
+      dataIndex: 'taskType',
+      hideInSearch: true,
+      render: (_, r) => r.taskType === 8
+        ? <Tag color="purple">征询回复</Tag>
+        : <span style={{ color: '#999' }}>普通</span>,
+    },
     { title: '发起人', dataIndex: 'starter', hideInSearch: true, render: (_, r) => resolveUserName(r.starter) },
     {
       title: '紧急程度',

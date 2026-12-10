@@ -10,6 +10,7 @@ import {
   buildExtJson,
   menusFromItems,
   nodeSettings,
+  operateMenuConfigured,
   normalizeOperateMenu,
   normalizeParticipantMenu,
   OperateMenuItem,
@@ -54,6 +55,8 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
   /** E9 第二套菜单：其他流程参与人（操作主体/反馈控制/默认意见） */
   const [participantItems, setParticipantItems] = useState<ParticipantMenuItem[]>([]);
   const [saving, setSaving] = useState(false);
+  /** 节点原本未配置菜单：弹窗里的勾选项是默认值，保存会把它显式写入 BPMN */
+  const [wasUnconfigured, setWasUnconfigured] = useState(false);
 
   /** 路线 B：extJson 优先读 BPMN `wf:node` 扩展；画布未就绪时回退父级传入的 node.extJson */
   const extJsonOfNode = (): string | undefined => {
@@ -66,6 +69,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     if (!open || !node) return;
     const extJson = extJsonOfNode();
     const om = nodeSettings(extJson != null ? { ...node, extJson } : node).operateMenu || {};
+    setWasUnconfigured(!operateMenuConfigured(om));
     setItems(normalizeOperateMenu(om));
     setDefaultKey(typeof om.default === 'string' ? om.default : undefined);
     setParticipantItems(normalizeParticipantMenu(om));
@@ -300,7 +304,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
               }}
             />
             {required && (
-              <Tooltip title="必填：节点能工作的最低动作集，不可取消">
+              <Tooltip title="必填：节点能工作的最低动作集，不可取消；若原配置缺少这两项，保存后会自动补入">
                 <Tag color="red" style={{ marginInlineEnd: 0 }}>
                   必填
                 </Tag>
@@ -416,6 +420,19 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
       okText="保存"
       cancelText="取消"
     >
+      {wasUnconfigured && (
+        <div
+          style={{
+            background: 'var(--th-warning-bg, #fffbe6)',
+            border: '1px solid var(--th-warning-border, #ffe58f)',
+            borderRadius: 6, padding: '8px 12px', marginBottom: 12,
+            color: 'var(--th-text, rgba(0,0,0,0.85))', fontSize: 12,
+          }}
+        >
+          <strong>该节点未配置操作菜单，运行期不限制（全部操作可用）。</strong>
+          下方勾选的是新建节点默认值（提交/保存/退回/转办），并非已保存的配置；点「保存」会把它们显式写入配置，运行期将<strong>只开放勾选项</strong>。如无需限制，请直接点「取消」。
+        </div>
+      )}
       <Tabs
         items={[
           {

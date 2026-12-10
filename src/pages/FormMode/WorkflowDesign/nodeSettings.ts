@@ -480,11 +480,40 @@ export const defaultOperateMenu = () => {
 export const menusFromItems = (items: OperateMenuItem[]): string[] =>
   (items || []).filter((i) => i.enabled).map((i) => i.key);
 
-/** 已启用操作的显示名（列表摘要 / 表格单元格用） */
-export const operateMenuLabels = (val: any): string[] =>
-  normalizeOperateMenu(val)
-    .filter((m) => m.enabled)
-    .map((m) => m.name || m.key);
+/**
+ * 该节点是否**显式配置过**操作菜单。
+ *
+ * <p>必须与 {@link normalizeOperateMenu} 的 DEFAULT_MENUS 兜底区分开：
+ * 后端 `WfNodeSettingsUtil.operateMenus()` 在未配置时返回 null（运行期不限制、全部菜单可用），
+ * 而 normalizeOperateMenu 会把未配置节点预勾选成 提交/保存/退回/转办。
+ * 若把兜底结果当"已配置"显示，会误导用户以为只有这 4 项生效；更危险的是用户在弹窗点保存后，
+ * 这 4 项被显式写回 BPMN，运行期从"不限制"实质收缩为"只允许这 4 项"。</p>
+ */
+export const operateMenuConfigured = (val: any): boolean =>
+  !!(val && ((Array.isArray(val.items) && val.items.length > 0)
+    || (Array.isArray(val.menus) && val.menus.length > 0)));
+
+/**
+ * 已启用操作的显示名（列表摘要 / 表格单元格用）。
+ *
+ * <p>只反映**原始配置**，不走 DEFAULT_MENUS 兜底。未配置请配合 {@link operateMenuConfigured}
+ * 显示"未配置（运行期不限制）"，不要把前端新节点默认值误显示为存量节点的真实配置。</p>
+ */
+export const operateMenuLabels = (val: any): string[] => {
+  if (!operateMenuConfigured(val)) {
+    return [];
+  }
+  const stored: any[] = Array.isArray(val.items) ? val.items : [];
+  const legacy: string[] = Array.isArray(val.menus) ? val.menus.map(String) : [];
+  const byKey = new Map(MENUS_OPTIONS.map((o) => [String(o.value), o.label] as const));
+  if (stored.length) {
+    return stored
+      .filter((i) => i?.enabled !== false)
+      .map((i) => String(i?.name || byKey.get(String(i?.key)) || i?.key || ''))
+      .filter(Boolean);
+  }
+  return legacy.map((k) => byKey.get(k) || k);
+};
 
 /**
  * 「节点前/后附加操作」的单条明细（按附加操作列表的一行：

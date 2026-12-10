@@ -115,6 +115,13 @@ export interface StartFlowProps {
   onSubmitted?: (payload: any) => void;
   /** instance 模式：渲染已有实例的办理视图（与新建页统一入口，替代原 FlowFormPanel） */
   instanceId?: string;
+  /**
+   * instance 模式：当前办理任务ID（bizTaskId 或引擎 Task.getId()）。
+   *
+   * <p>生产办理页（ApprovalPage）从消息中心只拿到 taskId，透传下来让 InstanceFlow 的 fresh
+   * 复检 / 写操作锚定到具体待办（会签同节点多任务时避免取错），与独立办理页同口径。</p>
+   */
+  taskId?: string | number;
   /** 实例态展示：流程名称（节点徽标） */
   defName?: string;
   /** 实例态展示：流程 BPMN XML（流程图页签）；缺省由本组件按 defId 拉取 */
@@ -246,10 +253,13 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
 
   /** 草稿续填：从实例详情回填 defId / dataId / 草稿实例ID（URL 可能只带 instanceId） */
   useEffect(() => {
-    if (!instanceId) return;
+    // 用 effectiveInstanceId（含 props 传入）：生产办理页 ApprovalPage 只有 taskId、
+    // 由薄壳反查后以 props.instanceId 传入，URL 本身不带 instanceId → 必须走这里回填 defId，
+    // 否则 PageContainer 标题停留「发起流程」、节点徽标与 renderNodeInfo 也拿不到正确上下文。
+    if (!effectiveInstanceId) return;
     (async () => {
       try {
-        const inst: any = pickPayload(await getInstance(instanceId));
+        const inst: any = pickPayload(await getInstance(effectiveInstanceId));
         if (inst && inst.id) {
           // 兜底：历史/收藏里的旧链接带 mode=instance（办理/进度视图），但草稿从未启动引擎、
           // ACT_HI_PROCINST 无行，该视图的 /form/render?instanceId= 会抛「流程实例不存在」。
@@ -285,7 +295,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         setInstanceGone(true);
       }
     })();
-  }, [instanceId, embedded]);
+  }, [effectiveInstanceId, embedded]);
 
   /** 实例态：拉取进度图四色（纯 ACT_HI）——流程图节点与「已走连线」着色的唯一数据源。
    *  连线只有 activityColors 能着色（二色 nodeStatus 只管节点），故本页必须取到 progress
@@ -841,6 +851,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
       {isInstance ? (
         <InstanceFlow
           instanceId={effectiveInstanceId}
+          taskId={props.taskId != null ? String(props.taskId) : undefined}
           nodeKey={props.nodeKey ?? (urlNodeKey || undefined)}
           defName={props.defName}
           bpmnXml={props.bpmnXml ?? bpmnXml}

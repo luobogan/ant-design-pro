@@ -20,6 +20,7 @@ import {
   extraOperateSummary,
   isSettingConfigured,
   nodeSettings,
+  operateMenuConfigured,
   operateMenuLabels,
   settingSummary,
   SETTING_DEFS,
@@ -708,16 +709,22 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
             isGatewayNode(r) ? '网关不生成任务，操作菜单不适用' : '归档（结束）事件不生成任务，操作菜单不适用',
           );
         }
-        const labels = operateMenuLabels(nodeSettings(r).operateMenu);
+        const om = nodeSettings(r).operateMenu;
+        const configured = operateMenuConfigured(om);
+        const labels = operateMenuLabels(om);
         const onEdit = () =>
           isDraft(r) ? setMenuDraftIndex(r._draftIndex as number) : setMenuNodeKey(r.nodeKey!);
         return (
           <Space size={2}>
             <span
-              style={{ color: labels.length ? undefined : 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}
-              title={labels.join('/')}
+              style={{ color: configured ? undefined : 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}
+              title={configured
+                ? (labels.length ? labels.join('/') : '已配置但全部停用')
+                : '节点未配置操作菜单：运行期不限制（全部操作可用）。在弹窗点「保存」会把当前勾选显式写入配置。'}
             >
-              {labels.length ? labels.join('/') : '默认'}
+              {configured
+                ? (labels.length ? labels.join('/') : '全部停用')
+                : '未配置（不限制）'}
             </span>
             <Button type="link" size="small" onClick={onEdit}>
               设置

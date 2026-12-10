@@ -231,6 +231,8 @@ export interface WfTaskItem {
   assignee?: string;
   /** 任务状态 0待办 2已办 4办结 6自动提交 7协办 8抄送 11传阅 */
   status?: number;
+  /** 扩展任务类型（可靠区分来源）：8=意见征询回复；undefined=引擎原生任务 */
+  taskType?: number;
   /** 发起人 */
   starter?: string;
   /** 流程发起时间 */
@@ -1285,6 +1287,43 @@ export async function circulateTask(id: string | number, dto: any) {
 
 export async function urgeTask(id: string | number, dto?: any) {
   return request<ApiResponse<boolean>>(`${WORKFLOW}/task/${id}/urge`, { method: 'POST', data: dto });
+}
+
+/** 办理期超时设置（E9 timeoutSet）：dueTime 为空=清除超时 */
+export async function setTaskTimeout(id: string | number, dto: { dueTime?: string; opinion?: string }) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/task/${id}/timeout`, { method: 'POST', data: dto });
+}
+
+// ===== 意见征询（E9 consult* 六个码）=====
+/** 发出征询（needFeedback=true 对应 consultFb，false 对应 consultNoFb） */
+export async function consultTask(id: string | number, dto: { assignees: string[]; opinion?: string; needFeedback?: boolean }) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/consult/${id}`, { method: 'POST', data: dto });
+}
+/** 征询回复 */
+export async function consultReplyTask(id: string | number, dto?: { opinion?: string }) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/consult/${id}/reply`, { method: 'POST', data: dto });
+}
+/** 征询收回 */
+export async function consultRetractTask(id: string | number) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/consult/${id}/retract`, { method: 'POST' });
+}
+/** 征询转办 */
+export async function consultTransferTask(id: string | number, dto: { assignee: string; opinion?: string }) {
+  return request<ApiResponse<boolean>>(`${WORKFLOW}/consult/${id}/transfer`, { method: 'POST', data: dto });
+}
+/** 查询征询状态 */
+export async function getConsultStatus(id: string | number) {
+  return request<ApiResponse<any>>(`${WORKFLOW}/consult/${id}`, { method: 'GET' });
+}
+
+/** 审批人撤回：查询当前用户可撤回的节点（E9 requestWithdraw） */
+export async function getWithdrawableNode(id: string | number) {
+  return request<ApiResponse<string | null>>(`${WORKFLOW}/instance/${id}/withdrawable-node`, { method: 'GET' });
+}
+/** 审批人撤回：把自己最后办理过的节点拉回重新办 */
+export async function withdrawByHandler(id: string | number, opinion?: string) {
+  return request<ApiResponse<string>>(`${WORKFLOW}/instance/${id}/withdraw-by-handler`,
+    { method: 'POST', params: { opinion } });
 }
 
 /**

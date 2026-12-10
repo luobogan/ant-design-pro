@@ -71,16 +71,56 @@ export const BHXJ: DictItem[] = [
  * ⚠️ 后端只认 code（字符串），新增操作只需在此登记 + 对应页面实现按钮；
  * 「保存」= 只把表单存下来、不提交不推进（既有规范 新建流程的「保存」语义）。
  */
+/**
+ * 办理页菜单码 → 真实动作的映射（纯函数，可单测）。
+ *
+ * <p>把"菜单码显示什么按钮"和"点了实际干什么"解耦，避免办理页里散落的硬编码数组
+ * 互相漂移（曾经因此把未接入的码兜底成催办）。</p>
+ *
+ * - direct：无需弹窗、直接执行的动作
+ * - modal：需要先打开选人/设置弹窗的动作
+ * - alias：语义别名，按 canonical 指向的码执行（transfer/deliver → forward 转办）
+ * - unsupported：未接入，办理页应给出提示而不是兜底成其它动作
+ */
+export type MenuActionKind = 'direct' | 'modal' | 'alias' | 'unsupported';
+export interface MenuActionResolution {
+  kind: MenuActionKind;
+  /** 实际执行的动作码（alias 时是 canonical 码） */
+  action: string;
+}
+
+export function resolveMenuAction(code: string): MenuActionResolution {
+  // 直接执行（无需选人）
+  if (['submit', 'save', 'reject', 'urge', 'print', 'opinion',
+    'consultReply', 'consultRetract', 'timeoutSet'].includes(code)) {
+    return { kind: 'direct', action: code };
+  }
+  // 需弹窗选人 / 设置
+  if (['forward', 'sign', 'circulate', 'attach',
+    'consult', 'consultFb', 'consultNoFb', 'consultTransfer'].includes(code)) {
+    return { kind: 'modal', action: code };
+  }
+  // 语义别名：与 forward 同义（后端均走 WfTaskServiceImpl.forward 转办）
+  if (code === 'transfer' || code === 'deliver') {
+    return { kind: 'alias', action: 'forward' };
+  }
+  return { kind: 'unsupported', action: code };
+}
+
 export const MENUS_OPTIONS: DictItem[] = [
   { value: 'submit', label: '提交' },
   { value: 'save', label: '保存' },
   { value: 'reject', label: '退回' },
-  { value: 'forward', label: '转发' },
+  // code=forward 后端语义是「转办」（替换办理人、原人退出；见 WfTaskServiceImpl.forward），标签按真实语义呈现
+  { value: 'forward', label: '转办' },
   { value: 'forwardRetract', label: '转发收回' },
-  { value: 'transfer', label: '转办' },
-  { value: 'deliver', label: '转交' },
+  // 语义别名：transfer/deliver 与 forward 同义（后端均走 WfTaskServiceImpl.forward 转办）；
+  // 保留 code 是为兼容存量 ext_json 配置，办理页按别名映射到 forward 执行。
+  { value: 'transfer', label: '转办（别名）' },
+  { value: 'deliver', label: '转交（别名）' },
   { value: 'sign', label: '加签' },
-  { value: 'circulate', label: '传阅' },
+  // code=circulate 后端语义是「抄送/转发」（写 wf_ext_task、原任务不动），标签按真实语义呈现
+  { value: 'circulate', label: '转发/抄送' },
   { value: 'circulateFb', label: '传阅（需反馈）' },
   { value: 'circulateNoFb', label: '传阅（不需反馈）' },
   { value: 'consult', label: '意见征询' },
@@ -95,8 +135,10 @@ export const MENUS_OPTIONS: DictItem[] = [
   { value: 'printLog', label: '打印日志' },
   { value: 'urge', label: '催办' },
   { value: 'timeoutSet', label: '超时设置' },
-  { value: 'flowSet', label: '流转设定' },
-  { value: 'submitToReject', label: '提交至退回节点' },
+  // 设计期配置类：flowSet 语义待业务确认（E9 源码无办理页独立实现）；
+  // submitToReject 的功能已内嵌在退回弹窗（resubmitMode），办理页无需独立按钮。
+  { value: 'flowSet', label: '流转设定（设计期）' },
+  { value: 'submitToReject', label: '提交至退回节点（退回弹窗内）' },
   { value: 'read', label: '查看' },
   { value: 'withdraw', label: '撤回' },
   { value: 'stop', label: '终止' },

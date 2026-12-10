@@ -1,7 +1,9 @@
 import { Alert, Button, Empty, Input, Modal, Space, Spin, Tabs, Tag, message, theme } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onNewMessage } from '@/utils/messageSocket';
-import { auditCustomAction, getCustomActionDetail, WfCustomAction } from '@/services/workflow';
+import {
+  auditCustomAction, consultReplyTask, consultRetractTask, getCustomActionDetail, WfCustomAction,
+} from '@/services/workflow';
 import { pickPayload } from '@/utils/utils';
 import type { MessageVO, SessionVO } from '../../data';
 import { getMessages, markMessageRead } from '../../service';
@@ -35,6 +37,11 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const [auditAction, setAuditAction] = useState<WfCustomAction | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditRemark, setAuditRemark] = useState('');
+  /** 征询回复弹窗（消息中心快捷操作：被征询人直接回复，不跳办理页） */
+  const [consultOpen, setConsultOpen] = useState(false);
+  const [consultMsg, setConsultMsg] = useState<MessageVO | null>(null);
+  const [consultOpinion, setConsultOpinion] = useState('');
+  const [consultLoading, setConsultLoading] = useState(false);
 
   const sessionId = session?.id ? String(session.id) : undefined;
 
@@ -76,6 +83,59 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
       message.error(e?.response?.data?.msg || e?.data?.msg || e?.message || '审核失败');
     } finally {
       setAuditLoading(false);
+    }
+  };
+
+  /** 打开征询回复弹窗（卡片点击/按钮共用） */
+  const openConsult = (msg: MessageVO) => {
+    setConsultMsg(msg);
+    setConsultOpinion('');
+    setConsultOpen(true);
+  };
+
+  /** 征询回复：直接调后端，成功后把该通知标记为已处理 */
+  const submitConsultReply = async () => {
+    if (!consultMsg?.bizRefId) return;
+    if (!consultOpinion.trim()) {
+      message.warning('请填写征询回复意见');
+      return;
+    }
+    setConsultLoading(true);
+    try {
+      const res: any = await consultReplyTask(String(consultMsg.bizRefId), { opinion: consultOpinion.trim() });
+      if (res?.success === false) {
+        message.error(res?.msg || '征询回复失败');
+        return;
+      }
+      message.success('已回复征询');
+      setItems((prev) => prev.map((m) =>
+        String(m.id) === String(consultMsg.id) ? { ...m, bizState: 1 } : m));
+      setConsultOpen(false);
+      setConsultMsg(null);
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || '征询回复失败');
+    } finally {
+      setConsultLoading(false);
+    }
+  };
+
+  /** 征询收回（宿主办理人）：把该征询相关通知标记已处理 */
+  const retractConsult = async (msg: MessageVO) => {
+    if (!msg.bizRefId) return;
+    setConsultLoading(true);
+    try {
+      const res: any = await consultRetractTask(String(msg.bizRefId));
+      if (res?.success === false) {
+        message.error(res?.msg || '征询收回失败');
+        return;
+      }
+      message.success('已收回征询');
+      setItems((prev) => prev.map((m) =>
+        String(m.id) === String(msg.id) ? { ...m, bizState: 1 } : m));
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || '征询收回失败');
+    } finally {
+      setConsultLoading(false);
     }
   };
 
@@ -168,8 +228,11 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
           </div>
         ) : (
           items.map((msg) => {
-            const isTodo = msg.bizRefType === 'WF_TASK';
+            const isTodo = msg.bizRefType === 'WF_TASK'
+              || msg.bizRefType === 'WF_CONSULT' || msg.bizRefType === 'WF_CONSULT_OWNER';
             const isAudit = msg.bizRefType === 'WF_ACTION_AUDIT';
+            const isConsult = msg.bizRefType === 'WF_CONSULT';
+            const isConsultOwner = msg.bizRefType === 'WF_CONSULT_OWNER';
             // 状态标签（§10.6 规则 3 + 二期 T9）：后端回写 bizState 后不再是永久"待办"
             const stateLabel = isAudit
               ? msg.bizState === 1
@@ -177,7 +240,11 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
                 : msg.bizState === 2
                   ? '已驳回'
                   : '待审核'
-              : isTodo
+              : isConsult
+                ? msg.bizState === 1 ? '已回复' : '待回复'
+                : isConsultOwner
+                  ? msg.bizState === 1 ? '已处理' : '征询中'
+                  : isTodo
                 ? msg.bizState === 1
                   ? '已处理'
                   : '待办'
@@ -211,6 +278,12 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
                   }
                   if (msg.bizRefType === 'WF_ACTION_AUDIT' && msg.bizRefId) {
                     openAudit(String(msg.bizRefId));
+                  } else if (isConsult && msg.bizState !== 1 && msg.bizState !== 2) {
+                    // 被征询人：点卡片直接打开回复弹窗（不跳办理页）
+                    openConsult(msg);
+                  } else if (msg.bizRefType === 'WF_CONSULT_OWNER') {
+                    // 宿主：跳办理页查看征询状态（收回按钮单独提供）
+                    onJump('WF_TASK', String(msg.bizRefId));
                   } else if (msg.bizRefType && msg.bizRefId) {
                     onJump(msg.bizRefType, msg.bizRefId);
                   }
@@ -270,6 +343,20 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
                   )}
                   {msg.content}
                 </div>
+                {/* 征询快捷操作：被征询人回复 / 宿主收回。stopPropagation 避免触发整卡跳转 */}
+                {(isConsult || isConsultOwner) && msg.bizState !== 1 && msg.bizState !== 2 && (
+                  <div style={{ marginTop: 8, display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+                    {isConsult ? (
+                      <Button size="small" type="primary" onClick={() => openConsult(msg)}>
+                        回复征询
+                      </Button>
+                    ) : (
+                      <Button size="small" danger loading={consultLoading} onClick={() => retractConsult(msg)}>
+                        收回征询
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
@@ -382,6 +469,28 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
             </Spin>
           </div>
         )}
+      </Modal>
+      <Modal
+        title="征询回复"
+        open={consultOpen}
+        onOk={submitConsultReply}
+        onCancel={() => { setConsultOpen(false); setConsultMsg(null); }}
+        confirmLoading={consultLoading}
+        okText="提交回复"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <div style={{ marginBottom: 8, color: token.colorTextTertiary, fontSize: 12 }}>
+          {consultMsg?.content || '请填写对该流程的意见'}
+        </div>
+        <Input.TextArea
+          rows={4}
+          placeholder="请填写征询回复意见"
+          value={consultOpinion}
+          onChange={(e) => setConsultOpinion(e.target.value)}
+          maxLength={2000}
+          showCount
+        />
       </Modal>
     </Spin>
   );

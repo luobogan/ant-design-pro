@@ -1,12 +1,12 @@
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Badge, Drawer, Tag, Timeline } from 'antd';
+import { Badge, Drawer, Popconfirm, Tag, Timeline, message } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { usePageButtons } from '@/hooks/usePageButtons';
 import { useVisibilityRefresh } from '@/hooks/useVisibilityRefresh';
 import { useUserNames } from '@/components/FormMode/useUserNames';
-import { listDonePage, fetchTaskPage, getLogs } from '@/services/workflow';
+import { listDonePage, fetchTaskPage, getLogs, withdrawByHandler } from '@/services/workflow';
 import type { WfTaskItem } from '@/services/workflow';
 
 const TASK_STATUS: Record<number, { text: string; color: string }> = {
@@ -62,6 +62,21 @@ const DoneList: React.FC = () => {
     setLogVisible(true);
   };
 
+  /** 审批人撤回（E9 requestWithdraw）：把自己最后办理的节点拉回重新办 */
+  const handleWithdraw = async (record: WfTaskItem) => {
+    try {
+      const res: any = await withdrawByHandler(record.instId as any, '审批人撤回');
+      if (res?.success === false) {
+        message.error(res?.msg || '撤回失败');
+        return;
+      }
+      message.success(`已撤回至：${res?.data || '本人办理节点'}`);
+      actionRef.current?.reload();
+    } catch (e: any) {
+      message.error(e?.msg || '撤回失败');
+    }
+  };
+
   const columns: ProColumns<WfTaskItem>[] = [
     { title: '流程标题', dataIndex: 'title', ellipsis: true, render: (_, r) => <a onClick={() => openApproval(r)}>{r.title || '-'}</a> },
     { title: '流程名称', dataIndex: 'defName', ellipsis: true, hideInSearch: true },
@@ -85,6 +100,12 @@ const DoneList: React.FC = () => {
       render: (_, record) => [
         <a key="view" onClick={() => openApproval(record)}>查看</a>,
         <a key="log" onClick={() => openLogs(record)}>日志</a>,
+        // 审批人撤回：仅运行中的实例可撤回（归档/终止走监控回退）
+        record.instStatus === 0 ? (
+          <Popconfirm key="withdraw" title="确认撤回该流程到您办理的节点？" onConfirm={() => handleWithdraw(record)}>
+            <a>撤回</a>
+          </Popconfirm>
+        ) : null,
       ],
     },
   ];
