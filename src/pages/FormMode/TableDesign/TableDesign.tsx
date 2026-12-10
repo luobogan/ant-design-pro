@@ -799,7 +799,7 @@ const TableDesign: React.FC<TableDesignProps> = ({
     };
   }, [resolvedId]);
 
-  // 创建明细表默认字段（id + 主表外键）
+  // 创建明细表默认字段（id + 主表外键 + 租户编号）
   // 与主表 id / tenant_id 同口径：权威编码 1-1「文本字段 / 单行文本」，DB 仍为 bigint
   const createDefaultDetailFields = (mainTableName: string): Partial<FieldDefinitionFormData>[] => [
     {
@@ -830,6 +830,22 @@ const TableDesign: React.FC<TableDesignProps> = ({
       isReadOnly: 0,
       defaultValue: '',
       sort: 1,
+      status: 1,
+      isSystemField: 1,
+      listDisplay: 1,
+    },
+    {
+      fieldName: 'tenant_id',
+      fieldLabel: '租户编号',
+      fieldHtmlType: 1,
+      fieldType: 1,
+      fieldDbType: 'bigint',
+      fieldLength: 128,
+      fieldDecimals: 0,
+      isRequired: 1,
+      isReadOnly: 0,
+      defaultValue: '',
+      sort: 2,
       status: 1,
       isSystemField: 1,
       listDisplay: 1,

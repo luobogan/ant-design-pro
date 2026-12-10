@@ -2816,8 +2816,37 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // 行选中集合（批量删除）：按delRowFun 的 check_mode_{groupid} 行选择框 + check_all_record 全选
   const [detailSelectedRows, setDetailSelectedRows] = useState<Record<number, number[]>>({});
 
+  /**
+   * 把「字段名键」的初始值展开成布局「坐标键」（sheetId__r__c）。
+   *
+   * 背景：快照 / dataJson 用字段名（如 {eeramt: 6000}），而表单受控值与必填校验都按坐标键
+   * （sheet1__5__3）存取。草稿续填时只注入字段名键 → 布局必填校验按坐标键找不到值 →
+   * 点提交静默失败（无 API 请求，流程卡在草稿）。这里在注入 initialValues 时补一份坐标键。
+   * 字段名键保留（出口条件 UEL 用 ${字段名}），两份并存不冲突。
+   */
+  const withCellKeysFromFieldNames = useCallback((values: Record<string, any>): Record<string, any> => {
+    const next: Record<string, any> = { ...(values || {}) };
+    const main = (layoutData as any)?.sheets;
+    if (!main) return next;
+    (Object.keys(main)).forEach((sid: string) => {
+      const sheet = main[sid];
+      Object.entries(sheet?.cellData || {}).forEach(([rk, rowData]: [string, any]) => {
+        Object.entries(rowData || {}).forEach(([ck, cell]: [string, any]) => {
+          const meta = (cell as any)?.fieldMeta;
+          if (!meta?.fieldName || meta.cellType === 'label' || meta.cellType === 'desc') return;
+          const v = values?.[String(meta.fieldName)];
+          if (v !== undefined && v !== null && v !== '') {
+            const k = cellKey(String(sheet?.id || sid), parseInt(rk, 10), parseInt(ck, 10));
+            if (next[k] === undefined) next[k] = v;
+          }
+        });
+      });
+    });
+    return next;
+  }, [layoutData]);
+
   // 表单受控值 & 必填校验错误（审批态以 initialValues 注入已提交数据）
-  const [formValues, setFormValues] = useState<Record<string, any>>(() => initialValues ?? {});
+  const [formValues, setFormValues] = useState<Record<string, any>>(() => withCellKeysFromFieldNames(initialValues ?? {}));
   const formulaFieldValueResolver = useMemo(
     () => buildLayoutFieldValueResolver(layoutData, formValues),
     [layoutData, formValues],
@@ -2922,7 +2951,7 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
   // 弹窗打开时重置（审批态保留注入的初始值）
   useEffect(() => {
     if (open) {
-      const injected = initialValues ?? {};
+      const injected = withCellKeysFromFieldNames(initialValues ?? {});
       setFormValues(injected);
       setErrors({});
       // 明细多行回显：从 initialValues 的 dt{idx}__r{n}__ 坐标键推断各表明细行数。
@@ -2962,7 +2991,8 @@ const ExcelPreview = React.forwardRef<ExcelPreviewHandle, ExcelPreviewProps>(({
     if (initialValues && initialValues !== lastInitialRef.current) {
       lastInitialRef.current = initialValues;
       if (Object.keys(initialValues).length > 0) {
-        setFormValues((prev) => ({ ...initialValues, ...prev }));
+        const expanded = withCellKeysFromFieldNames(initialValues);
+        setFormValues((prev) => ({ ...expanded, ...prev }));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
