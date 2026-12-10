@@ -9,6 +9,7 @@ import {
   Modal,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Checkbox,
@@ -37,7 +38,8 @@ import type { FieldDefinition } from '@/services/formmode/typings';
 import * as matrixApi from '@/pages/System/Matrix/service';
 import AuthObjectPicker, { AUTH_OBJECT_TYPE_OPTIONS, AuthObjectTypeSelect } from '@/components/FormMode/AuthObjectPicker';
 import { usePageButtons } from '@/hooks/usePageButtons';
-import ExcelDesign from '@/pages/FormMode/ExcelDesign/ExcelDesign';
+// Univer 设计器按需加载：只有打开设计弹窗时才拉取 ExcelDesign/Univer chunk。
+const ExcelDesign = React.lazy(() => import('@/pages/FormMode/ExcelDesign/ExcelDesign'));
 import { LAYOUT_TYPES, DEFAULT_LAYOUT_TYPE_NAMES, layoutTypeName } from '@/pages/FormMode/ExcelDesign/layoutTypes';
 import { getFormLayout, getFormLayoutTypeNames, saveFormLayoutTypeName, syncFormLayout } from '@/services/formmode/formLayoutApi';
 
@@ -1357,16 +1359,18 @@ const FormRightDrawer: React.FC<Props> = ({ formId, formName: formNameProp, open
           )}
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <ExcelDesign
-            embedded
-            formId={formId}
-            formName={formName}
-            nodeKey={univerDesignNodeKey}
-            allowedFieldIds={univerDesignFieldIds}
-            layoutType={univerLayoutType}
-            hideLayoutTypeSelect
-            onReady={(api) => { univerApiRef.current = api; }}
-          />
+          <React.Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}><Spin tip="正在加载表格设计器..." /></div>}>
+            <ExcelDesign
+              embedded
+              formId={formId}
+              formName={formName}
+              nodeKey={univerDesignNodeKey}
+              allowedFieldIds={univerDesignFieldIds}
+              layoutType={univerLayoutType}
+              hideLayoutTypeSelect
+              onReady={(api) => { univerApiRef.current = api; }}
+            />
+          </React.Suspense>
         </div>
       </div>
     </Modal>

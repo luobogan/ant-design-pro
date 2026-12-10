@@ -294,6 +294,9 @@ export default defineConfig({
       },
     },
     devServer: {
+      // 2026-12-10：utoopack 1.5.31 的 lazy-compilation chunk 会阻塞首个请求，
+      // 直到激活时的全量编译完成（移除未用的 src/univer-packages 后约 105s）。
+      // 如需首屏不被堵，改回 false 让全量编译在启动时完成。
       dynamicHmrChunkLists: true,
       lazyDynamicImports: true,
     },

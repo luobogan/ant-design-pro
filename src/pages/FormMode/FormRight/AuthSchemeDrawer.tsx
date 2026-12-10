@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, Checkbox, Drawer, Empty, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Steps, Switch, Table, Tabs, Tag, TreeSelect,
+  Button, Checkbox, Drawer, Empty, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Spin, Steps, Switch, Table, Tabs, Tag, TreeSelect,
 } from 'antd';
 import { CopyOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SyncOutlined, TableOutlined } from '@ant-design/icons';
 import AuthObjectPicker from '@/components/FormMode/AuthObjectPicker';
@@ -8,7 +8,8 @@ import { resolveItemNames, type PersonOrgCategory } from '@/components/FormMode/
 import * as roleApi from '@/services/authority/role';
 import * as matrixApi from '@/pages/System/Matrix/service';
 import * as menuApi from '@/services/system/menu';
-import ExcelDesign from '@/pages/FormMode/ExcelDesign/ExcelDesign';
+// Univer 设计器按需加载：只有打开设计弹窗时才拉取 ExcelDesign/Univer chunk。
+const ExcelDesign = React.lazy(() => import('@/pages/FormMode/ExcelDesign/ExcelDesign'));
 import { LAYOUT_TYPES, DEFAULT_LAYOUT_TYPE_NAMES, layoutTypeName } from '@/pages/FormMode/ExcelDesign/layoutTypes';
 import {
   getFormLayout, getFormLayoutTypeNames, saveFormLayoutTypeName, syncFormLayout,
@@ -1124,17 +1125,19 @@ const AuthSchemeDrawer: React.FC<Props> = ({ formId, formName, open, onClose }) 
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             {groupToDesign && designFieldIds.length > 0 && formId ? (
-              <ExcelDesign
-                key={`${groupToDesign.groupKey || 'default'}-${designFieldSignature}-${univerLayoutType}`}
-                embedded
-                formId={formId}
-                formName={formName}
-                nodeKey={groupToDesign.groupKey}
-                allowedFieldIds={designFieldIds}
-                layoutType={univerLayoutType}
-                hideLayoutTypeSelect
-                onReady={(api) => { univerApiRef.current = api; }}
-              />
+              <React.Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}><Spin tip="正在加载表格设计器..." /></div>}>
+                <ExcelDesign
+                  key={`${groupToDesign.groupKey || 'default'}-${designFieldSignature}-${univerLayoutType}`}
+                  embedded
+                  formId={formId}
+                  formName={formName}
+                  nodeKey={groupToDesign.groupKey}
+                  allowedFieldIds={designFieldIds}
+                  layoutType={univerLayoutType}
+                  hideLayoutTypeSelect
+                  onReady={(api) => { univerApiRef.current = api; }}
+                />
+              </React.Suspense>
             ) : (
               <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>请先为该字段组配置字段</div>
             )}
