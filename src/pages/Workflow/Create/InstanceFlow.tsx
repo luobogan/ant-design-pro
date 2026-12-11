@@ -102,6 +102,9 @@ const NODE_TYPE: Record<number, string> = {
 const NEED_EXTRA = MENUS_OPTIONS.map((o) => o.value)
   .filter((code) => ['modal', 'alias'].includes(resolveMenuAction(code).kind));
 
+/** 未配置操作菜单时的默认四项（与后端 WfNodeSettingsUtil.DEFAULT_OPERATE_MENUS 一致） */
+const DEFAULT_OPERATE_MENUS = ['submit', 'save', 'reject', 'forward'];
+
 /** /fresh 复检超时哨兵：用于区分「超时」与真实业务错误 */
 const FRESH_TIMEOUT = '__FRESH_TIMEOUT__';
 /** /form/validate 必填复核超时哨兵 */
@@ -168,6 +171,8 @@ const LOG_ACTION: Record<string, string> = {
   '3': '退回',
   '7': '转发',
   '9': '批注',
+  'a': '意见征询',
+  'b': '回复',
   'h': '转办',
   's': '督办',
   't': '抄送',
@@ -243,6 +248,10 @@ export interface InstanceFlowProps {
    * 与 `preview` 的区别：preview 会改走 `/form/preview` 不读实例数据，监控详情不能用它。
    */
   readOnly?: boolean;
+  /** 被征询人查看流程：只保留外层「提交征询意见」，隐藏普通办理按钮（E9 口径） */
+  consultMode?: boolean;
+  /** 由外层注入、需要与状态行一起冻结的头部操作（征询回复按钮等） */
+  headerExtra?: React.ReactNode;
   /**
    * 是否自由流程（1=自由流程）。「下一步设置 / 流转设定」是自由流程专属控件，
    * 非自由流程不传或传 0 一律隐藏；预览态（preview）与监控只读态（readOnly）同样隐藏。
@@ -276,6 +285,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   previewFormId,
   embedded,
   readOnly,
+  consultMode,
+  headerExtra,
   refreshKey,
   isFree,
 }) => {
@@ -301,6 +312,34 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const missedUserIds = useRef<Set<string>>(new Set());
   /** 每个 id 的重试轮次（配合 MAX_USER_NAME_RETRY 防止后端不可用时无限请求） */
   const userRetryRounds = useRef<Map<string, number>>(new Map());
+
+  /**
+   * 卡片头部冻结：操作行贴顶，流程徽标与页签依次贴在它下面。
+   * 窄屏时操作行/徽标会换行变高，所以用 ResizeObserver 实测高度写进 CSS 变量，
+   * 避免写死 top 后层与层互相遮挡。
+   */
+  const stickyMainRef = useRef<HTMLDivElement>(null);
+  const stickyTagRef = useRef<HTMLElement>(null);
+  const stickyShellRef = useRef<HTMLDivElement>(null);
+  const [stickyOffsets, setStickyOffsets] = useState({ main: 40, tag: 24, nav: 42 });
+  useEffect(() => {
+    const main = stickyMainRef.current;
+    const tag = stickyTagRef.current;
+    const nav = stickyShellRef.current?.querySelector('.ant-tabs-nav');
+    if (!main || !tag || !nav) return;
+    const update = () =>
+      setStickyOffsets({
+        main: Math.ceil(main.getBoundingClientRect().height),
+        tag: Math.ceil(tag.getBoundingClientRect().height),
+        nav: Math.ceil(nav.getBoundingClientRect().height),
+      });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(main);
+    ro.observe(tag);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (missedUserIds.current.size === 0) return;
@@ -760,14 +799,10 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   };
 
   // 操作菜单：与发起页 `Start.tsx#menuAllowed` 同口径，避免"同一流程两边按钮不一样"：
-  //   - 渲染包未回来（pkg 为空）→ 一个都不给（否则会退化成"未配置=全量"，闪出一堆按钮）；
-  //   - allowMenus 为 null/未配置 → 不限制（按 MENUS_OPTIONS 全量）；
+  //   - 渲染包未回来（pkg 为空）→ 一个都不给，避免闪出不该有的按钮；
+  //   - 未配置（allowMenusUnset 或 allowMenus 为 null）→ 按默认四项（提交/保存/退回/转发）开放；
   //   - 配置过 → 只给集合内的动作（空数组 = 全部禁用）。
-  // ⚠️ 「未配置」的判定必须用 allowMenusUnset，不能用 allowMenus==null：
-  //    blade 全局 HTTP 转换器 nullToEmpty=true（默认开）会把响应里的 null List 序列化成 []，
-  //    导致「未配置（不限制）」在线上永远表现为 []，被误判成「配置过但全部禁用」——
-  //    测试页手动提交开始节点后，首个审批节点只剩「保存」，提交/退回按钮全部消失（dev 实测踩坑）。
-  //    后端在渲染包里显式下发 allowMenusUnset=true（Boolean 不受空值序列化影响），以它为准。
+  // allowMenusUnset 仅兼容旧响应；遇到 true 也不再回退成 MENUS_OPTIONS 全量。
   // 测试态**不再过滤菜单**（改为置灰）：集合与正式完全一致，隔离动作在渲染时禁用并给悬浮说明。
   // 「保存」是固有能力（与发起页 `canSave = !!def.formId` 口径一致，不看节点「操作菜单」开关）：
   // 只要当前可编辑就补上，否则节点菜单没勾「保存」时办理/测试页会缺「保存」按钮。
@@ -777,7 +812,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     // 'custom' 不渲染成通用按钮（点了只会提示"暂未接入"），改由下方 customOps 渲染真实按钮
     const menusUnset = pkg.allowMenusUnset === true || pkg.allowMenus == null;
     let allowed = (
-      menusUnset ? all : all.filter((c) => (pkg.allowMenus || []).map(String).includes(c))
+      menusUnset ? DEFAULT_OPERATE_MENUS : all.filter((c) => (pkg.allowMenus || []).map(String).includes(c))
     ).filter((c) => c !== 'custom');
     // 创建节点(nodeType=0)：按「正式发起页」开始节点的操作集 —— 仅 提交/保存/打印/填写意见/附件。
     // 退回/转发/转办/加签/传阅/征询/催办等在第一个节点无意义（无上游可退回，且发起页本就不给这些），
@@ -802,8 +837,13 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         ? [...allowed.slice(0, i + 1), 'save', ...allowed.slice(i + 1)]
         : ['save', ...allowed];
     }
+    // 被征询人：普通办理按钮（提交/退回/转办…）一律收起，只留只读辅助动作；
+    // 回复入口由外层 StartFlow 的「提交征询意见」按钮提供（E9 口径）。
+    if (consultMode) {
+      return allowed.filter((c) => ['print', 'opinion', 'attach'].includes(c));
+    }
     return allowed;
-  }, [pkg, formEditable, nodes, nodeKey, testMode]);
+  }, [pkg, formEditable, nodes, nodeKey, testMode, consultMode]);
 
   /**
    * E9 第二套菜单（其他流程参与人）：按当前登录人的 operatorType 过滤。
@@ -1401,6 +1441,25 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
 
   return (
     <div>
+      <style>{`
+        .wf-instance-sticky-tag {
+          position: sticky;
+          top: var(--wf-main-h, 40px);
+          z-index: 28;
+          margin: 0 -8px;
+          padding: 2px 8px;
+          background: #fff;
+        }
+        .wf-instance-sticky-shell .ant-tabs-nav {
+          position: sticky;
+          top: calc(var(--wf-main-h, 40px) + var(--wf-tag-h, 24px));
+          z-index: 27;
+          margin-bottom: 0;
+          padding-top: 4px;
+          background: #fff;
+          box-shadow: 0 1px 0 #f0f0f0;
+        }
+      `}</style>
       {/* ⓪ 过期横幅：流程已回退 / 节点已变更 / 任务已办结，但界面未刷新时置顶告警。
           具体指引由后端 staleReason 按场景给出，此处只说明「写操作已停用」并给刷新入口。 */}
       {stale && (
@@ -1417,15 +1476,35 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
           }
         />
       )}
+      {/* 冻结区整块白底背板：即使某层贴顶边界出现 1px 缝隙，也不会透出下方表单内容 */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 25,
+          height: stickyOffsets.main + stickyOffsets.tag + stickyOffsets.nav,
+          marginBottom: -(stickyOffsets.main + stickyOffsets.tag + stickyOffsets.nav),
+          background: '#fff',
+          pointerEvents: 'none',
+        }}
+      />
       {/* ① 节点审批情况栏 + 操作按钮 */}
       <div
+        ref={stickyMainRef}
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
           flexWrap: 'wrap',
-          marginBottom: 8,
+          margin: '0 -8px',
+          padding: '8px',
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          background: '#fff',
+          borderBottom: '1px solid #f0f0f0',
         }}
       >
         <Space size={8} wrap>
@@ -1476,59 +1555,62 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
             </span>
           )}
         </Space>
-        {!preview && !readOnly && (
-          <Space size={6} wrap>
-            {/* 过期页面：操作按钮整体停用，只保留「刷新页面」（与顶部横幅同一处理） */}
-            {stale ? (
-              <Button size="small" type="primary" onClick={() => window.location.reload()}>
-                刷新页面
-              </Button>
-            ) : (
-              <>
-                {inlineMenus.map(menuBtn)}
-                {moreMenus.length > 0 && (
-              <Dropdown
-                menu={{
-                  items: moreMenus.map((c) => {
-                    const blocked = testMode && TEST_BLOCKED_MENUS.includes(c);
-                    return {
-                      key: c,
-                      label: blocked ? `${menuLabel(c)}（测试域不支持）` : menuLabel(c),
-                      disabled: blocked,
-                    };
-                  }),
-                  onClick: ({ key }) => run(key),
-                }}
-              >
-                  <Button size="small" icon={<EllipsisOutlined />} />
-                </Dropdown>
-              )}
-              </>
-            )}
-            {/* 节点「自定义操作」按钮：由后端配置驱动；测试域置灰（TEST_BLOCKED_MENUS 含 custom） */}
-            {customOps.map((op: any) => {
-              const blocked = !!testMode;
-              const btn = (
-                <Button key={op.id} size="small" disabled={blocked} onClick={() => runCustom(op)}>
-                  {op.name || op.label || '自定义操作'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+          {headerExtra}
+          {!preview && !readOnly && (
+            <Space size={6} wrap>
+              {/* 过期页面：操作按钮整体停用，只保留「刷新页面」（与顶部横幅同一处理） */}
+              {stale ? (
+                <Button size="small" type="primary" onClick={() => window.location.reload()}>
+                  刷新页面
                 </Button>
-              );
-              return blocked ? (
-                <Tooltip key={op.id} title={TEST_BLOCKED_TIP}>
-                  <span style={{ display: 'inline-block', cursor: 'not-allowed' }}>{btn}</span>
-                </Tooltip>
               ) : (
-                btn
-              );
-            })}
-            {/* 返回：非内嵌时显示（内嵌由父页统一提供）——与发起页 `!embedded` 口径一致 */}
-            {!embedded && (
-              <Button size="small" onClick={closeTab}>
-                返回
-              </Button>
-            )}
-          </Space>
-        )}
+                <>
+                  {inlineMenus.map(menuBtn)}
+                  {moreMenus.length > 0 && (
+                    <Dropdown
+                      menu={{
+                        items: moreMenus.map((c) => {
+                          const blocked = testMode && TEST_BLOCKED_MENUS.includes(c);
+                          return {
+                            key: c,
+                            label: blocked ? `${menuLabel(c)}（测试域不支持）` : menuLabel(c),
+                            disabled: blocked,
+                          };
+                        }),
+                        onClick: ({ key }) => run(key),
+                      }}
+                    >
+                      <Button size="small" icon={<EllipsisOutlined />} />
+                    </Dropdown>
+                  )}
+                </>
+              )}
+              {/* 节点「自定义操作」按钮：由后端配置驱动；测试域置灰（TEST_BLOCKED_MENUS 含 custom） */}
+              {customOps.map((op: any) => {
+                const blocked = !!testMode;
+                const btn = (
+                  <Button key={op.id} size="small" disabled={blocked} onClick={() => runCustom(op)}>
+                    {op.name || op.label || '自定义操作'}
+                  </Button>
+                );
+                return blocked ? (
+                  <Tooltip key={op.id} title={TEST_BLOCKED_TIP}>
+                    <span style={{ display: 'inline-block', cursor: 'not-allowed' }}>{btn}</span>
+                  </Tooltip>
+                ) : (
+                  btn
+                );
+              })}
+              {/* 返回：非内嵌时显示（内嵌由父页统一提供）——与发起页 `!embedded` 口径一致 */}
+              {!embedded && (
+                <Button size="small" onClick={closeTab}>
+                  返回
+                </Button>
+              )}
+            </Space>
+          )}
+        </div>
       </div>
 
       {/* E9 第二套菜单：其他流程参与人（抄送/传阅/征询接收人）的批注/回复/批示，
@@ -1592,10 +1674,22 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
       </Modal>
 
       {/* ② 节点徽标 + 流程表单 / 流程图 / 流程状态 */}
-      <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '4px 8px 0' }}>
-        <Tag icon={<DeploymentUnitOutlined />} color="blue" style={{ marginInlineEnd: 0 }}>
-          {defName || '流程'}·{nodeName}
-        </Tag>
+      <div
+        ref={stickyShellRef}
+        className="wf-instance-sticky-shell"
+        style={{
+          border: '1px solid #f0f0f0',
+          borderRadius: 6,
+          padding: '4px 8px 0',
+          ['--wf-main-h' as any]: `${stickyOffsets.main}px`,
+          ['--wf-tag-h' as any]: `${stickyOffsets.tag}px`,
+        }}
+      >
+        <div ref={stickyTagRef as any} className="wf-instance-sticky-tag">
+          <Tag icon={<DeploymentUnitOutlined />} color="blue" style={{ marginInlineEnd: 0 }}>
+            {defName || '流程'}·{nodeName}
+          </Tag>
+        </div>
         <Tabs
           size="small"
           activeKey={tab}
@@ -1732,11 +1826,13 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                                       </span>
                                       <Tag
                                         color={
-                                          l.logType === '2'
+                                          l.logType === '2' || l.logType === 'b'
                                             ? 'blue'
                                             : l.logType === '0'
                                               ? 'green'
-                                              : 'default'
+                                              : l.logType === 'a'
+                                                ? 'gold'
+                                                : 'default'
                                         }
                                         style={{ marginInlineEnd: 0 }}
                                       >

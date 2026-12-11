@@ -2,7 +2,7 @@ import { Alert, Button, Empty, Input, Modal, Space, Spin, Tabs, Tag, message, th
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onNewMessage } from '@/utils/messageSocket';
 import {
-  auditCustomAction, consultReplyTask, consultRetractTask, getCustomActionDetail, WfCustomAction,
+  auditCustomAction, consultReplyTask, consultRetractTask, getConsultStatus, getCustomActionDetail, WfCustomAction,
 } from '@/services/workflow';
 import { pickPayload } from '@/utils/utils';
 import type { MessageVO, SessionVO } from '../../data';
@@ -42,6 +42,8 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const [consultMsg, setConsultMsg] = useState<MessageVO | null>(null);
   const [consultOpinion, setConsultOpinion] = useState('');
   const [consultLoading, setConsultLoading] = useState(false);
+  /** 征询对应的流程定位信息（实例/定义/节点），用于“查看流程表单” */
+  const [consultCtx, setConsultCtx] = useState<any>(null);
 
   const sessionId = session?.id ? String(session.id) : undefined;
 
@@ -90,7 +92,14 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const openConsult = (msg: MessageVO) => {
     setConsultMsg(msg);
     setConsultOpinion('');
+    setConsultCtx(null);
     setConsultOpen(true);
+    // 被征询人也要能看到流程（E9 流程提醒口径）：取实例/定义/节点，提供查看入口
+    if (msg.bizRefId) {
+      getConsultStatus(String(msg.bizRefId))
+        .then((res: any) => setConsultCtx(pickPayload(res) || null))
+        .catch(() => setConsultCtx(null));
+    }
   };
 
   /** 征询回复：直接调后端，成功后把该通知标记为已处理 */
@@ -480,6 +489,28 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
         cancelText="取消"
         destroyOnHidden
       >
+        {consultCtx && (
+          <div style={{ marginBottom: 12 }}>
+            <Alert
+              type="info"
+              showIcon
+              message={consultCtx.title || '流程征询'}
+              description={`节点：${consultCtx.nodeKey || '-'}；${consultCtx.consulting ? `待回复 ${consultCtx.pendingCount || 0} 人` : '征询已结束'}`}
+            />
+            {consultCtx.instanceId && consultCtx.defId && (
+              <Button
+                type="link"
+                style={{ paddingLeft: 0 }}
+                onClick={() => window.open(
+                  `/workflow/create/start?defId=${consultCtx.defId}&mode=instance&instanceId=${consultCtx.instanceId}&nodeKey=${encodeURIComponent(consultCtx.nodeKey || '')}&consultId=${encodeURIComponent(String(consultMsg?.bizRefId || ''))}`,
+                  '_blank',
+                )}
+              >
+                查看流程表单
+              </Button>
+            )}
+          </div>
+        )}
         <div style={{ marginBottom: 8, color: token.colorTextTertiary, fontSize: 12 }}>
           {consultMsg?.content || '请填写对该流程的意见'}
         </div>

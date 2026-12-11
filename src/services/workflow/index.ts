@@ -1439,12 +1439,10 @@ export interface FormRenderPackage {
   /** 当前节点「操作菜单」允许的操作码（submit/reject/forward/sign/opinion/attach/print/urge），驱动审批界面按钮栏 */
   allowMenus?: string[];
   /**
-   * 操作菜单是否「未配置」（true=不限制，全部可用）。
+   * 操作菜单是否「未配置」（兼容旧响应字段；新后端未配置时直接下发默认四项 allowMenus）。
    *
-   * <p>⚠️ 判断「未配置」必须用本字段，<b>不能</b>用 `allowMenus == null`：blade 全局 HTTP 转换器
-   * {@code nullToEmpty} 默认开启，会把响应里的 null List 序列化成 {@code []}，导致「未配置（不限制）」
-   * 与「配置过但全部禁用」在 HTTP 响应里无法区分 —— 未配置节点会被误判为全部禁用，写操作按钮
-   * （提交/退回…）整体消失。后端在渲染包中显式下发本布尔字段以消除该歧义。</p>
+   * <p>旧响应里 true 表示未配置，前端应按默认四项（提交/保存/退回/转发）处理，不再当作全部可用。
+   * 判断时仍优先用本字段而不是 `allowMenus == null`，避免 nullToEmpty 把 null List 变成 []。</p>
    */
   allowMenusUnset?: boolean;
   /**

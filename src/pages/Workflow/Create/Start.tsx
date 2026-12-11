@@ -7,6 +7,7 @@ import {
   Dropdown,
   Empty,
   Result,
+  Modal,
   Space,
   Spin,
   Table,
@@ -31,12 +32,15 @@ import InstanceFlow from './InstanceFlow';
 import RelatedResources from './RelatedResources';
 import { MENUS_OPTIONS } from '@/pages/FormMode/WorkflowDesign/wfDict';
 import {
+  consultReplyTask,
   getBpmn,
+  getConsultStatus,
   getDefinition,
   getInstance,
   getInstanceProgress,
   getSnapshot,
   listNodes,
+  renderForm,
   renderFormPreview,
   saveDraft,
   startInstance,
@@ -59,6 +63,9 @@ const NODE_TYPE: Record<number, string> = {
 
 /** 发起页「⋯ 更多」里支持的动作（其余操作菜单项在发起环节不适用） */
 const MORE_MENUS = ['print', 'opinion', 'attach'];
+
+/** 未配置操作菜单时的默认四项（与后端 WfNodeSettingsUtil.DEFAULT_OPERATE_MENUS 一致） */
+const DEFAULT_OPERATE_MENUS = ['submit', 'save', 'reject', 'forward'];
 
 /**
  * L3 运行时自检（规范 §2-L3）：把后端返回的三个标志翻译成人话。
@@ -185,6 +192,8 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   );
   /** 独立路由（从待办/我的请求/已办点进来）时 nodeKey 由 URL 带入；内嵌时由 props 带入 */
   const urlNodeKey = new URLSearchParams(window.location.search).get('nodeKey');
+  /** 消息中心“查看流程表单”带入的征询扩展任务ID：被征询人据此在表单上提交意见 */
+  const consultId = new URLSearchParams(window.location.search).get('consultId');
   /** 由「单据」发起时带上的业务数据ID（formtable_main_{formId}.id）；
    *  「表单直发」不带 → 后端自造唯一占位 dataId（data_id 列 NOT NULL + uk_biz_key 唯一） */
   const dataId = new URLSearchParams(window.location.search).get('dataId');
@@ -241,6 +250,11 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const [savedDataId, setSavedDataId] = useState<string>(dataId || '');
   /** 草稿续填时由快照回填的表单值（合并到初始值之上） */
   const [snapshotValues, setSnapshotValues] = useState<Record<string, any> | null>(null);
+  /** 被征询人入口：征询状态（含宿主任务ID）与回复弹窗 */
+  const [consultCtx, setConsultCtx] = useState<any>(null);
+  const [consultReplyOpen, setConsultReplyOpen] = useState(false);
+  const [consultOpinion, setConsultOpinion] = useState('');
+  const [consultSubmitting, setConsultSubmitting] = useState(false);
   const [saving, setSaving] = useState<boolean>(false);
   /**
    * 实例态进度图四色（纯 ACT_HI）：流程图「节点 + 已走连线」着色的数据源。
@@ -337,6 +351,43 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
     })();
   }, [draftInstId, startNodeKey]);
 
+  /** 征询入口：按 extTaskId 取宿主任务ID，供“提交征询意见”使用 */
+  useEffect(() => {
+    if (!consultId) {
+      setConsultCtx(null);
+      return;
+    }
+    getConsultStatus(consultId)
+      .then((res: any) => setConsultCtx(pickPayload(res) || null))
+      .catch(() => setConsultCtx(null));
+  }, [consultId]);
+
+  const submitConsult = async () => {
+    if (!consultCtx?.taskId) {
+      message.warning('无法定位征询对应的流程任务');
+      return;
+    }
+    if (isRichTextEmpty(consultOpinion)) {
+      message.warning('请填写征询回复意见');
+      return;
+    }
+    setConsultSubmitting(true);
+    try {
+      const res: any = await consultReplyTask(String(consultCtx.taskId), { opinion: consultOpinion });
+      if (res?.success === false) {
+        message.error(res?.msg || '征询回复失败');
+        return;
+      }
+      message.success('已提交征询意见');
+      setConsultReplyOpen(false);
+      setConsultOpinion('');
+    } catch (e: any) {
+      message.error(e?.msg || e?.message || '征询回复失败');
+    } finally {
+      setConsultSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     if (!defId) {
       setLoadError('缺少流程参数（defId）');
@@ -381,7 +432,9 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         setStartNodeKey(nodeKey);
         // 内嵌时父组件可指定「查看/提交的节点」（如测试页切换查看节点）→ 渲染包按该节点取；
         // 缺省仍是开始节点，独立路由行为完全不变
-        const renderKey = props.nodeKey || nodeKey;
+        // 独立路由 /workflow/create/start?nodeKey=... 的 URL 节点必须参与渲染键，
+        // 否则审批节点会按开始节点取布局/字段权限（表现为样式与字段显示不一致）。
+        const renderKey = props.nodeKey || urlNodeKey || nodeKey;
 
         // 渲染节点是否为「创建节点」（nodeType=0）：创建节点由发起人自行填单，
         // 不施加节点字段权限限制（字段默认可编辑，权限只用于收紧后续审批节点）。
@@ -392,7 +445,16 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
 
         // 审批态渲染包（预览：布局 + 节点字段权限 + 操作菜单；不创建实例）
         if (d.formId && renderKey) {
-          const p: any = pickPayload(await renderFormPreview(d.id as any, d.formId, renderKey));
+          // 实例态必须走 /form/render（带业务数据快照）；/form/preview 不带实例数据，
+          // 会让审批页所有已填字段显示为空。
+          const p: any = isInstance && effectiveInstanceId
+            ? pickPayload(await renderForm(
+                effectiveInstanceId,
+                props.taskId as any,
+                renderKey,
+                props.testMode,
+              ))
+            : pickPayload(await renderFormPreview(d.id as any, d.formId, renderKey));
           if (p) {
             setPkg(p);
             try {
@@ -447,7 +509,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
     })();
     // props.nodeKey / refreshKey：父组件切换查看节点或推进流程后需重取渲染包
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defId, props.nodeKey, props.refreshKey, mode]);
+  }, [defId, props.nodeKey, props.refreshKey, mode, effectiveInstanceId, props.taskId, props.testMode]);
 
   /** 当前「渲染/查看」节点的类型与名称：页头副标题随查看节点变化
    *  - 创建节点（nodeType 0）：「流程:创建 - 流程名 - 创建（草稿）」
@@ -474,20 +536,17 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   /**
    * 节点操作菜单（allowMenus）口径与「办理页」InstanceFlow **完全一致**：
    *   - 渲染包未回来（pkg 为空）→ 不渲染操作按钮，避免闪出不该有的按钮；
-   *   - 未配置操作菜单 → **不限制**，按全量动作走；
+   *   - 未配置操作菜单 → 按默认四项（提交/保存/退回/转发）开放，不再全部放行；
    *   - 配置过 → 只给集合内的动作（空数组 = 全部禁用）。
-   * 这样同一份节点配置在「测试流程」与「正式流程」表现一致。
    *
-   * ⚠️ 「未配置」必须用 allowMenusUnset 判定，**不能**用 allowMenus == null：
-   *    blade 全局 HTTP 转换器 nullToEmpty=true（默认开）会把响应里的 null List 序列化成 []，
-   *    使「未配置（不限制）」与「配置过但全部禁用」在响应中无法区分 —— 未配置的节点会被误判成
-   *    全部禁用，导致「提交」等写操作按钮整体消失（正式发起页曾因此只有返回、没有提交）。
-   *    后端在渲染包中显式下发 allowMenusUnset=true（Boolean 不受空值序列化影响），以它为准。
+   * allowMenusUnset 仅用于兼容旧响应；遇到 true 也按默认四项处理，不能回退成全量。
    */
   const menuAllowed = useCallback(
     (code: string): boolean => {
       if (!pkg) return false;
-      if (pkg.allowMenusUnset === true || pkg.allowMenus == null) return true;
+      if (pkg.allowMenusUnset === true || pkg.allowMenus == null) {
+        return DEFAULT_OPERATE_MENUS.includes(code);
+      }
       return (pkg.allowMenus || []).map(String).includes(code);
     },
     [pkg],
@@ -859,7 +918,8 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const content = (
     <Card styles={{ body: { padding: 16 } }}>
       {isInstance ? (
-        <InstanceFlow
+        <>
+          <InstanceFlow
           instanceId={effectiveInstanceId}
           taskId={props.taskId != null ? String(props.taskId) : undefined}
           nodeKey={props.nodeKey ?? (urlNodeKey || undefined)}
@@ -883,9 +943,18 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
           onStep={props.onStep}
           onValuesChange={props.onValuesChange}
           embedded={embedded}
+          consultMode={!!consultCtx?.consulting}
+          headerExtra={
+            consultCtx?.consulting ? (
+              <Button size="small" type="primary" onClick={() => setConsultReplyOpen(true)}>
+                提交征询意见
+              </Button>
+            ) : null
+          }
           refreshKey={flowRefreshKey}
           isFree={def?.isFree}
-        />
+          />
+        </>
       ) : loading ? (
             <div style={{ padding: 48, textAlign: 'center' }}>
               <Spin />
@@ -1044,7 +1113,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
                           hideHeader
                           // preview=设计态只读；其余可编辑（与正式发起同口径）
                           readOnly={isPreview}
-                          nodeId={props.nodeKey || startNodeKey}
+                          nodeId={props.nodeKey || urlNodeKey || startNodeKey}
                           nodePermission={nodePermission}
                           instanceId={effectiveInstanceId}
                           defId={defId}
@@ -1123,6 +1192,28 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
               </div>
             </>
           )}
+      <Modal
+        title="提交征询意见"
+        open={consultReplyOpen}
+        onCancel={() => setConsultReplyOpen(false)}
+        onOk={submitConsult}
+        okText="提交"
+        cancelText="取消"
+        confirmLoading={consultSubmitting}
+        destroyOnHidden
+      >
+        <div style={{ marginBottom: 8, color: 'var(--th-text-secondary, #666)', fontSize: 12 }}>
+          {consultCtx?.title || '流程征询'}
+          {consultCtx?.nodeKey ? ` · ${consultCtx.nodeKey}` : ''}
+        </div>
+        <RichTextEditor
+          compact
+          height={180}
+          placeholder="请填写征询回复意见"
+          value={consultOpinion}
+          onChange={setConsultOpinion}
+        />
+      </Modal>
     </Card>
   );
 

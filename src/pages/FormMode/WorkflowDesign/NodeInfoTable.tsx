@@ -720,11 +720,11 @@ const NodeInfoTable: React.FC<NodeInfoTableProps> = ({
               style={{ color: configured ? undefined : 'var(--th-text-quaternary, #bbb)', fontSize: 12 }}
               title={configured
                 ? (labels.length ? labels.join('/') : '已配置但全部停用')
-                : '节点未配置操作菜单：运行期不限制（全部操作可用）。在弹窗点「保存」会把当前勾选显式写入配置。'}
+                : '节点未配置操作菜单：运行期按默认四项（提交/保存/退回/转发）开放。在弹窗点「保存」会把当前勾选显式写入配置。'}
             >
               {configured
                 ? (labels.length ? labels.join('/') : '全部停用')
-                : '未配置（不限制）'}
+                : '未配置（默认菜单）'}
             </span>
             <Button type="link" size="small" onClick={onEdit}>
               设置

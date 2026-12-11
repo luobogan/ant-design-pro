@@ -429,8 +429,8 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
             color: 'var(--th-text, rgba(0,0,0,0.85))', fontSize: 12,
           }}
         >
-          <strong>该节点未配置操作菜单，运行期不限制（全部操作可用）。</strong>
-          下方勾选的是新建节点默认值（提交/保存/退回/转办），并非已保存的配置；点「保存」会把它们显式写入配置，运行期将<strong>只开放勾选项</strong>。如无需限制，请直接点「取消」。
+          <strong>该节点未配置操作菜单，运行期按默认四项（提交/保存/退回/转发）开放。</strong>
+          下方勾选的是新建节点默认值，并非已保存的配置；点「保存」会把它们显式写入配置，运行期将<strong>只开放勾选项</strong>。如保持默认，请直接点「取消」。
         </div>
       )}
       <Tabs
