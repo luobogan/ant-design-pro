@@ -5,7 +5,7 @@ import type { ColumnType } from 'antd/es/table';
 import { tenantPackageApi } from '@/services/system/tenant';
 
 interface TenantPackage {
-  id: number;
+  id: string;
   packageName: string;
   packageCode: string;
   description: string;
@@ -24,7 +24,7 @@ const TenantPackage: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isGrantModalVisible, setIsGrantModalVisible] = useState(false);
   const [form] = Form.useForm();
-  const [grantingPackageId, setGrantingPackageId] = useState<number | null>(null);
+  const [grantingPackageId, setGrantingPackageId] = useState<string | null>(null);
   const [menuTree, setMenuTree] = useState<MenuTree[]>([]);
   const [checkedMenuKeys, setCheckedMenuKeys] = useState<string[]>([]);
 
@@ -63,10 +63,10 @@ const TenantPackage: React.FC = () => {
           <Button type="primary" ghost size="small" onClick={() => handleEdit(record)}>
             <EditOutlined /> 编辑
           </Button>
-          <Button type="primary" ghost size="small" onClick={() => handleGrant(record.id)}>
+          <Button type="primary" ghost size="small" onClick={() => handleGrant(String(record.id))}>
             分配菜单
           </Button>
-          <Button danger ghost size="small" onClick={() => handleDelete(record.id)}>
+          <Button danger ghost size="small" onClick={() => handleDelete(String(record.id))}>
             <DeleteOutlined /> 删除
           </Button>
         </Space>
@@ -103,7 +103,7 @@ const TenantPackage: React.FC = () => {
     setIsModalVisible(true);
   };
 
-  const handleGrant = async (packageId: number) => {
+  const handleGrant = async (packageId: string) => {
     setGrantingPackageId(packageId);
     try {
       const treeRes = await tenantPackageApi.menuGrantTree();
@@ -123,7 +123,7 @@ const TenantPackage: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     try {
       const res = await tenantPackageApi.remove(id);
       if (res.success) {
@@ -157,7 +157,8 @@ const TenantPackage: React.FC = () => {
 
   const handleGrantOk = async () => {
     try {
-      await tenantPackageApi.grantMenu(grantingPackageId!, checkedMenuKeys.map(k => Number(k)));
+      // 菜单 ID 为雪花 bigint，必须保持 string，禁止 Number() 造成精度丢失
+      await tenantPackageApi.grantMenu(grantingPackageId!, checkedMenuKeys.map(k => String(k)));
       message.success('菜单权限分配成功');
       setIsGrantModalVisible(false);
     } catch (error) {

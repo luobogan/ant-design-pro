@@ -1,9 +1,8 @@
 import Settings from '../../config/defaultSettings';
 import {
-  getParamDetail,
   getParamPublicValue,
-  saveParam,
 } from '@/services/system/param';
+import { setFeatureValue } from '@/services/system/tenant';
 import { getTenantId } from '@/utils/authority';
 
 /** 数据库参数键：是否开启登录验证码 */
@@ -46,15 +45,7 @@ export async function loadCaptchaMode(
  */
 export async function saveCaptchaMode(enabled: boolean): Promise<void> {
   const tenantId = getTenantId() || DEFAULT_TENANT_ID;
-  const paramKey = `${CAPTCHA_PARAM_KEY}:${tenantId}`;
-  const existing = await getParamDetail(paramKey).catch(() => undefined);
-  // 本地即时生效，无需等待下次刷新
+  // T3-4: 写入租户级配置层（版本+1 + 审计），读取侧 public-value 已优先查该层
   Settings.captchaMode = enabled;
-  await saveParam({
-    id: existing?.id,
-    paramKey,
-    paramName: '登录验证码开关',
-    paramValue: enabled ? 'true' : 'false',
-    remark: `是否开启登录验证码（租户 ${tenantId}，true/false）`,
-  });
+  await setFeatureValue(CAPTCHA_PARAM_KEY, enabled ? 'true' : 'false', tenantId);
 }

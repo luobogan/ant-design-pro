@@ -13,7 +13,7 @@ import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 // @ts-expect-error useRequest 由 @umijs/max 的 request 插件在运行时提供
 import { useRequest, useAccess } from '@umijs/max';
-import { Button, Form, Input, Modal, message, Select, Space, Tag, DatePicker, Tree, Checkbox, Spin } from 'antd';
+import { Button, Form, Input, Modal, message, Select, Space, Tag, DatePicker, Tree, Checkbox, Spin, Segmented } from 'antd';
 import dayjs from 'dayjs';
 import React, { useMemo, useState, useEffect } from 'react';
 import * as tenantApi from '@/services/system/tenant';
@@ -47,6 +47,13 @@ interface Tenant {
   status: number;
   createTime: string;
   packageId: number;
+  // T2-1 租户树
+  parentId?: string;
+  tenantPath?: string;
+  tenantLevel?: number;
+  tenantType?: string;
+  dataMode?: string;
+  datasourceKey?: string;
 }
 
 const TenantPage: React.FC = () => {
@@ -77,6 +84,9 @@ const TenantPage: React.FC = () => {
   const [diagnoseModalVisible, setDiagnoseModalVisible] = useState(false);
   const [diagnoseData, setDiagnoseData] = useState<any>(null);
   const [diagnosingTenantId, setDiagnosingTenantId] = useState<string>('');
+  // T2-2 视图模式：table=平表（原行为），tree=租户树
+  const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
+  const [selectedTreeNode, setSelectedTreeNode] = useState<string | null>(null);
 
   // 按钮数据来自官方 access 方案（initialState.buttons，见 src/access.ts）
   const { getPageButtons } = useAccess();
@@ -121,8 +131,27 @@ const TenantPage: React.FC = () => {
       bindDomain: tenant.bindDomain || tenant.domain || '',
       address: tenant.address || '',
       packageId: tenant.packageId || null,
+      parentId: tenant.parentId != null ? String(tenant.parentId) : '0',
+      tenantPath: tenant.tenantPath || '',
+      tenantLevel: tenant.tenantLevel || 1,
+      tenantType: tenant.tenantType || 'COMPANY',
+      dataMode: tenant.dataMode || 'SHARED',
+      datasourceKey: tenant.datasourceKey || '',
     }));
   }, [tenantData]);
+
+  // T2-2 树形视图：按 parentId 组装 antd Tree 数据
+  const tenantTreeData = useMemo(() => {
+    const buildTree = (parentId: string): any[] =>
+      tenants
+        .filter((t: Tenant) => (t.parentId || '0') === parentId)
+        .map((t: Tenant) => ({
+          key: String(t.tenantId),
+          title: `${t.tenantName || t.tenantId} (${t.tenantId})`,
+          children: buildTree(String(t.tenantId)),
+        }));
+    return buildTree('0');
+  }, [tenants]);
 
   const columns: ProColumns<Tenant>[] = [
     {
@@ -738,6 +767,39 @@ const TenantPage: React.FC = () => {
       title="租户管理"
       subTitle="管理系统租户，包括添加、编辑、删除租户等操作"
     >
+      {viewMode === 'tree' && (
+        <div style={{ background: '#fff', padding: 16, marginBottom: 16, borderRadius: 8 }}>
+          <div style={{ marginBottom: 8, color: '#666' }}>
+            租户树（共 {tenants.length} 个租户；选中节点后可编辑）
+          </div>
+          <Tree
+            loading={loading}
+            treeData={tenantTreeData}
+            selectedKeys={selectedTreeNode ? [selectedTreeNode] : []}
+            onSelect={(keys) => {
+              const key = keys[0] ? String(keys[0]) : null;
+              setSelectedTreeNode(key);
+            }}
+            defaultExpandAll
+          />
+          {selectedTreeNode && (
+            <Space style={{ marginTop: 12 }}>
+              <Button
+                size="small"
+                onClick={() => {
+                  const t = tenants.find((x: Tenant) => String(x.tenantId) === selectedTreeNode);
+                  if (t) { setCurrentTenant(t); setEditModalVisible(true); }
+                }}
+              >编辑选中租户</Button>
+              <span style={{ color: '#999', fontSize: 12 }}>
+                层级路径：{tenants.find((x: Tenant) => String(x.tenantId) === selectedTreeNode)?.tenantPath || '-'}
+                {' '}｜ 数据模式：{tenants.find((x: Tenant) => String(x.tenantId) === selectedTreeNode)?.dataMode || '-'}
+              </span>
+            </Space>
+          )}
+        </div>
+      )}
+      {viewMode === 'table' && (
       <StandardTable
         columns={columns}
         dataSource={tenants}
@@ -752,6 +814,15 @@ const TenantPage: React.FC = () => {
           }),
         }}
         toolBarRender={() => [
+          <Segmented
+            key="viewMode"
+            value={viewMode}
+            onChange={(v) => setViewMode(v as 'table' | 'tree')}
+            options={[
+              { label: '列表', value: 'table' },
+              { label: '租户树', value: 'tree' },
+            ]}
+          />,
           buttons.some(btn => btn.code === 'tenant_add') && (
             <Button
               key="add"
@@ -790,6 +861,7 @@ const TenantPage: React.FC = () => {
           span: 8,
         }}
       />
+      )}
 
       <Modal
         title={editModalVisible ? '编辑租户' : '新增租户'}
