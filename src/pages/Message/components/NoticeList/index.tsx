@@ -1,4 +1,4 @@
-import { Alert, Button, Empty, Input, Modal, Space, Spin, Tabs, Tag, message, theme } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Pagination, Space, Spin, Tabs, Tag, message, theme } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onNewMessage } from '@/utils/messageSocket';
 import {
@@ -30,8 +30,9 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const [items, setItems] = useState<MessageVO[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
   const pageRef = useRef(1);
+  const listRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditAction, setAuditAction] = useState<WfCustomAction | null>(null);
@@ -148,28 +149,25 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
     }
   };
 
+  /** 按页拉取：desc=true 保证第 1 页是最新，翻页只替换当前页数据 */
   const loadPage = useCallback(
-    (page: number) => {
+    (nextPage: number) => {
       if (!sessionId || inFlight.current) return;
       inFlight.current = true;
-      if (page === 1) setLoading(true);
-      else setLoadingMore(true);
-      getMessages(sessionId, { current: page, pageSize: PAGE_SIZE, desc: true })
+      setLoading(true);
+      getMessages(sessionId, { current: nextPage, pageSize: PAGE_SIZE, desc: true })
         .then((res) => {
           const data = (res as any)?.data;
           const records: MessageVO[] = data?.records ?? [];
           setTotal(Number(data?.total ?? 0));
-          pageRef.current = page;
-          setItems((prev) => {
-            const seen = new Set(prev.map((m) => String(m.id)));
-            return [...prev, ...records.filter((m) => !seen.has(String(m.id)))];
-          });
+          pageRef.current = nextPage;
+          setPage(nextPage);
+          setItems(records);
         })
         .catch(() => {})
         .finally(() => {
           inFlight.current = false;
           setLoading(false);
-          setLoadingMore(false);
         });
     },
     [sessionId],
@@ -187,28 +185,22 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   useEffect(() => {
     return onNewMessage((msg: any) => {
       if (!sessionId || String(msg?.sessionId) !== sessionId) return;
+      setTotal((t) => t + 1);
+      // 只在第 1 页插顶；其它页保持当前切片不动，避免把新消息混进旧页
+      if (pageRef.current !== 1) return;
       setItems((prev) =>
         prev.some((m) => String(m.id) === String(msg?.id))
           ? prev
           : [msg as MessageVO, ...prev],
       );
-      setTotal((t) => t + 1);
     });
   }, [sessionId]);
 
-  const hasMore = () => items.length < total;
-
-  /** 滚动到底加载更早的通知 */
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (
-      !hasMore() ||
-      loadingMore ||
-      el.scrollHeight - el.scrollTop - el.clientHeight > 40
-    ) {
-      return;
-    }
-    loadPage(pageRef.current + 1);
+  /** 翻页：替换当前页数据并回到列表顶部 */
+  const handlePageChange = (next: number) => {
+    if (next === pageRef.current) return;
+    listRef.current?.scrollTo({ top: 0 });
+    loadPage(next);
   };
 
   if (!sessionId) {
@@ -223,11 +215,21 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   }
 
   return (
-    <Spin spinning={loading}>
-      <div
-        style={{ height: '100%', overflowY: 'auto' }}
-        onScroll={handleScroll}
-      >
+    <>
+      <style>{`
+        .wf-notice-list-wrap,
+        .wf-notice-list-wrap .ant-spin,
+        .wf-notice-list-wrap .ant-spin-container {
+          height: 100%;
+          min-height: 0;
+        }
+      `}</style>
+      <div className="wf-notice-list-wrap" style={{ height: '100%', minHeight: 0 }}>
+        <Spin spinning={loading}>
+          <div
+            ref={listRef}
+            style={{ height: '100%', overflowY: 'auto' }}
+          >
         {items.length === 0 && !loading ? (
           <div style={{ padding: 32 }}>
             <Empty
@@ -335,6 +337,9 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
                     fontSize: 14,
                     lineHeight: '20px',
                     fontWeight: unread ? 600 : 400,
+                    minWidth: 0,
+                    wordBreak: 'break-word',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {unread && (
@@ -370,11 +375,21 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
             );
           })
         )}
-        {loadingMore && (
-          <div style={{ textAlign: 'center', padding: 12 }}>
-            <Spin size="small" />
+        {total > PAGE_SIZE && (
+          <div style={{ padding: '12px 8px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
+            <Pagination
+              size="small"
+              align="center"
+              current={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              showSizeChanger={false}
+              onChange={handlePageChange}
+            />
           </div>
         )}
+          </div>
+        </Spin>
       </div>
       <Modal
         title="源码审核预览"
@@ -523,6 +538,6 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
           showCount
         />
       </Modal>
-    </Spin>
+    </>
   );
 }
