@@ -166,6 +166,10 @@ const MonitorDetailDrawer: React.FC<MonitorDetailDrawerProps> = ({
       onClose={onClose}
       width={1100}
       destroyOnHidden
+      // 去掉 body 顶部 24px 内边距：InstanceFlow 的三层 sticky（操作栏/徽标/Tab）贴顶时，
+      // 这段透明 padding 会夹在 Drawer header 与白底背板之间形成 24px 缝隙，滚动时透出下方表单。
+      // sticky 栏自带 8px padding，去掉 body padding 后视觉仍不贴死。
+      styles={{ body: { paddingTop: 0 } }}
       title={`流程监控详情${record?.title ? ` - ${record.title}` : ''}`}
       footer={
         <Space>

@@ -26,22 +26,22 @@ export const NODE_TYPES: DictItem[] = [
   { value: 7, label: '网关' },
 ];
 
-/** 审批方式 */
+/** 会签方式（审批/提交节点适用） */
 export const SIGN_ORDERS: DictItem[] = [
-  { value: 0, label: '或签' },
+  { value: 0, label: '或签（非会签）' },
   { value: 1, label: '会签' },
-  { value: 2, label: '依次' },
-  { value: 3, label: '抄送不需提交' },
-  { value: 4, label: '抄送需提交' },
+  { value: 2, label: '依次逐个处理' },
+  { value: 3, label: '抄送（不需提交）' },
+  { value: 4, label: '抄送（需提交）' },
 ];
 
-/** 分叉/合并类型 */
+/** 节点属性（分叉合并规则） */
 export const MERGE_TYPES: DictItem[] = [
-  { value: 0, label: '普通' },
-  { value: 1, label: '分叉起点' },
-  { value: 2, label: '分叉中间' },
-  { value: 3, label: '按分支数合并' },
-  { value: 4, label: '指定分支合并' },
+  { value: 0, label: '一般' },
+  { value: 1, label: '分叉起始点' },
+  { value: 2, label: '分叉中间点' },
+  { value: 3, label: '通过分支数合并' },
+  { value: 4, label: '指定通过分支合并' },
   { value: 5, label: '比例合并' },
 ];
 
@@ -135,7 +135,7 @@ export const MENUS_OPTIONS: DictItem[] = [
   { value: 'printLog', label: '打印日志' },
   { value: 'urge', label: '催办' },
   { value: 'timeoutSet', label: '超时设置' },
-  // 设计期配置类：flowSet 语义待业务确认（E9 源码无办理页独立实现）；
+  // 设计期配置类：flowSet 语义待业务确认（无办理页独立实现）；
   // submitToReject 的功能已内嵌在退回弹窗（resubmitMode），办理页无需独立按钮。
   { value: 'flowSet', label: '流转设定（设计期）' },
   { value: 'submitToReject', label: '提交至退回节点（退回弹窗内）' },
@@ -174,7 +174,7 @@ export const DEFAULT_MENUS: string[] = ['submit', 'save', 'reject', 'forward'];
 export const REQUIRED_MENUS: string[] = ['submit', 'save'];
 
 /**
- * E9 第二套菜单「其他流程参与人」的操作主体字典（对齐 E9 CustomOperationUtil.OPERATORTYPE）。
+ * 第二套菜单「其他流程参与人」的操作主体字典。
  * 与第一套（节点操作者本人）正交：同一菜单 code 可对不同主体配不同反馈控制。
  */
 export const OPERATOR_TYPES: DictItem[] = [
@@ -187,7 +187,7 @@ export const OPERATOR_TYPES: DictItem[] = [
   { value: 6, label: '传阅接收人' },
 ];
 
-/** E9 反馈控制三态：0=需反馈 1=统一不需反馈 2=操作者选择 */
+/** 反馈控制三态：0=需反馈 1=统一不需反馈 2=操作者选择 */
 export const FEEDBACK_CONTROLS: DictItem[] = [
   { value: 0, label: '需反馈' },
   { value: 1, label: '统一不需反馈' },

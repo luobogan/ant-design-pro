@@ -144,6 +144,11 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   const nodeKey = node?.nodeKey;
   const [baseForm] = Form.useForm();
   const [settingForm] = Form.useForm();
+  /** 基本属性按节点类型显示：会签/退回等办理类属性按节点类型过滤 */
+  const nodeTypeValue = Form.useWatch('nodeType', baseForm) ?? node?.nodeType;
+  const baseIsGateway = Number(nodeTypeValue) === 7;
+  const canSignOrder = [1, 2].includes(Number(nodeTypeValue));
+  const canReject = [1, 2, 5, 6].includes(Number(nodeTypeValue));
   const [savingBase, setSavingBase] = useState(false);
   const [operators, setOperators] = useState<WfNodeOperator[]>([]);
   /** 「编辑操作组」弹窗（复用 NodeOperatorModal，单一实现） */
@@ -154,14 +159,17 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   const [ext, setExt] = useState<Record<string, any>>({});
   const [settingKey, setSettingKey] = useState<string | undefined>();
 
-  /** 网关配置：复杂网关 activationCondition + 事件网关下游中间捕获事件 */
+  /** 网关配置：复杂网关 activationCondition + 事件网关事件 + 并行汇聚的分支数阈值 */
   const [gatewayKind, setGatewayKind] = useState('');
+  const [gatewayIsJoin, setGatewayIsJoin] = useState(false);
   const [gatewayCfg, setGatewayCfg] = useState<{
     activation: string;
     events: { id: string; name: string; type: string; timerKind: string; timerValue: string; refName: string }[];
-  }>({ activation: '', events: [] });
+    mergeType: number;
+    passNum: number;
+  }>({ activation: '', events: [], mergeType: 0, passNum: 0 });
   /** 当前网关配置的归属，防止跨节点串写 */
-  const gatewayCfgOwner = useRef<{ nodeKey?: string; boId?: string; type?: string } | null>(null);
+  const gatewayCfgOwner = useRef<{ nodeKey?: string; boId?: string; type?: string; incoming?: number } | null>(null);
   const [gatewayDirty, setGatewayDirty] = useState(false);
 
   const settings: Record<string, any> = useMemo(
@@ -174,7 +182,8 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   useEffect(() => {
     let disposed = false;
     setGatewayKind('');
-    setGatewayCfg({ activation: '', events: [] });
+    setGatewayIsJoin(false);
+    setGatewayCfg({ activation: '', events: [], mergeType: 0, passNum: 0 });
     setGatewayDirty(false);
     gatewayCfgOwner.current = null;
 
@@ -185,7 +194,11 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       const el = modeler?.get('elementRegistry')?.get(nodeKey);
       const bo: any = el?.businessObject;
       if (!bo) return;
+      const incomingCount = (bo.incoming || []).length;
+      const isParallelJoin = String(bo.$type || '').includes('ParallelGateway') && incomingCount > 1;
+      const wfExt = getWfNodeExt(el);
       setGatewayKind(String(bo.$type || ''));
+      setGatewayIsJoin(isParallelJoin);
       const events = (bo.outgoing || [])
         .map((f: any) => f?.targetRef)
         .filter(
@@ -220,11 +233,17 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
             refName: String(ed?.messageRef?.name || ed?.signalRef?.name || ''),
           };
         });
-      setGatewayCfg({ activation: String(bo.activationCondition?.body || ''), events });
+      setGatewayCfg({
+        activation: String(bo.activationCondition?.body || ''),
+        events,
+        mergeType: Number(wfExt?.mergeType ?? 0),
+        passNum: Number(wfExt?.passNum ?? 0),
+      });
       gatewayCfgOwner.current = {
         nodeKey,
         boId: String(bo.id || ''),
         type: String(bo.$type || ''),
+        incoming: incomingCount,
       };
       setGatewayDirty(false);
     };
@@ -283,12 +302,7 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       nodeName: node?.nodeName,
       nodeType: node?.nodeType ?? 1,
       signOrder: node?.signOrder ?? 0,
-      mergeType: node?.mergeType ?? 0,
-      passNum: node?.passNum ?? 0,
       allowReject: node?.allowReject === 1,
-      allowForward: node?.allowForward === 1,
-      autoApprove: node?.autoApprove === 1,
-      sign: parsed.sign === 1 || parsed.sign === true,
     });
     // 操作者：BPMN 优先；缺失时回退 REST 并就地迁移到 BPMN（路线 B 单一事实源）
     const modeler = getActiveModeler();
@@ -346,7 +360,8 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
     const extJson = JSON.stringify({
       timeoutHours: nextExt.settings?.timeout?.hours || 0,
       remind: nextExt.settings?.timeout?.remind ? 1 : 0,
-      sign: nextExt.sign ? 1 : 0,
+      // 基本属性面板已移除「启用签章」开关：保留既有 extJson.sign，避免其它设置保存时误清空
+      sign: nextExt.sign != null ? (nextExt.sign ? 1 : 0) : (ext?.sign ? 1 : 0),
       settings: nextExt.settings || {},
     });
     const modeler = getActiveModeler();
@@ -371,19 +386,25 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
   const saveBase = async () => {
     if (!nodeKey) return;
     const v = await baseForm.validateFields();
+    // 节点名称口径：必填（Antd 规则已守）、流程内唯一、最长 60 字符
+    const trimmedName = String(v.nodeName ?? '').trim();
+    if (trimmedName.length > 60) {
+      message.warning('节点名称不能超过 60 个字符');
+      return;
+    }
+    if ((nodes || []).some((n) => n.nodeKey !== nodeKey && String(n.nodeName ?? '').trim() === trimmedName)) {
+      message.warning('节点名称在同一流程内不能重复');
+      return;
+    }
     setSavingBase(true);
     try {
       // 网关类型由 BPMN 元素决定，前端写入无效且会污染本地节点状态
-      const gatewayNode = Number(node?.nodeType) === 7;
+      const gatewayNode = baseIsGateway;
       const patch: Partial<WfProcessNode> = {
-        nodeName: v.nodeName,
+        nodeName: trimmedName,
         ...(gatewayNode ? {} : { nodeType: v.nodeType }),
         signOrder: v.signOrder,
-        mergeType: v.mergeType,
-        passNum: v.passNum,
         allowReject: v.allowReject ? 1 : 0,
-        allowForward: v.allowForward ? 1 : 0,
-        autoApprove: v.autoApprove ? 1 : 0,
       };
       // 路线 B：节点名 → 画布元素 name；其余节点属性 → BPMN `wf:node` 扩展
       const modeler = getActiveModeler();
@@ -392,8 +413,8 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
         message.error('画布未就绪，无法保存');
         return;
       }
-      if (v.nodeName && element.businessObject?.name !== v.nodeName) {
-        modeler.get('modeling').updateProperties(element, { name: v.nodeName });
+      if (trimmedName && element.businessObject?.name !== trimmedName) {
+        modeler.get('modeling').updateProperties(element, { name: trimmedName });
       }
       const cur = getWfNodeExt(element) || {};
       setWfNodeExt(modeler, element, {
@@ -402,17 +423,13 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
           ? {}
           : { nodeType: v.nodeType != null ? String(v.nodeType) : cur.nodeType }),
         signOrder: v.signOrder != null ? String(v.signOrder) : cur.signOrder,
-        mergeType: v.mergeType != null ? String(v.mergeType) : cur.mergeType,
-        passNum: v.passNum != null ? String(v.passNum) : cur.passNum,
         allowReject: String(v.allowReject ? 1 : 0),
-        allowForward: String(v.allowForward ? 1 : 0),
-        autoApprove: String(v.autoApprove ? 1 : 0),
       });
       onPatch?.(nodeKey, patch);
-      const ok = await persistExt({ ...ext, sign: v.sign ? 1 : 0 });
+      const ok = await persistExt({ ...ext });
       if (!ok) return;
       // 名称可能变了：回写画布节点标签
-      onSaved?.(nodeKey, v.nodeName);
+      onSaved?.(nodeKey, trimmedName);
       message.success('节点信息已保存');
     } catch {
       message.error('保存失败');
@@ -559,35 +576,40 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
           {/* 显式指定非碰撞 id：防止 antd 把控件 id 生成为裸 "nodeName" 顶替 window.nodeName，
               从而触发 react-dom 的 reactName.nodeName.toLowerCase is not a function（见下方注释） */}
-          <Form.Item name="nodeName" id="wfNodeBase_nodeName" label="节点名称" rules={[{ required: true, message: '请输入节点名称' }]}>
+          <Form.Item
+            name="nodeName"
+            id="wfNodeBase_nodeName"
+            label="节点名称"
+            tooltip="同一流程内必填、唯一，最长 60 个字符"
+            rules={[
+              { required: true, whitespace: true, message: '请输入节点名称' },
+              { max: 60, message: '节点名称不能超过 60 个字符' },
+            ]}
+          >
             <Input />
           </Form.Item>
-          <Form.Item name="nodeType" label="节点类型">
-            {Number(node?.nodeType) === 7 ? (
-              <Input readOnly title="网关类型由 BPMN 元素决定，不可修改" />
-            ) : (
-              <Select options={NODE_TYPES} />
-            )}
+          <Form.Item
+            name="nodeType"
+            label="节点类型"
+            tooltip="由 BPMN 节点元素决定，不可修改"
+          >
+            <Select options={NODE_TYPES} disabled />
           </Form.Item>
-          <Form.Item name="signOrder" label="审批方式">
+          <Form.Item
+            name="signOrder"
+            label="会签方式"
+            hidden={!canSignOrder}
+            tooltip="或签 / 会签 / 依次逐个处理 / 抄送；仅审批、提交节点适用"
+          >
             <Select options={SIGN_ORDERS} />
           </Form.Item>
-          <Form.Item name="mergeType" label="合并类型">
-            <Select options={MERGE_TYPES} />
-          </Form.Item>
-          <Form.Item name="passNum" label="合并阈值">
-            <InputNumber style={{ width: '100%' }} min={0} />
-          </Form.Item>
-          <Form.Item name="allowReject" label="允许退回" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Form.Item name="allowForward" label="允许转办" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Form.Item name="autoApprove" label="自动批准" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Form.Item name="sign" label="启用签章" valuePropName="checked">
+          <Form.Item
+            name="allowReject"
+            label="允许退回"
+            valuePropName="checked"
+            hidden={!canReject}
+            tooltip="写入 wf:node@allowReject；按节点类型可显式覆盖"
+          >
             <Switch />
           </Form.Item>
         </div>
@@ -685,7 +707,7 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
                 <span style={{ color: 'var(--th-text-quaternary, #bbb)' }}>—</span>
               ),
           },
-          // E9 实测：创建节点「已设操作者」表格同样保留会签属性/批次列（仅添加区无对应控件），故所有节点一致展示
+          // 实测：创建节点「已设操作者」表格同样保留会签属性/批次列（仅添加区无对应控件），故所有节点一致展示
           {
             title: '会签',
             width: 110,
@@ -812,16 +834,19 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       message.error('画布未就绪，无法保存网关配置');
       return;
     }
+    const incomingCount = (bo.incoming || []).length;
     // 防止从网关 A 切到网关 B 时，用 A 的残留配置写坏 B 的下游事件
     const owner = gatewayCfgOwner.current;
     if (
       !owner ||
       owner.nodeKey !== nodeKey ||
       owner.boId !== String(bo.id || '') ||
-      owner.type !== String(bo.$type || '')
+      owner.type !== String(bo.$type || '') ||
+      owner.incoming !== incomingCount
     ) {
       setGatewayKind('');
-      setGatewayCfg({ activation: '', events: [] });
+      setGatewayIsJoin(false);
+      setGatewayCfg({ activation: '', events: [], mergeType: 0, passNum: 0 });
       gatewayCfgOwner.current = null;
       message.error('网关配置尚未就绪，请重新选择该节点');
       return;
@@ -830,9 +855,33 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
     const modeling: any = modeler.get('modeling');
     const isComplex = String(bo.$type || '').includes('ComplexGateway');
     const isEventBased = String(bo.$type || '').includes('EventBasedGateway');
-    if (!isComplex && !isEventBased) {
+    const isParallelJoin = String(bo.$type || '').includes('ParallelGateway') && incomingCount > 1;
+    if (!isComplex && !isEventBased && !isParallelJoin) {
       message.info('当前网关类型无需专用配置');
       return;
+    }
+
+    if (isParallelJoin) {
+      const mergeType = Number(gatewayCfg.mergeType || 0);
+      const passNum = Number(gatewayCfg.passNum || 0);
+      if (mergeType !== 0 && mergeType !== 3 && mergeType !== 5) {
+        message.warning('仅支持“一般”“通过分支数合并”“比例合并”');
+        return;
+      }
+      if (mergeType === 3 && (!Number.isInteger(passNum) || passNum < 1 || passNum > incomingCount)) {
+        message.warning(`通过分支数必须是 1-${incomingCount} 的整数`);
+        return;
+      }
+      if (mergeType === 5 && (!Number.isInteger(passNum) || passNum < 1 || passNum > 100)) {
+        message.warning('通过比例必须是 1-100 的整数');
+        return;
+      }
+      const cur = getWfNodeExt(element) || {};
+      setWfNodeExt(modeler, element, {
+        ...cur,
+        mergeType: String(mergeType),
+        passNum: String(mergeType === 3 ? passNum : 0),
+      });
     }
 
     if (isComplex) {
@@ -947,6 +996,54 @@ const NodeDetail: React.FC<NodeDetailProps> = ({
       <div style={{ fontSize: 12 }}>
         网关类型：<Tag color="blue">{gatewayTypeName[gatewayKind] || gatewayKind || '网关'}</Tag>
       </div>
+
+      {gatewayIsJoin ? (
+        <div>
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 8 }}
+            message="并行汇聚配置"
+            description="支持“通过分支数合并”和“比例合并”；指定通过分支暂未实现。"
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 12, marginBottom: 4 }}>节点属性（分叉合并）</div>
+              <Select
+                size="small"
+                style={{ width: '100%' }}
+                value={gatewayCfg.mergeType}
+                options={MERGE_TYPES.map((o) => ({
+                  ...o,
+                  disabled: ![0, 3, 5].includes(Number(o.value)),
+                }))}
+                onChange={(value) => {
+                  setGatewayCfg((s) => ({ ...s, mergeType: Number(value || 0) }));
+                  setGatewayDirty(true);
+                }}
+              />
+            </div>
+            {Number(gatewayCfg.mergeType) === 3 ? (
+              <div>
+                <div style={{ fontSize: 12, marginBottom: 4 }}>
+                  通过分支数（1-{gatewayCfgOwner.current?.incoming || 1}）
+                </div>
+                <InputNumber
+                  size="small"
+                  style={{ width: '100%' }}
+                  min={1}
+                  max={gatewayCfgOwner.current?.incoming || 99}
+                  value={gatewayCfg.passNum}
+                  onChange={(value) => {
+                    setGatewayCfg((s) => ({ ...s, passNum: Number(value || 0) }));
+                    setGatewayDirty(true);
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {gatewayKind.includes('ComplexGateway') ? (
         <div>

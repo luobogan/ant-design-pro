@@ -1,4 +1,4 @@
-import { Alert, Button, Empty, Input, Modal, Pagination, Space, Spin, Tabs, Tag, message, theme } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Space, Spin, Tabs, Tag, message, theme } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onNewMessage } from '@/utils/messageSocket';
 import {
@@ -30,7 +30,7 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   const [items, setItems] = useState<MessageVO[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const pageRef = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
@@ -149,25 +149,30 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
     }
   };
 
-  /** 按页拉取：desc=true 保证第 1 页是最新，翻页只替换当前页数据 */
+  /** 滚动追加：desc=true 保证最新在最上，首页替换、后续页按 id 去重追加 */
   const loadPage = useCallback(
     (nextPage: number) => {
       if (!sessionId || inFlight.current) return;
       inFlight.current = true;
-      setLoading(true);
+      if (nextPage === 1) setLoading(true);
+      else setLoadingMore(true);
       getMessages(sessionId, { current: nextPage, pageSize: PAGE_SIZE, desc: true })
         .then((res) => {
           const data = (res as any)?.data;
           const records: MessageVO[] = data?.records ?? [];
           setTotal(Number(data?.total ?? 0));
           pageRef.current = nextPage;
-          setPage(nextPage);
-          setItems(records);
+          setItems((prev) => {
+            if (nextPage === 1) return records;
+            const seen = new Set(prev.map((m) => String(m.id)));
+            return [...prev, ...records.filter((m) => !seen.has(String(m.id)))];
+          });
         })
         .catch(() => {})
         .finally(() => {
           inFlight.current = false;
           setLoading(false);
+          setLoadingMore(false);
         });
     },
     [sessionId],
@@ -185,22 +190,28 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
   useEffect(() => {
     return onNewMessage((msg: any) => {
       if (!sessionId || String(msg?.sessionId) !== sessionId) return;
-      setTotal((t) => t + 1);
-      // 只在第 1 页插顶；其它页保持当前切片不动，避免把新消息混进旧页
-      if (pageRef.current !== 1) return;
       setItems((prev) =>
         prev.some((m) => String(m.id) === String(msg?.id))
           ? prev
           : [msg as MessageVO, ...prev],
       );
+      setTotal((t) => t + 1);
     });
   }, [sessionId]);
 
-  /** 翻页：替换当前页数据并回到列表顶部 */
-  const handlePageChange = (next: number) => {
-    if (next === pageRef.current) return;
-    listRef.current?.scrollTo({ top: 0 });
-    loadPage(next);
+  const hasMore = () => items.length < total;
+
+  /** 滚动到底加载更早的通知（保持倒序：最新在最上，旧的通知往下追加） */
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (
+      !hasMore() ||
+      loadingMore ||
+      el.scrollHeight - el.scrollTop - el.clientHeight > 40
+    ) {
+      return;
+    }
+    loadPage(pageRef.current + 1);
   };
 
   if (!sessionId) {
@@ -229,6 +240,7 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
           <div
             ref={listRef}
             style={{ height: '100%', overflowY: 'auto' }}
+            onScroll={handleScroll}
           >
         {items.length === 0 && !loading ? (
           <div style={{ padding: 32 }}>
@@ -375,17 +387,9 @@ export default function NoticeList({ session, onJump }: NoticeListProps) {
             );
           })
         )}
-        {total > PAGE_SIZE && (
-          <div style={{ padding: '12px 8px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-            <Pagination
-              size="small"
-              align="center"
-              current={page}
-              pageSize={PAGE_SIZE}
-              total={total}
-              showSizeChanger={false}
-              onChange={handlePageChange}
-            />
+        {loadingMore && (
+          <div style={{ textAlign: 'center', padding: 12 }}>
+            <Spin size="small" />
           </div>
         )}
           </div>
