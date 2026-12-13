@@ -984,12 +984,18 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
         search={{ labelWidth: 'auto' }}
         params={apiParams}
         onSubmit={(values) => {
-          console.log('[MONITOR_SUBMIT]', values, currentFormValues(), apiParams);
           if (skipInitialSubmitRef.current) {
             skipInitialSubmitRef.current = false;
             return;
           }
-          setApiParams(formValuesToApiParams(normalizeFormValues({ ...currentFormValues(), ...values })));
+          const normalized = normalizeFormValues({ ...currentFormValues(), ...values });
+          // 搜索区有两个超时字段：可见的 overdueFilter 和 ProTable transform 生成的 overdue。
+          // 快捷视图切换后前者已清空但后者仍残留 true；以可见字段为准，避免“查询”把旧条件带回。
+          const visibleOverdue = formRef.current?.getFieldValue?.('overdueFilter');
+          if (visibleOverdue == null || visibleOverdue === '') {
+            delete normalized.overdueFilter;
+          }
+          setApiParams(formValuesToApiParams(normalized));
         }}
         size={tableMode === 'virtual' ? 'small' : undefined}
         virtual={tableMode === 'virtual'}
