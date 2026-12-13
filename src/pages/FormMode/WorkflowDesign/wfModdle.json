@@ -68,6 +68,11 @@
           "isAttr": true
         },
         {
+          "name": "operatorSynced",
+          "type": "String",
+          "isAttr": true
+        },
+        {
           "name": "operator",
           "type": "Operator",
           "isMany": true

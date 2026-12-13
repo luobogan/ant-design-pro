@@ -625,11 +625,13 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
 
   const condMetaOf = (r: WfNodeOperator) => parseCondMeta(r.conditionJson);
 
-  /** 当前编辑态（组名/可见性/条件/协办）→ 行的组级属性补丁 */
+  /** 当前编辑态（组名/可见性/条件/协办）→ 行的组级属性补丁。
+   * 存量数据 group_name/condition_json 可能都为空；保存时补默认组名，避免“删除组后保存被名称校验卡住”。 */
+  const effectiveGroupName = () => groupName.trim() || `操作组 ${activeGroupNo}`;
   const groupPatch = () => ({
-    groupName: groupName.trim(),
+    groupName: effectiveGroupName(),
     canView,
-    conditionJson: buildCondJson({ name: groupName.trim(), logic: condLogic, rules, expr: legacyExpr }),
+    conditionJson: buildCondJson({ name: effectiveGroupName(), logic: condLogic, rules, expr: legacyExpr }),
     isCoadjutant: isCoadjutant ? 1 : 0,
     coadjutants: isCoadjutant ? coadjutants || '' : undefined,
     isPending: isCoadjutant ? isPending : 0,
@@ -647,10 +649,14 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       Number(o.groupNo ?? 1) === activeGroupNo ? { ...o, ...patch } : o);
   };
 
-  /** 组列表（去重、按编号排序） */
+  /** 组列表（去重、按编号排序）。
+   * 新增的空操作组还没有 ops 行，也必须出现在下拉里，否则用户无法删除刚新增的组。 */
   const groupNos = useMemo(
-    () => [...new Set(ops.map((o) => Number(o.groupNo ?? 1)).filter((n) => n > 0))].sort((a, b) => a - b),
-    [ops],
+    () => [...new Set([
+      ...ops.map((o) => Number(o.groupNo ?? 1)).filter((n) => n > 0),
+      activeGroupNo,
+    ].filter((n) => n > 0))].sort((a, b) => a - b),
+    [ops, activeGroupNo],
   );
 
   /** 切换活动组：先把当前编辑态写回旧组，再从目标组还原 state */
@@ -689,11 +695,12 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
     const patch = groupPatch();
     const nextOps = ops.map((o) =>
       Number(o.groupNo ?? 1) === activeGroupNo ? { ...o, ...patch } : o);
-    const maxNo = Math.max(0, ...nextOps.map((o) => Number(o.groupNo ?? 1)));
+    const maxNo = Math.max(0, ...nextOps.map((o) => Number(o.groupNo ?? 1)), activeGroupNo);
     const newNo = maxNo + 1;
     setOps(nextOps);
     setActiveGroupNo(newNo);
-    setGroupName('');
+    // 默认组名：空组可以删除，也可以直接添加操作者后保存，不需要先手填名称
+    setGroupName(`操作组 ${newNo}`);
     setCanView(1);
     setCondLogic('AND');
     setRules([]);
@@ -709,20 +716,21 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
 
   /** 删除当前操作组（含其下所有操作者行） */
   const removeGroup = () => {
-    if (groupNos.length <= 1) {
-      message.warning('至少要保留一个操作组');
+    // 创建节点仍需至少一组可发起人员；其它节点允许删除到 0 组（点击保存后清空）。
+    if (isCreateNode && groupNos.length <= 1) {
+      message.warning('创建节点至少要保留一个操作组');
       return;
     }
     const nextOps = ops.filter((o) => Number(o.groupNo ?? 1) !== activeGroupNo);
     setOps(nextOps);
     const remaining = [...new Set(nextOps.map((o) => Number(o.groupNo ?? 1)))].sort((a, b) => a - b);
-    const target = remaining[0];
+    const target = remaining[0] ?? 1;
     const rows = nextOps.filter((o) => Number(o.groupNo ?? 1) === target);
     const metaName = rows.map((o) => o.groupName || parseCondMeta(o.conditionJson).name).find((n) => n);
-    setGroupName(metaName || '');
+    setGroupName(metaName || (remaining.length ? `操作组 ${target}` : ''));
     setActiveGroupNo(target);
     setSelectedKeys([]);
-    message.success('操作组已删除');
+    message.success(remaining.length ? '操作组已删除，请点保存生效' : '已删除全部操作组，请点保存清空');
   };
 
   /** 存为本地模板（当前组的行配置） */
@@ -826,10 +834,6 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
 
   const handleSave = async () => {
     if (!nodeKey) return;
-    if (!groupName.trim()) {
-      message.warning('请输入操作组名称');
-      return;
-    }
     // E9：创建节点只保留 6 类静态操作者（导入的旧配置中 17/18/19 等动态类型在此剔除）
     const allowedCreateOps = [3, 1, 30, 2, 58, 4];
     const sourceOps = isCreateNode
@@ -839,6 +843,7 @@ const NodeOperatorModal: React.FC<NodeOperatorModalProps> = ({
       message.warning('创建节点必须配置至少一组可发起人员（指定人/部门/分部/角色/岗位/所有人）');
       return;
     }
+    // 普通节点允许清空操作者；空组无行时无需组名，有行时 groupPatch 会补默认组名。
     const finalOps = buildFinalOps(sourceOps);
     if (draftMode) {
       onSaved?.(nodeKey, finalOps);

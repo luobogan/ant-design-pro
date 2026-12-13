@@ -147,6 +147,8 @@ export interface WfNodeExt {
   testStatus?: string;
   multiInstance?: string;
   formKey?: string;
+  /** '1'=操作者由设计器整体写回；空数组也代表明确清空，后端必须覆盖 wf_node_operator */
+  operatorSynced?: string;
   operator?: WfOperator[];
   fieldPerm?: WfFieldPerm[];
   detailPerm?: WfDetailPerm[];
@@ -348,6 +350,7 @@ export const getWfNodeExt = (element: any): WfNodeExt | null => {
     testStatus: str(node.testStatus),
     multiInstance: str(node.multiInstance),
     formKey: str(node.formKey),
+    operatorSynced: str(node.operatorSynced),
     operator: ops,
     fieldPerm: fieldPerms,
     detailPerm: detailPerms,
@@ -624,6 +627,8 @@ export const setWfNodeExt = (modeler: any, element: any, ext: WfNodeExt | null) 
     testStatus: ext.testStatus,
     multiInstance: ext.multiInstance,
     formKey: ext.formKey,
+    // 只要调用 setWfNodeExt 就代表该节点的操作者以本次 BPMN 为准；空数组也必须能清空旧台账。
+    operatorSynced: '1',
     // E9 对齐：创建节点不自动补 opType=17；保存时剔除动态类型，强制显式配置可发起人员
     operator: buildOperators(moddle, normalizeCreateNodeOperators(ext)),
     fieldPerm: buildFieldPerms(moddle, ext.fieldPerm),

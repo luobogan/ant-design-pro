@@ -63,6 +63,12 @@ const FormSelectControl: React.FC<{
   const val = value || {};
   const currentType = String(val.type ?? 0);
   const isCustom = currentType === '0';
+  // 后端 form-condition 的 type 选项 value 是数字（0/1），而 buildInitialValues 会字符串化回显值。
+  // 不统一会让 Select 匹配失败，输入框显示原始值 "0" 而不是「自定义表单」。
+  const normalizedTypeOptions = useMemo(
+    () => (typeOptions || []).map((o) => ({ ...o, value: String(o.value) })),
+    [typeOptions],
+  );
 
   // 只展示与当前表单类型一致的表单（自定义/系统）
   const matched = useMemo(
@@ -74,8 +80,8 @@ const FormSelectControl: React.FC<{
     <div style={{ display: 'flex', gap: 8 }}>
       <Select
         style={{ width: 150 }}
-        value={val.type}
-        options={typeOptions}
+        value={currentType}
+        options={normalizedTypeOptions}
         disabled={disabled}
         onChange={(t) => onChange?.({ type: t, id: undefined })}
       />
