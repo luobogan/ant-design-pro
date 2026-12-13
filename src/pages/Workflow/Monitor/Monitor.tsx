@@ -1,10 +1,10 @@
-import { useModel, useAccess } from '@umijs/max';
+import { history, useAccess, useModel, useSearchParams } from '@umijs/max';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Badge, Button, Card, Popconfirm, Modal, Input, Select, Statistic, Tag, message, Space, Row, Col, Table, Dropdown } from 'antd';
+import { Alert, Badge, Button, Card, Modal, Input, Select, Statistic, Tag, message, Space, Row, Col, Table, Dropdown, Empty, Segmented } from 'antd';
 import type { ProFormInstance } from '@ant-design/pro-components';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   monitorList,
   forceRecallInstance,
@@ -17,7 +17,6 @@ import {
   urgeTask,
   listNodes,
   monitorAnomalySummary,
-  cleanupWorkflowTest,
   listDefinitions,
   monitorStats,
   monitorRejectableNodes,
@@ -39,6 +38,20 @@ import type {
 import MonitorDetailDrawer from './MonitorDetailDrawer';
 import RejectNodePicker from '@/components/Workflow/RejectNodePicker';
 import { pickPayload } from '@/utils/utils';
+import {
+  applyQuickView,
+  clearMonitorFormFilters,
+  deriveQuickView,
+  formValuesToApiParams,
+  hasActiveMonitorFilter,
+  loadErrorKind,
+  normalizeFormValues,
+  parseMonitorQuery,
+  queryFromRequestParams,
+  serializeMonitorQuery,
+  toFormInitialValues,
+} from './monitorQuery';
+import type { MonitorLoadErrorKind, MonitorMode, MonitorQuery, QuickView } from './monitorQuery';
 
 /** 把部门树节点转换为 antd TreeSelect 的 treeData（兼容 id/value、title/name） */
 const toTreeData = (nodes: any[]): any[] =>
@@ -58,15 +71,6 @@ const INSTANCE_STATUS: Record<number, { text: string; color: string }> = {
   5: { text: '草稿', color: 'warning' },
 };
 
-/** 异常聚合卡片：点击后写入检索表单对应维度（与列 search.transform 的入参一致） */
-const ANOMALY_CARDS = [
-  { key: 'overdue', title: '超时', patch: { overdueFilter: 'true' } },
-  { key: 'businessRowMissing', title: '业务行缺失', patch: { anomalyTypesFilter: [1] } },
-  { key: 'requestIdUnbound', title: 'requestId未回填', patch: { anomalyTypesFilter: [2] } },
-  { key: 'deploymentDrift', title: '部署漂移', patch: { anomalyTypesFilter: [3] } },
-  { key: 'testInstances', title: '测试实例', patch: { isTestFilter: 1 } },
-];
-
 /** 异常类型 → 编码（与后端 MonitorInstanceQuery.anomalyTypes 按：1业务行缺失 2requestId未回填 3部署漂移） */
 const ANOMALY_OPTIONS = [
   { label: '业务行缺失', value: 1 },
@@ -74,7 +78,78 @@ const ANOMALY_OPTIONS = [
   { label: '部署漂移', value: 3 },
 ];
 
+const QUICK_VIEW_OPTIONS: { value: QuickView; label: string }[] = [
+  { value: 'ALL', label: '全部' },
+  { value: 'RUNNING', label: '运行中' },
+  { value: 'OVERDUE', label: '超时' },
+  { value: 'ANOMALY', label: '异常' },
+];
+
+const VIRTUAL_PAGE_SIZE = 200;
+const VIRTUAL_MAX_ROWS = 5000;
+
+/**
+ * ProTable 会把搜索表单值合并进 request params。URL 初始化的表单值（如 overdueFilter='true'）
+ * 在快捷视图切换后可能残留，导致新筛选被旧值覆盖；这些字段一律以页面状态 apiParams 为准。
+ */
+const REQUEST_FILTER_KEYS = [
+  'title', 'defName', 'defId', 'deptId', 'starter', 'currentNodeKey',
+  'status', 'statuses', 'urgency', 'urgent',
+  'overdue', 'overdueFilter', 'anomalyTypes', 'anomalyTypesFilter',
+  'isTest', 'isTestFilter', 'timeRange', 'beginTime', 'endTime',
+] as const;
+
+const MonitorEmptyState: React.FC<{
+  kind: 'empty' | 'filtered' | MonitorLoadErrorKind;
+  canAdmin: boolean;
+  onRefresh: () => void;
+  onClear: () => void;
+}> = ({ kind, canAdmin, onRefresh, onClear }) => {
+  if (kind === 'forbidden') {
+    return (
+      <div role="status" style={{ padding: 32, textAlign: 'center' }}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无查看权限">
+          <Button onClick={() => history.back()}>返回上一页</Button>
+        </Empty>
+      </div>
+    );
+  }
+  if (kind === 'error') {
+    return (
+      <div role="status" style={{ padding: 32, textAlign: 'center' }}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="数据加载失败">
+          <Button type="primary" onClick={onRefresh}>重新加载</Button>
+        </Empty>
+      </div>
+    );
+  }
+  if (kind === 'filtered') {
+    return (
+      <div role="status" style={{ padding: 32, textAlign: 'center' }}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未找到符合条件的流程实例">
+          <Button type="primary" onClick={onClear}>清空筛选</Button>
+        </Empty>
+      </div>
+    );
+  }
+  return (
+    <div role="status" style={{ padding: 32, textAlign: 'center' }}>
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无流程实例">
+        <Space>
+          {canAdmin && <Button type="primary" onClick={() => history.push('/workflow/create/start')}>去发起流程</Button>}
+          <Button onClick={onRefresh}>刷新</Button>
+        </Space>
+      </Empty>
+    </div>
+  );
+};
+
 const MonitorList: React.FC = () => {
+const [searchParams, setSearchParams] = useSearchParams();
+const initialQueryRef = useRef<MonitorQuery>(parseMonitorQuery(searchParams));
+const initialFormValues = useMemo(() => toFormInitialValues(initialQueryRef.current), []);
+const [apiParams, setApiParams] = useState<Record<string, any>>(() => formValuesToApiParams(initialFormValues));
+const initialDeptId = initialQueryRef.current.deptId;
 const actionRef = useRef<ActionType>();
 // 是否管理员：委托人(被授权监控的非管理员)只看只读列表/详情，强制动作按钮隐藏
 const { canAdmin } = useAccess();
@@ -89,8 +164,17 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   // 部门树（部门筛选用）
   const [deptTreeData, setDeptTreeData] = useState<any[]>([]);
   // 选中的部门（用于按部门过滤发起人：部门→用户ID串→后端 startersStr）
-  const [deptId, setDeptId] = useState<number | string | undefined>(undefined);
+  const [deptId, setDeptId] = useState<number | string | undefined>(initialDeptId);
   const formRef = useRef<ProFormInstance>();
+
+  const [tableMode, setTableMode] = useState<MonitorMode>(initialQueryRef.current.mode);
+  const [total, setTotal] = useState(0);
+  const [loadError, setLoadError] = useState<MonitorLoadErrorKind>('none');
+  const [activeQuickView, setActiveQuickView] = useState<QuickView>(deriveQuickView(initialQueryRef.current));
+  const [activeAnomalyTypes, setActiveAnomalyTypes] = useState<number[]>(initialQueryRef.current.anomalyTypes || []);
+  const activeAnomalyTypesRef = useRef<number[]>(initialQueryRef.current.anomalyTypes || []);
+  const [tableBodyHeight, setTableBodyHeight] = useState(480);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
   // 检索下拉：流程定义 / 发起人
   const [defOptions, setDefOptions] = useState<{ label: string; value: string | number }[]>([]);
   const [userOptions, setUserOptions] = useState<{ label: string; value: string | number }[]>([]);
@@ -107,6 +191,50 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       .then((res: any) => setAnomaly(pickPayload(res) || {}))
       .catch(() => setAnomaly(undefined));
   };
+
+  const initialFormAppliedRef = useRef(false);
+  /** 初始化时 ProTable 自动 submit 会带空表单值，忽略这一次，避免覆盖 URL 恢复的筛选 */
+  const skipInitialSubmitRef = useRef(false);
+
+  useEffect(() => {
+    if (initialFormAppliedRef.current || !formRef.current) return;
+    initialFormAppliedRef.current = true;
+    if (Object.keys(initialFormValues).length === 0) return;
+    formRef.current.setFieldsValue(initialFormValues);
+    setApiParams(formValuesToApiParams(initialFormValues));
+    skipInitialSubmitRef.current = true;
+    formRef.current.submit();
+  }, [initialFormValues]);
+
+  useEffect(() => {
+    if (total <= 0 || tableMode !== 'virtual') return;
+    if (total <= 1000 || total > VIRTUAL_MAX_ROWS) {
+      message.warning(
+        total > VIRTUAL_MAX_ROWS
+          ? `数据量 ${total} 条，超过高性能模式上限，已切回分页模式`
+          : `当前仅 ${total} 条，未达到高性能模式门槛（>1000），已切回分页模式`,
+      );
+      setTableMode('pagination');
+      const query = parseMonitorQuery(searchParams);
+      query.mode = 'pagination';
+      query.current = 1;
+      const serialized = serializeMonitorQuery(query);
+      if (serialized !== searchParams.toString()) {
+        setSearchParams(serialized, { replace: true });
+      }
+      actionRef.current?.reload?.();
+    }
+  }, [total, tableMode, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const updateHeight = () => {
+      const top = tableWrapRef.current?.getBoundingClientRect().top ?? 240;
+      setTableBodyHeight(Math.max(320, Math.floor(window.innerHeight - top - 120)));
+    };
+    updateHeight();
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
 
   useEffect(() => {
     loadAnomaly();
@@ -156,29 +284,66 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const policyOf = (defId?: string | number): ResolvedArchiveRecall =>
     resolveArchiveRecall(defs.find((d: any) => String(d.id) === String(defId)));
 
-  /** 点异常卡片 → 写入检索表单并提交（复用既有筛选维度，不另造过滤逻辑） */
-  const applyQuickFilter = (patch: Record<string, any>) => {
-    formRef.current?.setFieldsValue({
-      overdueFilter: undefined,
-      anomalyTypesFilter: undefined,
-      isTestFilter: undefined,
-      ...patch,
-    });
-    formRef.current?.submit();
+  const currentFormValues = () => {
+    const format = (formRef.current as any)?.getFieldsFormatValue;
+    return (typeof format === 'function' ? format() : formRef.current?.getFieldsValue()) || {};
   };
 
-  /** §6 测试态一键清理：删除全部 is_test=1 实例/待办/日志/快照并卸载测试部署（破坏性，二次确认） */
-  const handleCleanupTest = async () => {
-    try {
-      const res: any = await cleanupWorkflowTest();
-      const n = pickPayload(res) || 0;
-      message.success(`已清理 ${n} 个测试实例`);
-      setSelectedRowKeys([]);
-      loadAnomaly();
-      actionRef.current?.reload();
-    } catch (e: any) {
-      message.error(e?.msg || '清理测试数据失败');
+  const applyFormPatch = async (patch: Record<string, any>) => {
+    setSelectedRowKeys([]);
+    const values = { ...normalizeFormValues(currentFormValues()), ...patch };
+    // antd 对 setFieldsValue(undefined) 不会可靠清空已有控件值（URL 初始化的 overdueFilter='true'
+    // 会残留）。先重置再写入归一化后的完整值，保证表单与最终查询完全一致。
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue(values);
+    // 不再调用 submit：它的 onSubmit 会把表单残留旧字段回写进 apiParams，覆盖新筛选。
+    // 查询由 apiParams 变化触发 ProTable 重新请求。
+    setApiParams(formValuesToApiParams(values));
+    actionRef.current?.setPageInfo?.({ current: 1 });
+  };
+
+  const handleQuickView = (view: QuickView) => {
+    if (view === 'ALL') {
+      setDeptId(undefined);
+      activeAnomalyTypesRef.current = [];
+      setActiveQuickView('ALL');
+      setActiveAnomalyTypes([]);
+      applyFormPatch(clearMonitorFormFilters(currentFormValues()));
+      return;
     }
+    const nextTypes = view === 'ANOMALY' ? [1, 2, 3] : [];
+    const patch = applyQuickView(currentFormValues(), view);
+    activeAnomalyTypesRef.current = nextTypes;
+    setActiveQuickView(view);
+    setActiveAnomalyTypes(nextTypes);
+    applyFormPatch(patch);
+  };
+
+  const handleAnomalyType = (type: number) => {
+    const current = activeAnomalyTypesRef.current;
+    const nextTypes = current.includes(type)
+      ? current.filter((v) => v !== type).sort((a, b) => a - b)
+      : [...current, type].sort((a, b) => a - b);
+    activeAnomalyTypesRef.current = nextTypes;
+    setActiveAnomalyTypes(nextTypes);
+    setActiveQuickView(
+      nextTypes.length === 3 ? 'ANOMALY' : nextTypes.length ? 'CUSTOM' : 'ALL',
+    );
+    applyFormPatch({
+      ...currentFormValues(),
+      status: undefined,
+      overdueFilter: undefined,
+      isTestFilter: undefined,
+      anomalyTypesFilter: nextTypes.length ? nextTypes : undefined,
+    });
+  };
+
+  const handleClearFilters = () => {
+    setDeptId(undefined);
+    setActiveQuickView('ALL');
+    activeAnomalyTypesRef.current = [];
+    setActiveAnomalyTypes([]);
+    applyFormPatch(clearMonitorFormFilters(currentFormValues()));
   };
 
   // 强制意见弹窗（强制收回 / 强制归档 复用）
@@ -291,7 +456,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   // 监控「回退」：拉取已办理过的节点 + 创建节点，弹窗让用户选目标（区别于「强制收回」的全流程候选）
   const handleReject = async (record: MonitorInstanceItem) => {
     if (record.isTest === 1) {
-      message.warning('测试实例不支持回退');
+      message.warning('历史测试实例不支持回退（旧测试入口已废弃）');
       return;
     }
     try {
@@ -507,11 +672,17 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
         ),
     },
     {
-      title: '测试态',
+      title: '流程来源',
       dataIndex: 'isTest',
       hideInSearch: true,
       render: (_, r) =>
-        r.isTest === 1 ? <Tag color="purple">测试</Tag> : <Tag>正式</Tag>,
+        r.isTest === 1 ? (
+          <Tag color="purple" title="旧 /formmode/test 入口已废弃，仅保留历史数据">
+            历史测试（旧入口已废弃）
+          </Tag>
+        ) : (
+          <Tag>正式发布</Tag>
+        ),
     },
     {
       title: '发起时间',
@@ -542,15 +713,15 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       search: { transform: (v) => (v && (v as number[]).length ? { anomalyTypes: (v as number[]).join(',') } : {}) },
     },
     {
-      title: '运行态',
+      title: '实例来源',
       dataIndex: 'isTestFilter',
       hideInTable: true,
       valueType: 'select',
       fieldProps: {
         options: [
           { label: '全部', value: '' },
-          { label: '正式', value: 0 },
-          { label: '测试', value: 1 },
+          { label: '正式发布', value: 0 },
+          { label: '历史测试（旧入口已废弃）', value: 1 },
         ],
       },
       search: { transform: (v) => (v === '' || v == null ? {} : { isTest: Number(v) }) },
@@ -669,20 +840,75 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   return (
     <PageContainer header={{ title: '流程监控' }}>
-      {/* 异常聚合：点击卡片即把对应维度写入检索表单（§6 异常 Tab） */}
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="发布流程新策略：所有流程先发布，再从「新建流程 / 已发布流程」发起"
+        description="旧入口 /formmode/test 已废弃，历史测试数据已清空；Monitor 不再提供历史测试快捷视图与清理入口。"
+      />
+      {/* 常用筛选标签：快捷视图单选 + 异常类型多选，点击立即查询并高亮 */}
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
+          <Tag.CheckableTag
+            checked={activeQuickView === 'ALL'}
+            onChange={() => handleQuickView('ALL')}
+          >
+            全部
+          </Tag.CheckableTag>
+          {QUICK_VIEW_OPTIONS.filter((item) => item.value !== 'ALL').map((item) => {
+            const countKey = item.value === 'RUNNING'
+              ? 'running'
+              : item.value === 'OVERDUE'
+                ? 'overdue'
+                : item.value === 'ANOMALY'
+                  ? 'anomalyTotal'
+                  : 'testInstances';
+            const count = (stats as any)?.[countKey] ?? (anomaly as any)?.[countKey];
+            return (
+              <Tag.CheckableTag
+                key={item.value}
+                checked={activeQuickView === item.value}
+                onChange={() => handleQuickView(item.value)}
+              >
+                {item.label}{count != null ? ` (${count})` : ''}
+              </Tag.CheckableTag>
+            );
+          })}
+          <span style={{ color: '#999' }}>|</span>
+          {ANOMALY_OPTIONS.map((item) => (
+            <Tag.CheckableTag
+              key={item.value}
+              checked={activeAnomalyTypes.includes(item.value)}
+              onChange={() => handleAnomalyType(item.value)}
+            >
+              {item.label} ({(anomaly as any)?.[['businessRowMissing', 'requestIdUnbound', 'deploymentDrift'][item.value - 1]] ?? 0})
+            </Tag.CheckableTag>
+          ))}
+          <Dropdown
+            placement="bottomRight"
+            menu={{
+              items: [
+                ...QUICK_VIEW_OPTIONS.map((item) => ({
+                  key: `quick-${item.value}`,
+                  label: `${activeQuickView === item.value ? '✓ ' : ''}${item.label}`,
+                  onClick: () => handleQuickView(item.value),
+                })),
+                { type: 'divider', key: 'divider' },
+                ...ANOMALY_OPTIONS.map((item) => ({
+                  key: `anomaly-${item.value}`,
+                  label: `${activeAnomalyTypes.includes(item.value) ? '✓ ' : ''}${item.label}`,
+                  onClick: () => handleAnomalyType(item.value),
+                })),
+              ],
+            }}
+          >
+            <Button size="small" type="link">更多 ▾</Button>
+          </Dropdown>
+          <Button size="small" type="link" onClick={handleClearFilters}>清空筛选</Button>
+        </div>
+      </Card>
       <Space size={12} wrap style={{ marginBottom: 16 }}>
-        {ANOMALY_CARDS.map((c) => {
-          const v = (anomaly as any)?.[c.key] ?? 0;
-          return (
-            <Card key={c.key} size="small" hoverable onClick={() => applyQuickFilter(c.patch)} style={{ minWidth: 132 }}>
-              <Statistic
-                title={c.title}
-                value={v}
-                valueStyle={{ fontSize: 20, color: v > 0 ? '#cf1322' : undefined }}
-              />
-            </Card>
-          );
-        })}
         <Card size="small" style={{ minWidth: 168 }}>
           <Statistic
             title="引擎对账差异"
@@ -694,19 +920,6 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
             }}
           />
         </Card>
-        {canAdmin && (
-          <Popconfirm
-            title="确认清理全部测试态实例？"
-            description="将删除所有 is_test=1 的实例/待办/日志/快照，并卸载测试部署（不可恢复）"
-            onConfirm={handleCleanupTest}
-            okText="确认清理"
-            cancelText="取消"
-          >
-            <Button danger style={{ alignSelf: 'center' }}>
-              清理测试数据{(anomaly?.testInstances ?? 0) > 0 ? `（${anomaly?.testInstances}）` : ''}
-            </Button>
-          </Popconfirm>
-        )}
       </Space>
 
       {/* 统计看板：状态分布 / 超时 / 异常 / 按流程定义分布 / 平均耗时 */}
@@ -722,6 +935,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
           size="small"
           rowKey="defId"
           pagination={false}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无统计数据" /> }}
           dataSource={stats?.byDef || []}
           columns={[
             { title: '流程定义', dataIndex: 'defName' },
@@ -731,19 +945,100 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
         />
       </Card>
 
-      <StandardTable<MonitorInstanceItem>
+      <div ref={tableWrapRef}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+          <Space size={8}>
+            {total > 500 && total <= VIRTUAL_MAX_ROWS && (
+              <span style={{ color: '#999', fontSize: 12 }}>数据量较大，可切换高性能模式</span>
+            )}
+            <Segmented
+              size="small"
+              value={tableMode}
+              disabled={total > VIRTUAL_MAX_ROWS}
+              options={[
+                { label: '分页模式', value: 'pagination' },
+                { label: '高性能模式', value: 'virtual', disabled: total <= 1000 || total > VIRTUAL_MAX_ROWS },
+              ]}
+              onChange={(value) => {
+                const next = value as MonitorMode;
+                setSelectedRowKeys([]);
+                setTableMode(next);
+                actionRef.current?.setPageInfo?.({ current: 1 });
+                const query = parseMonitorQuery(searchParams);
+                query.current = 1;
+                query.mode = next;
+                const serialized = serializeMonitorQuery(query);
+                if (serialized !== searchParams.toString()) {
+                  setSearchParams(serialized, { replace: true });
+                }
+                actionRef.current?.reload?.();
+              }}
+            />
+          </Space>
+        </div>
+        <StandardTable<MonitorInstanceItem>
         actionRef={actionRef}
         formRef={formRef}
         rowKey={(r) => r.id || `${r.title}`}
         columns={columns}
         search={{ labelWidth: 'auto' }}
-        scroll={{ x: 1200 }}
-        pagination={{ defaultPageSize: 20 }}
+        params={apiParams}
+        onSubmit={(values) => {
+          console.log('[MONITOR_SUBMIT]', values, currentFormValues(), apiParams);
+          if (skipInitialSubmitRef.current) {
+            skipInitialSubmitRef.current = false;
+            return;
+          }
+          setApiParams(formValuesToApiParams(normalizeFormValues({ ...currentFormValues(), ...values })));
+        }}
+        size={tableMode === 'virtual' ? 'small' : undefined}
+        virtual={tableMode === 'virtual'}
+        sticky={{ offsetHeader: 0 }}
+        scroll={{ x: 1200, y: tableBodyHeight }}
+        pagination={tableMode === 'virtual' ? false : {
+          defaultCurrent: initialQueryRef.current.current,
+          defaultPageSize: initialQueryRef.current.pageSize,
+          showTotal: (all, range) => `${range[0]}-${range[1]} / 共 ${all} 条`,
+        }}
         rowSelection={canAdmin ? { selectedRowKeys, onChange: setSelectedRowKeys } : undefined}
+        locale={{
+          emptyText: (
+            <MonitorEmptyState
+              kind={loadError !== 'none' ? loadError : hasActiveMonitorFilter(parseMonitorQuery(searchParams)) ? 'filtered' : 'empty'}
+              canAdmin={canAdmin}
+              onRefresh={() => actionRef.current?.reload?.()}
+              onClear={handleClearFilters}
+            />
+          ),
+        }}
         request={async (params) => {
+          const effectiveParams: Record<string, any> = { ...params };
+          REQUEST_FILTER_KEYS.forEach((key) => {
+            delete effectiveParams[key];
+          });
+          Object.assign(effectiveParams, apiParams);
+          const query = queryFromRequestParams(effectiveParams, tableMode);
+          // 快捷标签只改 apiParams，ProTable 表单不会自动跟随；这里按最终查询回填表单，
+          // 缺失字段显式置 null，确保 URL 初始化残留的 overdueFilter 等旧值被真正清掉。
+          const formValues = toFormInitialValues(query);
+          [
+            'title', 'defId', 'deptId', 'starter', 'currentNodeKey', 'status',
+            'urgency', 'overdueFilter', 'anomalyTypesFilter', 'isTestFilter', 'timeRange',
+          ].forEach((key) => {
+            if (!(key in formValues)) formValues[key] = null;
+          });
+          formRef.current?.setFieldsValue(formValues);
+          setActiveQuickView(deriveQuickView(query));
+          activeAnomalyTypesRef.current = query.anomalyTypes || [];
+          setActiveAnomalyTypes(query.anomalyTypes || []);
+          setLoadError('none');
+          const serialized = serializeMonitorQuery(query);
+          if (serialized !== searchParams.toString()) {
+            setSearchParams(serialized, { replace: true });
+          }
           try {
-            const q: any = { ...params };
-            // 部门筛选：部门 → 该部门下用户 ID 串 → 后端 startersStr（in starter）
+            const q: any = { ...effectiveParams };
+            // 与 URL 同步后再按部门解析 startersStr；部门筛选仍复用既有后端字段
             if (deptId != null) {
               try {
                 const uRes: any = await userList({ deptId, current: 1, size: 1000 });
@@ -756,6 +1051,27 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
                 q.startersStr = '-1';
               }
             }
+
+            if (tableMode === 'virtual') {
+              const rows: MonitorInstanceItem[] = [];
+              let allTotal = 0;
+              let current = 1;
+              while (rows.length < VIRTUAL_MAX_ROWS) {
+                const res: any = await monitorList({ ...q, current, pageSize: VIRTUAL_PAGE_SIZE });
+                const page: any = pickPayload(res) || {};
+                const list: MonitorInstanceItem[] = Array.isArray(page) ? page : page.records || [];
+                allTotal = Array.isArray(page) ? list.length : page.total ?? list.length;
+                rows.push(...list);
+                if (!list.length || list.length < VIRTUAL_PAGE_SIZE || rows.length >= allTotal) break;
+                current += 1;
+              }
+              if (allTotal > VIRTUAL_MAX_ROWS) {
+                message.warning(`数据量 ${allTotal} 条，超过高性能模式上限，仅加载前 ${VIRTUAL_MAX_ROWS} 条`);
+              }
+              setTotal(allTotal);
+              return { data: rows.slice(0, VIRTUAL_MAX_ROWS), success: true, total: Math.min(allTotal, VIRTUAL_MAX_ROWS) };
+            }
+
             const res: any = await monitorList({
               current: params.current,
               pageSize: params.pageSize,
@@ -763,12 +1079,16 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
             });
             const page: any = pickPayload(res) || {};
             const list: MonitorInstanceItem[] = Array.isArray(page) ? page : page.records || [];
+            const pageTotal = Array.isArray(page) ? list.length : page.total ?? list.length;
+            setTotal(pageTotal);
             return {
               data: list,
               success: true,
-              total: Array.isArray(page) ? list.length : page.total ?? list.length,
+              total: pageTotal,
             };
-          } catch {
+          } catch (e: any) {
+            setLoadError(loadErrorKind(e));
+            setTotal(0);
             return { data: [], success: true, total: 0 };
           }
         }}
@@ -790,6 +1110,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
         )}
         options={{ reload: true, density: true, setting: true }}
       />
+      </div>
 
       <MonitorDetailDrawer
         open={detailOpen}

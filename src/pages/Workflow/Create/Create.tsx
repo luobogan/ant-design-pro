@@ -12,7 +12,7 @@ const { Search } = Input;
  *
  * 展示口径：仅「已发布（status=1）且为当前激活版本」的流程；
  * 草稿/停用/测试态(status=3)/历史版本不展示，已删除的由后端逻辑删除（@TableLogic）自动过滤。
- * 测试态流程只在 /formmode/test 可选，不在此正式发起页出现。
+ * 旧 /formmode/test 入口已废弃，测试态(status=3)流程不再从该入口发起；请先发布流程。
  *
  * 发起页为菜单驱动的组件路由（blade_menu: workflow_create_start，
  * category=2 + is_component=1 + path=/workflow/create/start → ./pages/Workflow/Create/Start.tsx）。

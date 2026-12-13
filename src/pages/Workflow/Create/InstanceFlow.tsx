@@ -6,6 +6,7 @@ import {
   App,
   Button,
   Dropdown,
+  Empty,
   Input,
   Modal,
   Radio,
@@ -164,6 +165,10 @@ const menuLabel = (code: string) => MENUS_OPTIONS.find((o) => o.value === code)?
  */
 const MAX_USER_NAME_RETRY = 5;
 
+/** 流转意见前端增量渲染：每次追加 20 条，距底部 200px 预取下一批 */
+const LOG_PAGE_SIZE = 20;
+const LOG_PREFETCH_OFFSET = 200;
+
 /** 流转动作（wf_approval_log.log_type，按 WfApprovalLog 常量）→ 展示文案 */
 const LOG_ACTION: Record<string, string> = {
   '0': '通过',
@@ -260,6 +265,103 @@ export interface InstanceFlowProps {
   /** 外层自增键：每次办理成功 +1，用于强制本面板重新拉取节点操作者等运行态数据 */
   refreshKey?: number | string;
 }
+
+const LimitedLogTimeline: React.FC<{
+  logs: any[];
+  total: number;
+  maxHeight: number;
+  emptyText: string;
+  compact?: boolean;
+  userMap: Record<string, { name: string; desc?: string }>;
+  resolveUserName: (id: string | number) => string;
+  resolveHandlerNames: (ids?: string) => string;
+  onScroll: React.UIEventHandler<HTMLDivElement>;
+}> = ({ logs, total, maxHeight, emptyText, compact, userMap, resolveUserName, resolveHandlerNames, onScroll }) => {
+  if (total === 0) {
+    return (
+      <div role="status" style={{ padding: '12px 0' }}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
+      </div>
+    );
+  }
+
+  const items = logs.map((l: any) => {
+    if (compact) {
+      return {
+        children: (
+          <Space size={6} wrap>
+            <span style={{ fontWeight: 600 }}>{l.nodeName || l.nodeKey || '-'}</span>
+            <RichTextView html={l.opinion} style={{ fontSize: 12, color: '#555', maxWidth: 420 }} />
+            <span style={{ color: 'rgba(0,0,0,0.45)' }}>{l.operateTime || ''}</span>
+          </Space>
+        ),
+      };
+    }
+
+    const who = l.operatorName?.trim()
+      ? l.operatorName
+      : String(l.operator) === '0'
+        ? '系统'
+        : resolveUserName(l.operator || '-');
+    const operatorDesc = l.operatorDesc?.trim() || userMap[String(l.operator)]?.desc;
+    return {
+      children: (
+        <div style={{ fontSize: 12 }}>
+          <Space size={6} wrap>
+            <span style={{ fontWeight: 600 }}>{who}</span>
+            {operatorDesc ? (
+              <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>{operatorDesc}</span>
+            ) : null}
+          </Space>
+          {l.opinion ? (
+            <div style={{ margin: '4px 0', padding: '4px 8px', background: '#e6f4ff', borderRadius: 4, color: '#1677ff' }}>
+              <RichTextView html={l.opinion} style={{ fontSize: 12 }} />
+            </div>
+          ) : null}
+          <Space size={6} wrap>
+            <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>{l.operateTime || ''}</span>
+            <Tag
+              color={l.logType === '2' || l.logType === 'b'
+                ? 'blue'
+                : l.logType === '0'
+                  ? 'green'
+                  : l.logType === 'a'
+                    ? 'gold'
+                    : 'default'}
+              style={{ marginInlineEnd: 0 }}
+            >
+              {`${l.nodeName || l.nodeKey || '-'} / ${LOG_ACTION[String(l.logType)] || l.logType || '-'}`}
+            </Tag>
+          </Space>
+          {(() => {
+            const receiverNames = l.nextHandlerNames?.trim() || resolveHandlerNames(l.nextHandlerIds);
+            return (
+              <>
+                {receiverNames ? (
+                  <div style={{ fontSize: 12, color: '#8c8c8c' }}>接收人：{receiverNames}</div>
+                ) : null}
+                {l.routeDecision ? (
+                  <div style={{ fontSize: 12, color: '#1677ff' }}>路由：{l.routeDecision}</div>
+                ) : null}
+              </>
+            );
+          })()}
+        </div>
+      ),
+    };
+  });
+
+  return (
+    <div>
+      <div style={{ maxHeight, overflowY: 'auto' }} onScroll={onScroll}>
+        <Timeline items={items} />
+      </div>
+      <div style={{ fontSize: 12, color: '#999', textAlign: 'center', paddingTop: 4 }}>
+        {logs.length < total ? `继续滚动加载（已显示 ${logs.length} / ${total}）` : '已加载全部'}
+      </div>
+    </div>
+  );
+};
 
 const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   instanceId,
@@ -1414,6 +1516,32 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     return logs;
   }, [logs, pkg?.opinionViewMode, pkg?.opinionViewNodeKeys]);
 
+  const [visibleLogCount, setVisibleLogCount] = useState(LOG_PAGE_SIZE);
+  const logLoadingMoreRef = useRef(false);
+
+  useEffect(() => {
+    setVisibleLogCount(LOG_PAGE_SIZE);
+  }, [instanceId, logs, pkg?.opinionViewMode, pkg?.opinionViewNodeKeys]);
+
+  const handleLogScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      if (visibleLogCount >= visibleLogs.length || logLoadingMoreRef.current) return;
+      const el = e.currentTarget;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > LOG_PREFETCH_OFFSET) return;
+      logLoadingMoreRef.current = true;
+      setVisibleLogCount((count) => Math.min(count + LOG_PAGE_SIZE, visibleLogs.length));
+      setTimeout(() => {
+        logLoadingMoreRef.current = false;
+      }, 0);
+    },
+    [visibleLogCount, visibleLogs.length],
+  );
+
+  const limitedLogs = useMemo(
+    () => visibleLogs.slice(0, visibleLogCount),
+    [visibleLogs, visibleLogCount],
+  );
+
   const statusColumns = [
     {
       title: '节点名称',
@@ -1773,100 +1901,16 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
                         流转意见
                       </div>
-                      <Timeline
-                        items={
-                          visibleLogs.length === 0
-                          ? [
-                              {
-                                children: (
-                                  <span style={{ color: 'rgba(0,0,0,0.45)' }}>暂无流转记录</span>
-                                ),
-                              },
-                            ]
-                          : visibleLogs.map((l: any) => {
-                              // 新契约：后端直接下发 operatorName/operatorDesc，operator 已不再下发；
-                              // 兼容老数据时若仍带 operator id，走本地字典补查但绝不渲染裸 ID。
-                              const who =
-                                l.operatorName?.trim()
-                                  ? l.operatorName
-                                  : String(l.operator) === '0'
-                                    ? '系统'
-                                    : resolveUserName(l.operator || '-');
-                              const operatorDesc = l.operatorDesc?.trim() || userMap[String(l.operator)]?.desc;
-                              return {
-                                children: (
-                                  <div style={{ fontSize: 12 }}>
-                                    {/* 第一行：操作人（+ 部门/角色） */}
-                                    <Space size={6} wrap>
-                                      <span style={{ fontWeight: 600 }}>{who}</span>
-                                      {operatorDesc ? (
-                                        <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-                                          {operatorDesc}
-                                        </span>
-                                      ) : null}
-                                    </Space>
-                                    {/* 第二行：签字意见（高亮块） */}
-                                    {l.opinion ? (
-                                      <div
-                                        style={{
-                                          margin: '4px 0',
-                                          padding: '4px 8px',
-                                          background: '#e6f4ff',
-                                          borderRadius: 4,
-                                          color: '#1677ff',
-                                        }}
-                                      >
-                                        <RichTextView html={l.opinion} style={{ fontSize: 12 }} />
-                                      </div>
-                                    ) : null}
-                                    {/* 第三行：时间 + [节点名 / 动作]（按参照系统） */}
-                                    <Space size={6} wrap>
-                                      <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-                                        {l.operateTime || ''}
-                                      </span>
-                                      <Tag
-                                        color={
-                                          l.logType === '2' || l.logType === 'b'
-                                            ? 'blue'
-                                            : l.logType === '0'
-                                              ? 'green'
-                                              : l.logType === 'a'
-                                                ? 'gold'
-                                                : 'default'
-                                        }
-                                        style={{ marginInlineEnd: 0 }}
-                                      >
-                                        {`${l.nodeName || l.nodeKey || '-'} / ${
-                                          LOG_ACTION[String(l.logType)] || l.logType || '-'
-                                        }`}
-                                      </Tag>
-                                    </Space>
-                                    {/* 第四行：接收人（下一节点办理人）。
-                                        新契约只下发姓名；老数据若仍带 nextHandlerIds，本地补查但不渲染裸 ID */}
-                                    {(() => {
-                                      const receiverNames =
-                                        l.nextHandlerNames?.trim() || resolveHandlerNames(l.nextHandlerIds);
-                                      return (
-                                        <>
-                                          {receiverNames ? (
-                                            <div style={{ fontSize: 12, color: '#8c8c8c' }}>
-                                              接收人：{receiverNames}
-                                            </div>
-                                          ) : null}
-                                          {l.routeDecision ? (
-                                            <div style={{ fontSize: 12, color: '#1677ff' }}>
-                                              路由：{l.routeDecision}
-                                            </div>
-                                          ) : null}
-                                        </>
-                                      );
-                                    })()}
-                                  </div>
-                                ),
-                              };
-                            })
-                      }
-                    />
+                      <LimitedLogTimeline
+                        logs={limitedLogs}
+                        total={visibleLogs.length}
+                        maxHeight={360}
+                        emptyText="暂无流转记录"
+                        userMap={userMap}
+                        resolveUserName={resolveUserName}
+                        resolveHandlerNames={resolveHandlerNames}
+                        onScroll={handleLogScroll}
+                      />
                     </div>
                   )}
                 </div>
@@ -1908,33 +1952,16 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                     columns={statusColumns as any}
                   />
                   <div style={{ marginTop: 12, maxHeight: 200, overflow: 'auto', fontSize: 12 }}>
-                    <Timeline
-                      items={
-                        visibleLogs.length === 0
-                          ? [
-                              {
-                                children: (
-                                  <span style={{ color: 'rgba(0,0,0,0.45)' }}>暂无审批记录</span>
-                                ),
-                              },
-                            ]
-                          : visibleLogs.map((l: any) => ({
-                              children: (
-                                <Space size={6} wrap>
-                                  <span style={{ fontWeight: 600 }}>
-                                    {l.nodeName || l.nodeKey || '-'}
-                                  </span>
-                                  <RichTextView
-                                    html={l.opinion}
-                                    style={{ fontSize: 12, color: '#555', maxWidth: 420 }}
-                                  />
-                                  <span style={{ color: 'rgba(0,0,0,0.45)' }}>
-                                    {l.operateTime || ''}
-                                  </span>
-                                </Space>
-                              ),
-                            }))
-                      }
+                    <LimitedLogTimeline
+                      logs={limitedLogs}
+                      total={visibleLogs.length}
+                      maxHeight={200}
+                      emptyText="暂无审批记录"
+                      compact
+                      userMap={userMap}
+                      resolveUserName={resolveUserName}
+                      resolveHandlerNames={resolveHandlerNames}
+                      onScroll={handleLogScroll}
                     />
                   </div>
                 </div>
