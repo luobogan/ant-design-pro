@@ -89,6 +89,7 @@ export type PersonOrgCategory =
   | 'post'
   | 'unit'
   | 'wf'
+  | 'wfDef'
   | 'doc'
   | 'file'
   | 'project'
@@ -168,6 +169,9 @@ export const BROWSER_TYPE_META: Record<number, BrowserTypeMeta> = {
   30: { browserType: 30, label: '流程', category: 'wf', multiple: false, tree: false },
   31: { browserType: 31, label: '多流程', category: 'wf', multiple: true, tree: false },
   32: { browserType: 32, label: '归档流程', category: 'wf', multiple: false, tree: false },
+  // 流程定义（发布流程）浏览按钮：33 单选 / 34 多选，数据源 listDefinitions
+  33: { browserType: 33, label: '流程定义', category: 'wfDef', multiple: false, tree: false },
+  34: { browserType: 34, label: '多流程定义', category: 'wfDef', multiple: true, tree: false },
   // 项目（取本地 prj_projectinfo 数据源）
   8: { browserType: 8, label: '项目', category: 'project', multiple: false, tree: false },
   // 行政区划（取系统 blade_region 数据源）

@@ -5,7 +5,10 @@ export type MonitorQuery = {
   pageSize: number;
   mode: MonitorMode;
   keyword?: string;
+  /** 单选兼容字段 */
   defId?: string | number;
+  /** 多选流程定义（逗号串在 URL 中传递） */
+  defIds?: Array<string | number>;
   deptId?: string | number;
   starter?: string | number;
   currentNodeKey?: string;
@@ -100,7 +103,8 @@ export function parseMonitorQuery(search: string | URLSearchParams): MonitorQuer
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
   const mode = params.get('mode') === 'virtual' ? 'virtual' : 'pagination';
   const keyword = firstValue(params, 'keyword', 'title') ?? undefined;
-  const defId = firstValue(params, 'defId') ?? undefined;
+  const defValues = toList(firstValue(params, 'defIds', 'defId'));
+  const defId = defValues[0] ?? undefined;
   const deptId = firstValue(params, 'deptId') ?? undefined;
   const starter = firstValue(params, 'starter') ?? undefined;
   const currentNodeKey = firstValue(params, 'currentNodeKey') ?? undefined;
@@ -118,6 +122,7 @@ export function parseMonitorQuery(search: string | URLSearchParams): MonitorQuer
     mode,
     keyword,
     defId,
+    defIds: defValues.length ? defValues : undefined,
     deptId,
     starter,
     currentNodeKey,
@@ -143,7 +148,7 @@ export function serializeMonitorQuery(query: MonitorQuery): string {
     params.set('mode', 'virtual');
   }
   if (query.keyword) params.set('keyword', query.keyword);
-  if (query.defId != null && query.defId !== '') params.set('defId', String(query.defId));
+  if (query.defIds?.length) params.set('defIds', query.defIds.join(','));
   if (query.deptId != null && query.deptId !== '') params.set('deptId', String(query.deptId));
   if (query.starter != null && query.starter !== '') params.set('starter', String(query.starter));
   if (query.currentNodeKey) params.set('currentNodeKey', query.currentNodeKey);
@@ -165,7 +170,8 @@ export function formValuesToApiParams(values: MonitorFormValues): Record<string,
 
   put('keyword', values.title);
   put('defName', values.defName);
-  put('defId', values.defId);
+  const defValues = toList(values.defId ?? values.defIds);
+  if (defValues.length) params.defIds = defValues.join(',');
   put('deptId', values.deptId);
   put('starter', values.starter);
   put('currentNodeKey', values.currentNodeKey);
@@ -199,12 +205,14 @@ export function queryFromRequestParams(params: Record<string, any>, mode: Monito
   const overdueRaw = params.overdue ?? params.overdueFilter;
   const urgent = toOptionalInt(params.urgent ?? params.urgency ?? undefined);
   const isTest = toOptionalInt(params.isTest ?? params.isTestFilter ?? undefined);
+  const defValues = toList(params.defIds ?? params.defId);
   return {
     current: toPositiveInt(params.current, DEFAULT_MONITOR_QUERY.current),
     pageSize: toPositiveInt(params.pageSize, DEFAULT_MONITOR_QUERY.pageSize),
     mode,
     keyword: params.keyword ?? params.title ?? undefined,
-    defId: params.defId ?? undefined,
+    defId: defValues[0] ?? undefined,
+    defIds: defValues.length ? defValues : undefined,
     deptId: params.deptId ?? undefined,
     starter: params.starter ?? undefined,
     currentNodeKey: params.currentNodeKey ?? undefined,
@@ -221,7 +229,8 @@ export function queryFromRequestParams(params: Record<string, any>, mode: Monito
 export function toFormInitialValues(query: MonitorQuery): MonitorFormValues {
   const values: MonitorFormValues = {};
   if (query.keyword) values.title = query.keyword;
-  if (query.defId != null) values.defId = query.defId;
+  if (query.defIds?.length) values.defId = query.defIds.join(',');
+  else if (query.defId != null) values.defId = query.defId;
   if (query.deptId != null) values.deptId = query.deptId;
   if (query.starter != null) values.starter = query.starter;
   if (query.currentNodeKey) values.currentNodeKey = query.currentNodeKey;
@@ -315,6 +324,7 @@ export function hasActiveMonitorFilter(query: MonitorQuery): boolean {
   return !!(
     query.keyword ||
     query.defId != null ||
+    !!query.defIds?.length ||
     query.deptId != null ||
     query.starter != null ||
     query.currentNodeKey ||

@@ -7,7 +7,7 @@ import type { FieldVariant } from './fieldTokens';
 import { PersonOrgField } from './PersonOrgPicker';
 import { BROWSER_TYPE_META } from './personOrg';
 import { DictNumberField } from './DictNumberPicker';
-import { WfInstanceField } from './WfInstancePicker';
+import { WfDefinitionField, WfInstanceField } from './WfInstancePicker';
 import { OdocDocField } from './OdocDocPicker';
 
 /**
@@ -148,6 +148,42 @@ export const BrowserControl: React.FC<BrowserControlProps> = ({
             disabled={disabled || readOnly}
             placeholder={placeholder || `请选择${typeLabel}`}
             style={{ width: '100%' }}
+          />
+        </div>
+        {showTypeTag && (
+          <Tag
+            color="blue"
+            title={`字段类型：${typeLabel}`}
+            style={{ margin: 0, flexShrink: 0, fontSize: 11, lineHeight: '16px' }}
+          >
+            {typeLabel}
+          </Tag>
+        )}
+      </div>
+    );
+  }
+
+  // 流程定义（33/34）→ 流程定义选择器（数据源 listDefinitions，发布流程）
+  if (meta?.category === 'wfDef') {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          width: '100%',
+          minWidth: 0,
+          ...style,
+        }}
+      >
+        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <WfDefinitionField
+            multiple={isBrowserTypeMultiple(browserType)}
+            value={value}
+            onChange={(v: any) => onChange?.(v)}
+            disabled={disabled}
+            readOnly={readOnly}
+            placeholder={placeholder || `请选择${typeLabel}`}
           />
         </div>
         {showTypeTag && (

@@ -35,6 +35,7 @@ import type {
   WfProcessDefinition,
   ResolvedArchiveRecall,
 } from '@/services/workflow';
+import { BrowserControl } from '@/components/FormMode/BrowserControl';
 import MonitorDetailDrawer from './MonitorDetailDrawer';
 import RejectNodePicker from '@/components/Workflow/RejectNodePicker';
 import { pickPayload } from '@/utils/utils';
@@ -93,7 +94,7 @@ const VIRTUAL_MAX_ROWS = 5000;
  * 在快捷视图切换后可能残留，导致新筛选被旧值覆盖；这些字段一律以页面状态 apiParams 为准。
  */
 const REQUEST_FILTER_KEYS = [
-  'title', 'defName', 'defId', 'deptId', 'starter', 'currentNodeKey',
+  'title', 'defName', 'defId', 'defIds', 'deptId', 'starter', 'currentNodeKey',
   'status', 'statuses', 'urgency', 'urgent',
   'overdue', 'overdueFilter', 'anomalyTypes', 'anomalyTypesFilter',
   'isTest', 'isTestFilter', 'timeRange', 'beginTime', 'endTime',
@@ -175,8 +176,9 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const activeAnomalyTypesRef = useRef<number[]>(initialQueryRef.current.anomalyTypes || []);
   const [tableBodyHeight, setTableBodyHeight] = useState(480);
   const tableWrapRef = useRef<HTMLDivElement>(null);
-  // 检索下拉：流程定义 / 发起人
-  const [defOptions, setDefOptions] = useState<{ label: string; value: string | number }[]>([]);
+  // 检索下拉：发起人（流程定义改走通用浏览按钮，由控件内部加载定义）
+  const [formDefId, setFormDefId] = useState<string | number | undefined>(initialFormValues.defId);
+  const [statsDetailOpen, setStatsDetailOpen] = useState(false);
   const [userOptions, setUserOptions] = useState<{ label: string; value: string | number }[]>([]);
   /**
    * 流程定义列表（含归档 / 撤回策略两列）。
@@ -256,7 +258,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   /**
    * 加载流程定义列表。
    *
-   * <p>用途有二：① 检索区的「流程定义」下拉；② 按 defId 取<strong>归档 / 撤回策略</strong>
+   * <p>用途：按 defId 取<strong>归档 / 撤回策略</strong>
    * （{@code archive_manage / recall_manage}）—— 监控端<strong>不另存配置</strong>，
    * 完全派生自流程设计侧的配置（单一事实源）。</p>
    *
@@ -267,11 +269,9 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       .then((res: any) => {
         const list: WfProcessDefinition[] = pickPayload(res) || [];
         setDefs(list);
-        setDefOptions(list.map((d: any) => ({ label: d.name || d.id, value: d.id })));
       })
       .catch(() => {
         setDefs([]);
-        setDefOptions([]);
       });
   };
 
@@ -576,8 +576,23 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       title: '流程定义',
       dataIndex: 'defId',
       hideInTable: true,
-      valueType: 'select',
-      fieldProps: { options: defOptions, allowClear: true, showSearch: true, optionFilterProp: 'label' },
+      // 表单模式通用浏览按钮：34=多流程定义，外层可直接输入搜索，也可点“选择”打开浏览弹窗
+      formItemRender: (_schema, config, form) => (
+        <BrowserControl
+          browserType={34}
+          value={formDefId}
+          onChange={(v: any) => {
+            const next = String(v ?? '') || undefined;
+            setFormDefId(next);
+            config.onChange?.(next);
+            form?.setFieldsValue?.({ defId: next });
+            form?.submit?.();
+          }}
+          placeholder="输入关键字搜索流程定义（可多选）"
+          showTypeTag={false}
+          style={{ width: '100%' }}
+        />
+      ),
       search: { transform: (v) => (v != null ? { defId: v } : {}) },
     },
     { title: '发起人', dataIndex: 'starterName', hideInSearch: true },
@@ -923,7 +938,16 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       </Space>
 
       {/* 统计看板：状态分布 / 超时 / 异常 / 按流程定义分布 / 平均耗时 */}
-      <Card size="small" title="流程统计看板" style={{ marginBottom: 16 }}>
+      <Card
+        size="small"
+        title="流程统计看板"
+        style={{ marginBottom: 16 }}
+        extra={(
+          <Button type="link" size="small" onClick={() => setStatsDetailOpen((v) => !v)}>
+            {statsDetailOpen ? '收起明细' : '展开明细'}
+          </Button>
+        )}
+      >
         <Row gutter={24} style={{ marginBottom: 12 }}>
           <Col><Statistic title="总实例" value={stats?.total ?? 0} /></Col>
           <Col><Statistic title="运行中" value={stats?.running ?? 0} valueStyle={{ color: '#1890ff' }} /></Col>
@@ -931,18 +955,23 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
           <Col><Statistic title="异常" value={stats?.anomalyTotal ?? 0} valueStyle={{ color: (stats?.anomalyTotal ?? 0) > 0 ? '#cf1322' : undefined }} /></Col>
           <Col><Statistic title="平均耗时(分钟)" value={stats?.avgDurationMinutes ?? 0} precision={1} /></Col>
         </Row>
-        <Table
-          size="small"
-          rowKey="defId"
-          pagination={false}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无统计数据" /> }}
-          dataSource={stats?.byDef || []}
-          columns={[
-            { title: '流程定义', dataIndex: 'defName' },
-            { title: '总数', dataIndex: 'count', align: 'right' },
-            { title: '运行中', dataIndex: 'running', align: 'right' },
-          ]}
-        />
+        {statsDetailOpen && (
+          <Table
+            size="small"
+            rowKey="defId"
+            pagination={false}
+            // 固定高度内部滚动，避免流程定义很多时把下方查询列表挤出可视区
+            scroll={{ y: 240 }}
+            sticky={{ offsetHeader: 0 }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无统计数据" /> }}
+            dataSource={stats?.byDef || []}
+            columns={[
+              { title: '流程定义', dataIndex: 'defName' },
+              { title: '总数', dataIndex: 'count', align: 'right' },
+              { title: '运行中', dataIndex: 'running', align: 'right' },
+            ]}
+          />
+        )}
       </Card>
 
       <div ref={tableWrapRef}>
@@ -1024,6 +1053,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
           });
           Object.assign(effectiveParams, apiParams);
           const query = queryFromRequestParams(effectiveParams, tableMode);
+          setFormDefId(query.defIds?.join(',') ?? query.defId);
           // 快捷标签只改 apiParams，ProTable 表单不会自动跟随；这里按最终查询回填表单，
           // 缺失字段显式置 null，确保 URL 初始化残留的 overdueFilter 等旧值被真正清掉。
           const formValues = toFormInitialValues(query);

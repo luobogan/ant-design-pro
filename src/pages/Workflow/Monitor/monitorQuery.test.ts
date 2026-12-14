@@ -3,6 +3,7 @@ import {
   applyQuickView,
   clearMonitorFormFilters,
   deriveQuickView,
+  formValuesToApiParams,
   hasActiveMonitorFilter,
   loadErrorKind,
   normalizeFormValues,
@@ -191,6 +192,20 @@ describe('normalizeFormValues', () => {
 
   it('格式化字段与原始字段同时存在时，以格式化字段为准', () => {
     expect(normalizeFormValues({ status: 4, statuses: 0 })).toEqual({ status: 0 });
+  });
+});
+
+describe('多选流程定义', () => {
+  it('URL defIds 逗号串解析为数组并回写表单', () => {
+    const query = parseMonitorQuery('defIds=107%2C108');
+    expect(query.defIds).toEqual(['107', '108']);
+    expect(query.defId).toBe('107');
+    expect(toFormInitialValues(query).defId).toBe('107,108');
+    expect(serializeMonitorQuery(query)).toContain('defIds=107%2C108');
+  });
+
+  it('表单逗号串转换为后端 defIds 参数', () => {
+    expect(formValuesToApiParams({ defId: '107,108' })).toEqual({ defIds: '107,108' });
   });
 });
 
