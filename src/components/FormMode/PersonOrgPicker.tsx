@@ -4,11 +4,10 @@ import { SearchOutlined } from '@ant-design/icons';
 import { Button, CheckList, Empty as AdmEmpty, NavBar, Popup, SearchBar, Selector, Toast } from 'antd-mobile';
 import type { FieldVariant } from './fieldTokens';
 import { resolveVariant, useIsMobileViewport } from './fieldTokens';
+import BrowseFieldShell from './BrowseFieldShell';
+import type { BrowseFieldOption } from './BrowseFieldShell';
 import {
   BROWSER_TYPE_META,
-  BrowserTypeMeta,
-  PersonOrgCategory,
-  PersonOrgItem,
   USER_PAGE_SIZE,
   collectDeptIds,
   fetchAllowedUnitIds,
@@ -21,6 +20,47 @@ import {
   OdocPersonOrgConfig,
   resolveOdocPersonOrgConfig,
 } from './personOrg';
+import type { BrowserTypeMeta, PersonOrgCategory, PersonOrgItem } from './personOrg';
+
+/** 由组织列表构造 id → 完整路径，用于同名部门/分部区分（不显示 ID） */
+const buildOrgPathResolver = (list: PersonOrgItem[]) => {
+  const byId = new Map(list.map((item) => [item.id, item]));
+  return (id: string): string => {
+    const parts: string[] = [];
+    const seen = new Set<string>();
+    let current = byId.get(id);
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      parts.unshift(current.name);
+      const parentId = String((current.raw as any)?.parentId ?? '');
+      if (!parentId || parentId === '0' || !byId.has(parentId)) break;
+      current = byId.get(parentId);
+    }
+    return parts.join(' / ');
+  };
+};
+
+/** 组织类候选当前只启用名称与拼音搜索，其他字段暂不参与 */
+const orgSearchFields = (item: PersonOrgItem): string[] => {
+  const raw: any = item.raw || {};
+  return [item.name, raw.fullName, raw.pinyin]
+    .filter((v) => v != null)
+    .map((v) => String(v).toLowerCase());
+};
+
+/** 组织类候选匹配精度：名称 > 拼音 > 编码 > 任意包含 */
+const rankOrgItem = (item: PersonOrgItem, kw: string): number => {
+  const name = String(item.name || '').toLowerCase();
+  const fields = orgSearchFields(item);
+  const pinyinTokens = String((item.raw as any)?.pinyin || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (name === kw) return 0;
+  if (name.startsWith(kw)) return 1;
+  if (pinyinTokens.includes(kw)) return 2;
+  if (pinyinTokens.some((token) => token.startsWith(kw))) return 3;
+  if (fields.some((field) => field === kw)) return 4;
+  if (fields.some((field) => field.startsWith(kw))) return 5;
+  return 6;
+};
 
 /**
  * 统一「人员与组织」选择组件（按浏览按钮 BrowserBean）。
@@ -730,12 +770,14 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
   const { browserType, category, multiple, value, onChange, disabled, placeholder, variant = 'desktop' } = props;
   // 兼容历史小写 readonly，新代码统一用 readOnly
   const readOnly = props.readOnly ?? props.readonly;
-  const isMobileViewport = useIsMobileViewport();
-  const isMobile = resolveVariant(variant, isMobileViewport) === 'mobile';
   const meta = browserType != null ? BROWSER_TYPE_META[browserType] : undefined;
   const cat = category || meta?.category;
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [orgPaths, setOrgPaths] = useState<Record<string, string>>({});
+  const [searchText, setSearchText] = useState('');
+  const [searchOptions, setSearchOptions] = useState<BrowseFieldOption[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
   const ids = splitIds(value);
   // 表单上下文（PersonOrgField 始终渲染在 Form 内）；用于按密级过滤单位时读取密级字段值
   const form = Form.useFormInstance();
@@ -762,6 +804,92 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cat, joinIds(ids)]);
 
+  // 组织类候选的完整路径，用于同名项区分；只取路径不做搜索条件
+  useEffect(() => {
+    if (!cat || (cat !== 'dept' && cat !== 'branch' && cat !== 'unit')) {
+      setOrgPaths({});
+      return;
+    }
+    let alive = true;
+    loadPersonOrgData().then((data) => {
+      if (!alive) return;
+      const list = itemsOfCategory(data, cat);
+      const resolve = buildOrgPathResolver(list);
+      const paths: Record<string, string> = {};
+      list.forEach((item) => {
+        paths[item.id] = resolve(item.id);
+      });
+      setOrgPaths(paths);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [cat]);
+
+  // 外层输入搜索：人员走服务端 queryUsers，组织类走本地缓存候选
+  useEffect(() => {
+    const kw = searchText.trim();
+    if (!cat || !kw) {
+      setSearchOptions([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        let candidates: PersonOrgItem[] = [];
+        if (cat === 'hrm') {
+          const page = await queryUsers({ keyword: kw, size: USER_PAGE_SIZE });
+          candidates = page.records;
+        } else {
+          const data = await loadPersonOrgData();
+          const lowerKw = kw.toLowerCase();
+          const source = itemsOfCategory(data, cat);
+          const resolvePath = buildOrgPathResolver(source);
+          candidates = source
+            .filter((item) => orgSearchFields(item).some((field) => field.includes(lowerKw)))
+            .sort((a, b) => rankOrgItem(a, lowerKw) - rankOrgItem(b, lowerKw))
+            .map((item) => ({ ...item, description: resolvePath(item.id) }));
+          if (cat === 'unit') {
+            const level =
+              props.secretLevel ??
+              form?.getFieldValue(props.secretLevelFieldName || OdocPersonOrgConfig.secretLevelFieldName);
+            const allowed = await fetchAllowedUnitIds(level);
+            if (allowed) candidates = candidates.filter((item) => allowed.includes(item.id));
+          }
+        }
+        if (alive) {
+          setSearchOptions(candidates.slice(0, USER_PAGE_SIZE).map((item) => {
+            const pathParts = (item.description || '').split(' / ').filter(Boolean);
+            const parent = pathParts.length > 1 ? pathParts.slice(0, -1).join(' / ') : '';
+            return {
+              value: item.id,
+              label: (
+                <Tooltip title={pathParts.join(' / ') || item.name} placement="right">
+                  <span>
+                    {item.name}
+                    {parent ? <span style={{ color: '#999', marginLeft: 6 }}>{parent}</span> : null}
+                  </span>
+                </Tooltip>
+              ),
+            };
+          }));
+        }
+      } catch {
+        if (alive) {
+          setSearchOptions([]);
+          message.error(`搜索${meta?.label || CATEGORY_LABEL[cat]}失败，请检查网络或权限后重试`);
+        }
+      } finally {
+        if (alive) setSearchLoading(false);
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [cat, searchText, form, props.secretLevel, props.secretLevelFieldName]);
+
   if (!cat) {
     return (
       <Tooltip title="该浏览框类型暂未实现，可改用 人力资源/部门/角色/岗位 类型">
@@ -771,6 +899,27 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
   }
 
   const disabledAll = disabled || readOnly;
+  const mergedMultiple = multiple !== undefined ? multiple : (meta?.multiple ?? true);
+  const fieldItems = ids.map((id) => {
+    const label = names[id] || id;
+    const pathParts = (orgPaths[id] || '').split(' / ').filter(Boolean);
+    const parent = pathParts.length > 1 ? pathParts.slice(0, -1).join(' / ') : '';
+    return {
+      id,
+      name: parent ? `${label}（${parent}）` : label,
+      description: parent || meta?.label || CATEGORY_LABEL[cat],
+    };
+  });
+  const searchPlaceholder = `输入关键字搜索${meta?.label || CATEGORY_LABEL[cat]}`;
+
+  const pickPerson = (id: string) => {
+    const next = mergedMultiple ? Array.from(new Set([...ids, id])) : [id];
+    onChange?.(joinIds(next));
+  };
+
+  const removePerson = (id: string) => {
+    onChange?.(joinIds(ids.filter((x) => x !== id)));
+  };
 
   /** 打开选择器：单位类自动把表单密级字段(mj)的当前值作为 secretLevel 传入 */
   const openPicker = () => {
@@ -787,85 +936,28 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'stretch',
-        gap: 0,
-        width: isMobile ? '100%' : undefined,
-        maxWidth: '100%',
-      }}
-    >
-      {/* 值显示区：field{id}span */}
-      <div
-        onClick={openPicker}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 4,
-          flex: isMobile ? '1 1 auto' : undefined,
-          minWidth: isMobile ? 0 : 180,
-          minHeight: isMobile ? 40 : 32,
-          maxWidth: isMobile ? '100%' : 420,
-          border: `1px solid var(--th-border, #d9d9d9)`,
-          borderRadius: isMobile ? 6 : '6px 0 0 6px',
-          padding: isMobile ? '4px 10px' : '2px 8px',
-          background: disabledAll ? 'var(--th-fill-quaternary, #f5f5f5)' : 'var(--th-bg-container, #fff)',
-          cursor: disabledAll ? 'not-allowed' : 'pointer',
-          fontSize: isMobile ? 16 : 13,
-        }}
-      >
-        {ids.length === 0 ? (
-          <span style={{ color: 'var(--th-text-quaternary, #bfbfbf)', fontSize: isMobile ? 16 : 13 }}>
-            {placeholder || `请选择${meta?.label || CATEGORY_LABEL[cat]}`}
-          </span>
-        ) : (
-          ids.map((id) => (
-            <Tag
-              key={id}
-              closable={!disabledAll}
-              onClose={(e) => {
-                e.preventDefault();
-                onChange?.(joinIds(ids.filter((x) => x !== id)));
-              }}
-              style={{ margin: 0, fontSize: isMobile ? 13 : 12 }}
-              color="blue"
-            >
-              {names[id] || id}
-            </Tag>
-          ))
-        )}
-      </div>
-      {/* 浏览按钮：field{id}_browserbtn */}
-      <span
-        onClick={openPicker}
-        title={`选择${meta?.label || CATEGORY_LABEL[cat]}`}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 4,
-          flexShrink: 0,
-          width: isMobile ? 56 : 32,
-          height: isMobile ? 40 : 32,
-          border: `1px solid var(--th-primary, #0072C6)`,
-          borderRadius: isMobile ? 6 : '0 6px 6px 0',
-          marginLeft: isMobile ? 8 : 0,
-          background: disabledAll ? 'var(--th-border, #d9d9d9)' : 'var(--th-primary, #0072C6)',
-          color: '#fff',
-          cursor: disabledAll ? 'not-allowed' : 'pointer',
-          fontSize: isMobile ? 14 : 13,
-        }}
-      >
-        {isMobile ? '选择' : <SearchOutlined style={{ fontSize: 14 }} />}
-      </span>
-
+    <>
+      <BrowseFieldShell
+        value={value}
+        items={fieldItems}
+        options={searchOptions}
+        searchText={searchText}
+        loading={searchLoading}
+        multiple={mergedMultiple}
+        disabled={disabled}
+        readOnly={readOnly}
+        placeholder={placeholder}
+        searchPlaceholder={searchPlaceholder}
+        onSearchTextChange={setSearchText}
+        onSelect={pickPerson}
+        onRemove={removePerson}
+        onOpenBrowse={openPicker}
+      />
       <PersonOrgPicker
         open={open}
         browserType={browserType}
         category={category}
-        multiple={multiple}
+        multiple={mergedMultiple}
         value={joinIds(ids)}
         secretLevel={sl}
         variant={variant}
@@ -880,7 +972,7 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
         }}
         onCancel={() => setOpen(false)}
       />
-    </div>
+    </>
   );
 };
 

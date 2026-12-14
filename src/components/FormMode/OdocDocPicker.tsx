@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Input, Modal, Space, Table, Tag } from 'antd';
+import { Input, Modal, Space, Table, Tag, Tooltip, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { odocApi } from '@/services/workflow';
+import BrowseFieldShell from './BrowseFieldShell';
+import type { BrowseFieldOption } from './BrowseFieldShell';
 
 /**
  * 「相关文档」浏览按钮（既有规范 24 文档 / 26 多文档）的运行时选择器。
@@ -50,7 +52,7 @@ export interface OdocDocFieldProps {
   excludeInstanceId?: string;
 }
 
-/** 「相关文档」字段控件：只读展示已选标题，点击弹出文档选择器 */
+/** 「相关文档」字段控件：统一浏览按钮外壳 + 输入搜索 + 弹窗选择 */
 export const OdocDocField: React.FC<OdocDocFieldProps> = ({
   multiple = false,
   value,
@@ -64,6 +66,9 @@ export const OdocDocField: React.FC<OdocDocFieldProps> = ({
   const idsKey = ids.join(',');
   const [names, setNames] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchOptions, setSearchOptions] = useState<BrowseFieldOption[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -80,33 +85,86 @@ export const OdocDocField: React.FC<OdocDocFieldProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey]);
 
-  const display = names.map((n) => n.name).join('、');
-  const locked = disabled || readOnly;
+  useEffect(() => {
+    const kw = searchText.trim();
+    if (!kw) {
+      setSearchOptions([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res: any = await odocApi.picker({
+          current: 1,
+          pageSize: 20,
+          keyword: kw,
+          excludeInstanceId,
+        });
+        if (Number(res?.code ?? 200) !== 200 || res?.success === false) {
+          throw new Error(res?.msg || '查询相关文档失败');
+        }
+        const data = unwrap(res);
+        const rows: any[] = data?.records || [];
+        rows.forEach((r) => {
+          const id = String(r?.id ?? '');
+          if (id) titleCache.set(id, r?.title || id);
+        });
+        if (alive) {
+          setSearchOptions(rows.map((r) => {
+            const id = String(r?.id ?? '');
+            const name = String(r?.title || id);
+            return {
+              value: id,
+              label: (
+                <Tooltip title={name} placement="right">
+                  <span>{name}</span>
+                </Tooltip>
+              ),
+            };
+          }));
+        }
+      } catch {
+        if (alive) {
+          setSearchOptions([]);
+          message.error('搜索相关文档失败，请检查网络或权限后重试');
+        }
+      } finally {
+        if (alive) setSearchLoading(false);
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchText, excludeInstanceId]);
+
+  const pickDoc = (id: string) => {
+    const next = multiple ? Array.from(new Set([...ids, id])) : [id];
+    onChange?.(next.join(','));
+  };
+
+  const removeDoc = (id: string) => {
+    onChange?.(ids.filter((v) => v !== id).join(','));
+  };
 
   return (
     <>
-      <Input
-        readOnly
-        value={display}
-        placeholder={placeholder || '请选择相关文档'}
+      <BrowseFieldShell
+        value={value}
+        items={names}
+        options={searchOptions}
+        searchText={searchText}
+        loading={searchLoading}
+        multiple={multiple}
         disabled={disabled}
-        onClick={() => !locked && setOpen(true)}
-        style={{ cursor: locked ? 'not-allowed' : 'pointer' }}
-        suffix={
-          locked ? undefined : (
-            <Button
-              type="link"
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(true);
-              }}
-              style={{ padding: 0 }}
-            >
-              选择
-            </Button>
-          )
-        }
+        readOnly={readOnly}
+        placeholder={placeholder}
+        searchPlaceholder="输入关键字搜索相关文档"
+        onSearchTextChange={setSearchText}
+        onSelect={pickDoc}
+        onRemove={removeDoc}
+        onOpenBrowse={() => setOpen(true)}
       />
       {open && (
         <OdocDocPickerModal
@@ -115,7 +173,9 @@ export const OdocDocField: React.FC<OdocDocFieldProps> = ({
           initialIds={ids}
           onCancel={() => setOpen(false)}
           onOk={(picked) => {
-            picked.forEach((p) => titleCache.set(p.id, p.name));
+            picked.forEach((p) => {
+              titleCache.set(p.id, p.name);
+            });
             onChange?.(picked.map((p) => p.id).join(','));
             setOpen(false);
           }}

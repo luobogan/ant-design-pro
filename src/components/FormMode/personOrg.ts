@@ -333,29 +333,57 @@ export interface UserPage {
 }
 
 /**
- * 人员候选：**服务端搜索 + 服务端分页**（不再全量拉取）。
+ * 人员候选：**服务端多字段搜索 + 服务端分页**（不再全量拉取）。
  *
- * 关键能力均已在后端验证可用：
- *  · `name=关键字` → Condition.getQueryWrapper 生成 real_name LIKE（实测 name=倪 命中 2 人）
- *  · `deptId=节点id` → UserServiceImpl 自动展开子孙 + FIND_IN_SET 匹配 CSV 多部门
- *  · `current/size`  → 标准分页
+ * 后端参数：
+ *  · `keyword=关键字` → 一次 OR 查询姓名/账号/工号/手机/拼音字段（阶段二）
+ *  · `deptId=节点id`  → UserServiceImpl 自动展开子孙 + FIND_IN_SET 匹配 CSV 多部门
  *
- * ⚠️ 离职/禁用人员由 `filterActiveUsers` 在客户端过滤（后端未按状态过滤），
- *    故 total 为服务端值，可能略大于实际可选人数。
+ * 结果按 id 去重并按匹配精度在本地排序。
+ * ⚠️ 离职/禁用人员由 `filterActiveUsers` 在客户端过滤（后端未按状态过滤）。
  */
+async function fetchUserList(params: Record<string, any>): Promise<{ records: any[]; total: number }> {
+  const res: any = await userApi.list(params);
+  // 后端可能以 HTTP 200 + code=401/500 返回错误；不能把 data:null 当成正常空结果
+  if (Number(res?.code ?? 200) !== 200 || res?.success === false) {
+    throw new Error(res?.msg || '查询人员失败');
+  }
+  const payload = pickPayload(res);
+  const records: any[] = Array.isArray(payload) ? payload : payload?.records || [];
+  return { records, total: Number(payload?.total ?? records.length) };
+}
+
+function rankUser(item: PersonOrgItem, kw: string): number {
+  const name = (item.name || '').toLowerCase();
+  const pinyin = String((item.raw as any)?.pinyin || '').toLowerCase();
+  const pinyinInitial = String((item.raw as any)?.pinyinInitial || '').toLowerCase();
+  if (name === kw) return 0;
+  if (name.startsWith(kw)) return 1;
+  if (pinyin === kw || pinyinInitial === kw) return 2;
+  if (pinyin.startsWith(kw) || pinyinInitial.startsWith(kw)) return 3;
+  return 4;
+}
+
 export async function queryUsers(q: UserQuery = {}): Promise<UserPage> {
   const current = q.current || 1;
   const size = q.size || USER_PAGE_SIZE;
-  const params: Record<string, any> = { current, size };
   const kw = (q.keyword || '').trim();
-  if (kw) params.name = kw;
-  if (q.deptId) params.deptId = q.deptId;
+  const base: Record<string, any> = { current, size };
+  if (q.deptId) base.deptId = q.deptId;
 
-  const res: any = await userApi.list(params);
-  const payload = pickPayload(res);
-  const records: any[] = Array.isArray(payload) ? payload : payload?.records || [];
-  const total = Number(payload?.total ?? records.length);
-  return { records: filterActiveUsers(records.map(toPersonOrgItem)), total };
+  if (kw) base.keyword = kw;
+
+  const page = await fetchUserList(base);
+  const lowerKw = kw.toLowerCase();
+  const records = filterActiveUsers(
+    page.records
+      .map(toPersonOrgItem)
+      .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index)
+      .map((item, index) => ({ item, index, rank: lowerKw ? rankUser(item, lowerKw) : 0 }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .map(({ item }) => item),
+  );
+  return { records, total: page.total };
 }
 
 /** id → 人员信息 的本地缓存（历史意见/已选值反查用，避免重复请求） */

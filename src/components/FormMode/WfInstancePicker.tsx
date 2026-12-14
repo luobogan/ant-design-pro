@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SearchOutlined, UnorderedListOutlined } from '@ant-design/icons';
-import { AutoComplete, Button, Input, Modal, Space, Table, Tag, Tooltip } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Input, Modal, Space, Table, Tag, Tooltip, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { getInstance, instancePicker, listDefinitions } from '@/services/workflow';
+import BrowseFieldShell from './BrowseFieldShell';
+import type { BrowseFieldOption } from './BrowseFieldShell';
 
 /**
  * 「相关流程」浏览按钮（既有规范 30 流程 / 31 多流程 / 32 归档流程）的运行时选择器。
@@ -55,7 +56,7 @@ export interface WfInstanceFieldProps {
   excludeId?: string;
 }
 
-/** 「相关流程」字段控件：只读展示已选标题，点击弹出实例选择器 */
+/** 「相关流程」字段控件：统一浏览按钮外壳 + 输入搜索 + 弹窗选择 */
 export const WfInstanceField: React.FC<WfInstanceFieldProps> = ({
   multiple = false,
   value,
@@ -69,6 +70,9 @@ export const WfInstanceField: React.FC<WfInstanceFieldProps> = ({
   const idsKey = ids.join(',');
   const [names, setNames] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchOptions, setSearchOptions] = useState<BrowseFieldOption[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -85,33 +89,81 @@ export const WfInstanceField: React.FC<WfInstanceFieldProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey]);
 
-  const display = names.map((n) => n.name).join('、');
-  const locked = disabled || readOnly;
+  useEffect(() => {
+    const kw = searchText.trim();
+    if (!kw) {
+      setSearchOptions([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res: any = await instancePicker({ current: 1, pageSize: 20, keyword: kw, excludeId });
+        if (Number(res?.code ?? 200) !== 200 || res?.success === false) {
+          throw new Error(res?.msg || '查询相关流程失败');
+        }
+        const data = unwrap(res);
+        const rows: any[] = data?.records || [];
+        rows.forEach((r) => {
+          const id = String(r?.id ?? '');
+          if (id) titleCache.set(id, r?.title || id);
+        });
+        if (alive) {
+          setSearchOptions(rows.map((r) => {
+            const id = String(r?.id ?? '');
+            const name = String(r?.title || id);
+            return {
+              value: id,
+              label: (
+                <Tooltip title={name} placement="right">
+                  <span>{name}</span>
+                </Tooltip>
+              ),
+            };
+          }));
+        }
+      } catch {
+        if (alive) {
+          setSearchOptions([]);
+          message.error('搜索相关流程失败，请检查网络或权限后重试');
+        }
+      } finally {
+        if (alive) setSearchLoading(false);
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchText, excludeId]);
+
+  const pickDef = (id: string) => {
+    const next = multiple ? Array.from(new Set([...ids, id])) : [id];
+    onChange?.(next.join(','));
+  };
+
+  const removeDef = (id: string) => {
+    onChange?.(ids.filter((v) => v !== id).join(','));
+  };
 
   return (
     <>
-      <Input
-        readOnly
-        value={display}
-        placeholder={placeholder || '请选择相关流程'}
+      <BrowseFieldShell
+        value={value}
+        items={names}
+        options={searchOptions}
+        searchText={searchText}
+        loading={searchLoading}
+        multiple={multiple}
         disabled={disabled}
-        onClick={() => !locked && setOpen(true)}
-        style={{ cursor: locked ? 'not-allowed' : 'pointer' }}
-        suffix={
-          locked ? undefined : (
-            <Button
-              type="link"
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(true);
-              }}
-              style={{ padding: 0 }}
-            >
-              选择
-            </Button>
-          )
-        }
+        readOnly={readOnly}
+        placeholder={placeholder}
+        searchPlaceholder="输入关键字搜索相关流程"
+        onSearchTextChange={setSearchText}
+        onSelect={pickDef}
+        onRemove={removeDef}
+        onOpenBrowse={() => setOpen(true)}
       />
       {open && (
         <WfInstancePickerModal
@@ -121,7 +173,9 @@ export const WfInstanceField: React.FC<WfInstanceFieldProps> = ({
           onCancel={() => setOpen(false)}
           onOk={(picked) => {
             // 选中即入缓存，避免关闭后再逐个回查标题
-            picked.forEach((p) => titleCache.set(p.id, p.name));
+            picked.forEach((p) => {
+              titleCache.set(p.id, p.name);
+            });
             onChange?.(picked.map((p) => p.id).join(','));
             setOpen(false);
           }}
@@ -308,9 +362,6 @@ export const WfDefinitionField: React.FC<WfDefinitionFieldProps> = ({
   const [keyword, setKeyword] = useState('');
   /** 外层小输入框：空输入不展示候选；输入后才按关键字过滤（对齐 E9 浏览按钮 autocomplete） */
   const [searchText, setSearchText] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const searchRef = useRef<any>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -334,7 +385,6 @@ export const WfDefinitionField: React.FC<WfDefinitionFieldProps> = ({
     load();
   }, [load]);
 
-  const locked = disabled || readOnly;
   const filtered = keyword
     ? defs.filter((d) =>
         [d?.name, d?.procKey, d?.id].some((v) => String(v ?? '').toLowerCase().includes(keyword.toLowerCase())),
@@ -372,29 +422,20 @@ export const WfDefinitionField: React.FC<WfDefinitionFieldProps> = ({
     if (!id) return;
     const next = multiple ? Array.from(new Set([...ids, id])) : [id];
     onChange?.(multiple ? next.join(',') : next[0]);
-    setSearchText('');
-    // 保持输入焦点，便于连续搜索添加下一项
-    searchRef.current?.focus?.();
   };
 
-  const definitionName = (id: string) => definitionNameCache.get(id) || id;
-  const definitionDetail = (id: string) => {
+  const selectedItems = ids.map((id) => {
     const d = defs.find((item) => String(item?.id) === id);
-    if (!d) return definitionName(id);
-    return [d.name ?? d.procKey ?? id, d.procKey, d.version != null ? `v${d.version}` : null, id]
-      .filter(Boolean)
-      .join(' | ');
-  };
-  const selectedDetail = ids.map(definitionDetail).join('\n');
-  const visibleIds = ids.slice(0, 2);
+    return {
+      id,
+      name: String(d?.name ?? definitionNameCache.get(id) ?? id),
+      description: [d?.procKey, d?.version != null ? `v${d.version}` : null].filter(Boolean).join(' · '),
+    };
+  });
 
   const removeDef = (id: string) => {
     const next = ids.filter((v) => v !== id);
     onChange?.(multiple ? next.join(',') : next[0] || '');
-  };
-
-  const focusSearch = () => {
-    if (!locked) searchRef.current?.focus?.();
   };
 
   const confirmModal = () => {
@@ -405,7 +446,6 @@ export const WfDefinitionField: React.FC<WfDefinitionFieldProps> = ({
   const openModal = () => {
     setKeyword('');
     setSearchText('');
-    setSearchFocused(false);
     setSelectedIds(ids);
     load();
     setOpen(true);
@@ -413,148 +453,22 @@ export const WfDefinitionField: React.FC<WfDefinitionFieldProps> = ({
 
   return (
     <>
-      <div
-        onClick={focusSearch}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          width: '100%',
-          minWidth: 0,
-          minHeight: 32,
-          padding: '1px 6px',
-          border: '1px solid #d9d9d9',
-          borderRadius: 6,
-          background: '#fff',
-          cursor: locked ? 'not-allowed' : 'text',
-          overflow: 'hidden',
-          ...(searchFocused
-            ? { borderColor: '#1677ff', boxShadow: '0 0 0 2px rgba(22,119,255,0.1)' }
-            : {}),
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            flex: '0 1 auto',
-            minWidth: 0,
-            overflow: 'hidden',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {visibleIds.map((id) => (
-            <span
-              key={id}
-              onMouseEnter={() => setHoveredId(id)}
-              onMouseLeave={() => setHoveredId(null)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 2,
-                maxWidth: 150,
-                minWidth: 0,
-                overflow: 'hidden',
-              }}
-            >
-              <a
-                href="#"
-                aria-label={definitionName(id)}
-                title={definitionDetail(id)}
-                onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                style={{
-                  display: 'inline-block',
-                  maxWidth: 124,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  verticalAlign: 'bottom',
-                  color: '#1677ff',
-                  cursor: 'default',
-                  fontSize: 13,
-                }}
-              >
-                {definitionName(id)}
-              </a>
-              {!locked && (
-                <button
-                  type="button"
-                  aria-label={`移除${definitionName(id)}`}
-                  title="移除"
-                  onClick={(e) => { e.stopPropagation(); removeDef(id); }}
-                  style={{
-                    flexShrink: 0,
-                    width: 16,
-                    height: 16,
-                    padding: 0,
-                    border: 0,
-                    borderRadius: 2,
-                    background: '#f5f5f5',
-                    color: hoveredId === id ? '#1677ff' : '#666',
-                    cursor: 'pointer',
-                    lineHeight: '14px',
-                    fontSize: 12,
-                    opacity: 1,
-                  }}
-                >
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-          {ids.length > 2 && (
-            <Tooltip title={selectedDetail}>
-              <span
-                onClick={(e) => e.stopPropagation()}
-                style={{ color: '#1677ff', fontSize: 13, whiteSpace: 'nowrap' }}
-              >
-                等 {ids.length} 项
-              </span>
-            </Tooltip>
-          )}
-        </div>
-        <AutoComplete
-          ref={searchRef}
-          aria-label="流程定义搜索"
-          value={searchText}
-          options={searchOptions}
-          onSearch={setSearchText}
-          onChange={(v) => setSearchText(v ?? '')}
-          onSelect={(id) => pickDef(String(id))}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => setSearchFocused(false)}
-          placeholder={ids.length ? '' : (placeholder || (multiple ? '输入关键字搜索流程定义（可多选）' : '输入关键字搜索流程定义'))}
-          disabled={locked}
-          loading={loading}
-          filterOption={false}
-          popupMatchSelectWidth={false}
-          variant="borderless"
-          style={{ flex: '1 1 auto', minWidth: searchText || searchFocused ? 100 : 24, padding: 0 }}
-        />
-        {!locked && (
-          <Space size={0} style={{ flexShrink: 0 }}>
-            <Button
-              type="text"
-              size="small"
-              icon={<SearchOutlined />}
-              onClick={(e) => { e.stopPropagation(); focusSearch(); }}
-              title="输入关键字搜索流程定义"
-              aria-label="输入关键字搜索流程定义"
-              style={{ padding: 0 }}
-            />
-            <Button
-              type="text"
-              size="small"
-              icon={<UnorderedListOutlined />}
-              onClick={(e) => { e.stopPropagation(); openModal(); }}
-              title="打开流程定义浏览框"
-              aria-label="打开流程定义浏览框"
-              style={{ padding: 0 }}
-            />
-          </Space>
-        )}
-      </div>
+      <BrowseFieldShell
+        value={value}
+        items={selectedItems}
+        options={searchOptions}
+        searchText={searchText}
+        loading={loading}
+        multiple={multiple}
+        disabled={disabled}
+        readOnly={readOnly}
+        placeholder={placeholder}
+        searchPlaceholder="输入关键字搜索流程定义"
+        onSearchTextChange={setSearchText}
+        onSelect={pickDef}
+        onRemove={removeDef}
+        onOpenBrowse={openModal}
+      />
       <Modal
         title={multiple ? '选择流程定义（可多选）' : '选择流程定义'}
         open={open}
