@@ -11,6 +11,7 @@ import {
   USER_PAGE_SIZE,
   collectDeptIds,
   fetchAllowedUnitIds,
+  fetchUserNames,
   itemsOfCategory,
   joinIds,
   loadPersonOrgData,
@@ -38,6 +39,12 @@ const buildOrgPathResolver = (list: PersonOrgItem[]) => {
     }
     return parts.join(' / ');
   };
+};
+
+/** 人员候选的部门路径：取主部门 id，沿组织树解析；无 deptId 时退回部门名 */
+const personDeptPath = (item: PersonOrgItem, resolvePath: (id: string) => string): string => {
+  const deptId = String(item.deptId || (item.raw as any)?.deptId || '').split(',')[0];
+  return (deptId ? resolvePath(deptId) : '') || item.desc || '';
 };
 
 /** 组织类候选当前只启用名称与拼音搜索，其他字段暂不参与 */
@@ -804,27 +811,51 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cat, joinIds(ids)]);
 
-  // 组织类候选的完整路径，用于同名项区分；只取路径不做搜索条件
+  // 路径只用于同名项区分，不参与搜索；人员取部门路径，组织取自身树路径
   useEffect(() => {
-    if (!cat || (cat !== 'dept' && cat !== 'branch' && cat !== 'unit')) {
+    if (!cat) {
       setOrgPaths({});
       return;
     }
     let alive = true;
-    loadPersonOrgData().then((data) => {
+    const load = async () => {
+      const data = await loadPersonOrgData();
       if (!alive) return;
-      const list = itemsOfCategory(data, cat);
-      const resolve = buildOrgPathResolver(list);
-      const paths: Record<string, string> = {};
-      list.forEach((item) => {
-        paths[item.id] = resolve(item.id);
-      });
-      setOrgPaths(paths);
-    });
+      if (cat === 'hrm') {
+        if (!ids.length) {
+          setOrgPaths({});
+          return;
+        }
+        const users = await fetchUserNames(ids);
+        if (!alive) return;
+        const resolve = buildOrgPathResolver(data.depts);
+        const paths: Record<string, string> = {};
+        users.forEach((user) => {
+          paths[user.id] = personDeptPath(user, resolve);
+        });
+        setOrgPaths(paths);
+        return;
+      }
+      if (cat === 'dept' || cat === 'branch' || cat === 'unit') {
+        const list = itemsOfCategory(data, cat);
+        const resolve = buildOrgPathResolver(list);
+        const paths: Record<string, string> = {};
+        list.forEach((item) => {
+          const path = resolve(item.id);
+          const fullName = String((item.raw as any)?.fullName || '');
+          paths[item.id] = !path.includes(' / ') && fullName && fullName !== item.name ? fullName : path;
+        });
+        setOrgPaths(paths);
+        return;
+      }
+      setOrgPaths({});
+    };
+    load();
     return () => {
       alive = false;
     };
-  }, [cat]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cat, joinIds(ids)]);
 
   // 外层输入搜索：人员走服务端 queryUsers，组织类走本地缓存候选
   useEffect(() => {
@@ -839,8 +870,12 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
       try {
         let candidates: PersonOrgItem[] = [];
         if (cat === 'hrm') {
-          const page = await queryUsers({ keyword: kw, size: USER_PAGE_SIZE });
-          candidates = page.records;
+          const [page, data] = await Promise.all([
+            queryUsers({ keyword: kw, size: USER_PAGE_SIZE }),
+            loadPersonOrgData(),
+          ]);
+          const resolveDept = buildOrgPathResolver(data.depts);
+          candidates = page.records.map((item) => ({ ...item, description: personDeptPath(item, resolveDept) }));
         } else {
           const data = await loadPersonOrgData();
           const lowerKw = kw.toLowerCase();
@@ -849,7 +884,13 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
           candidates = source
             .filter((item) => orgSearchFields(item).some((field) => field.includes(lowerKw)))
             .sort((a, b) => rankOrgItem(a, lowerKw) - rankOrgItem(b, lowerKw))
-            .map((item) => ({ ...item, description: resolvePath(item.id) }));
+            .map((item) => {
+              const path = resolvePath(item.id);
+              const parts = path.split(' / ').filter(Boolean);
+              const parent = parts.length > 1 ? parts.slice(0, -1).join(' / ') : '';
+              const fullName = String((item.raw as any)?.fullName || '');
+              return { ...item, description: parent || (fullName !== item.name ? fullName : '') };
+            });
           if (cat === 'unit') {
             const level =
               props.secretLevel ??
@@ -860,15 +901,16 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
         }
         if (alive) {
           setSearchOptions(candidates.slice(0, USER_PAGE_SIZE).map((item) => {
-            const pathParts = (item.description || '').split(' / ').filter(Boolean);
-            const parent = pathParts.length > 1 ? pathParts.slice(0, -1).join(' / ') : '';
+            const suffix = item.description || '';
             return {
               value: item.id,
               label: (
-                <Tooltip title={pathParts.join(' / ') || item.name} placement="right">
+                <Tooltip title={[item.name, suffix].filter(Boolean).join(' | ')} placement="right">
                   <span>
                     {item.name}
-                    {parent ? <span style={{ color: '#999', marginLeft: 6 }}>{parent}</span> : null}
+                    {suffix && suffix !== item.name ? (
+                      <span style={{ color: '#999', marginLeft: 6 }}>{suffix}</span>
+                    ) : null}
                   </span>
                 </Tooltip>
               ),
@@ -902,12 +944,13 @@ export const PersonOrgField: React.FC<PersonOrgFieldProps> = (props) => {
   const mergedMultiple = multiple !== undefined ? multiple : (meta?.multiple ?? true);
   const fieldItems = ids.map((id) => {
     const label = names[id] || id;
-    const pathParts = (orgPaths[id] || '').split(' / ').filter(Boolean);
-    const parent = pathParts.length > 1 ? pathParts.slice(0, -1).join(' / ') : '';
+    const path = orgPaths[id] || '';
+    const pathParts = path.split(' / ').filter(Boolean);
+    const suffix = cat === 'hrm' ? path : (pathParts.length > 1 ? pathParts.slice(0, -1).join(' / ') : '');
     return {
       id,
-      name: parent ? `${label}（${parent}）` : label,
-      description: parent || meta?.label || CATEGORY_LABEL[cat],
+      name: suffix ? `${label}（${suffix}）` : label,
+      description: suffix || meta?.label || CATEGORY_LABEL[cat],
     };
   });
   const searchPlaceholder = `输入关键字搜索${meta?.label || CATEGORY_LABEL[cat]}`;
