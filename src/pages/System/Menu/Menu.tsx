@@ -3,6 +3,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   BookOutlined,
+  CheckCircleOutlined,
   DashboardOutlined,
   DeleteFilled,
   DeleteOutlined,
@@ -24,6 +25,7 @@ import {
   PlusOutlined,
   SafetyOutlined,
   SettingOutlined,
+  StopOutlined,
   TeamOutlined,
   ToolOutlined,
   UnorderedListOutlined,
@@ -59,6 +61,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import * as menuApi from '@/services/system/menu';
 import * as tenantApi from '@/services/system/tenant';
 import {
+  clearMenuAuthorityCache,
   isModelMenu,
   isModelMenuCode,
   MODEL_MENU_MANAGE_TIP,
@@ -123,6 +126,8 @@ interface MenuItem {
   sort: number;
   source: string;
   category: number;
+  /** 1=启用，0=停用；历史 NULL 视为启用 */
+  status?: number;
   isOpen: number;
   isComponent: number;
   remark: string;
@@ -255,6 +260,7 @@ const MenuPage: React.FC = () => {
             : menu.parentName || '未知',
         sort:
           typeof menu.sort === 'string' ? parseInt(menu.sort, 10) : menu.sort,
+        status: menu.status === 0 ? 0 : 1,
       };
       if (menu.children && menu.children.length > 0) {
         transformed.children = transformMenuData(menu.children);
@@ -282,13 +288,31 @@ const MenuPage: React.FC = () => {
   const hasModelMenuInSubtree = (record: MenuItem): boolean =>
     isModelMenu(record) || Boolean(record.children?.some(hasModelMenuInSubtree));
 
-  // 构建上级菜单选项（树形结构）
+  const menuById = new Map<string, MenuItem>(
+    flattenMenuItems(menus).map((item) => [String(item.id), item]),
+  );
+  const findDisabledAncestor = (parentId: string | number | undefined): MenuItem | undefined => {
+    const seen = new Set<string>();
+    let cursor = String(parentId ?? '0');
+    while (cursor && cursor !== '0' && !seen.has(cursor)) {
+      seen.add(cursor);
+      const current = menuById.get(cursor);
+      if (!current) return undefined;
+      if (current.status === 0) return current;
+      cursor = String(current.parentId ?? '0');
+    }
+    return undefined;
+  };
+  const disabledMenuLabel = (item: MenuItem) => `「${item.name}」(ID:${item.id})`;
+
+  // 构建上级菜单选项（树形结构）；已停用的上级不可选，避免出现“父禁子启”
   const parentMenuOptions = useMemo(() => {
     const buildTree = (list: any[]): any[] => {
       return list.map((item) => ({
-        title: item.name,
+        title: item.status === 0 ? `${item.name}（已停用）` : item.name,
         value: item.id,
         key: item.id,
+        disabled: item.status === 0,
         children: item.children ? buildTree(item.children) : undefined,
       }));
     };
@@ -321,6 +345,15 @@ const MenuPage: React.FC = () => {
           )}
         </Space>
       ),
+    },
+    {
+      title: '是否启用',
+      dataIndex: 'status',
+      key: 'status',
+      width: 100,
+      align: 'center',
+      render: (_: any, record: MenuItem) =>
+        record.status === 0 ? <Tag color="default">停用</Tag> : <Tag color="success">启用</Tag>,
     },
     {
       title: '路由地址',
@@ -443,7 +476,8 @@ const MenuPage: React.FC = () => {
       onOk: async () => {
         try {
           await menuApi.removeRecursive({ ids });
-          message.success(`删除成功，共删除 ${ids.length} 个菜单及子菜单`);
+          clearMenuAuthorityCache();
+          message.success(`删除成功，共删除 ${ids.length} 个菜单及子菜单；权限缓存已清理`);
           setSelectedRowKeys([]);
           refresh();
         } catch (error: any) {
@@ -466,11 +500,57 @@ const MenuPage: React.FC = () => {
     handleDelete(selectedRowKeys);
   };
 
+  const handleBatchStatus = (status: 0 | 1) => {
+    if (selectedRowKeys.length === 0) {
+      message.warning(`请选择要${status === 1 ? '启用' : '停用'}的菜单`);
+      return;
+    }
+    const selectedMenus = flattenMenuItems(menus).filter(item => selectedRowKeys.includes(item.id));
+    if (selectedMenus.some(hasModelMenuInSubtree)) {
+      message.warning(MODEL_MENU_MANAGE_TIP);
+      return;
+    }
+    if (status === 1) {
+      const blocked = selectedMenus
+        .map((item) => ({ item, ancestor: findDisabledAncestor(item.parentId) }))
+        .find((entry) => entry.ancestor);
+      if (blocked?.ancestor) {
+        message.error(
+          `上级菜单${disabledMenuLabel(blocked.ancestor)}已停用，无法启用「${blocked.item.name}」`,
+        );
+        return;
+      }
+    }
+    const doSubmit = async () => {
+      try {
+        await menuApi.setStatus({ ids: selectedRowKeys.join(','), status });
+        clearMenuAuthorityCache();
+        message.success(`${status === 1 ? '启用' : '停用'}成功，菜单权限缓存已清理`);
+        setSelectedRowKeys([]);
+        refresh();
+      } catch (error: any) {
+        message.error(error?.message || `${status === 1 ? '启用' : '停用'}失败`);
+      }
+    };
+    if (status === 0) {
+      Modal.confirm({
+        title: '确认批量停用？',
+        content: '停用后，所选菜单及其全部下级菜单都会被停用；后续启用上级不会自动恢复下级。',
+        okText: '确认停用',
+        okButtonProps: { danger: true },
+        cancelText: '取消',
+        onOk: doSubmit,
+      });
+      return;
+    }
+    doSubmit();
+  };
+
   const handleAdd = () => {
     form.resetFields();
     setSelectedIcon('');
     setCurrentMenu(null);
-    form.setFieldsValue({ tenantId: selectedTenantId });
+    form.setFieldsValue({ tenantId: selectedTenantId, status: 1 });
     setAddModalVisible(true);
   };
 
@@ -480,7 +560,8 @@ const MenuPage: React.FC = () => {
     setCurrentMenu(record);
     form.setFieldsValue({
       parentId: record.id,
-      tenantId: selectedTenantId
+      tenantId: selectedTenantId,
+      status: record.status === 0 ? 0 : 1,
     });
     setAddModalVisible(true);
   };
@@ -492,18 +573,25 @@ const MenuPage: React.FC = () => {
         message.error(MODEL_MENU_MANAGE_TIP);
         return;
       }
+      const disabledAncestor = findDisabledAncestor(values.parentId);
+      if (Number(values.status) === 1 && disabledAncestor) {
+        message.error(`上级菜单${disabledMenuLabel(disabledAncestor)}已停用，无法启用当前菜单`);
+        return;
+      }
       // 确保 category 和 isOpen 是数字类型
       const submitData = {
         ...values,
         source: selectedIcon,
         category: Number(values.category),
+        status: Number(values.status),
         isOpen: Number(values.isOpen),
         // 确保 isComponent 是数字类型
         isComponent: values.is_component ? 1 : 0,
       };
       console.log('新增提交数据:', submitData);
       await menuApi.submit(submitData);
-      message.success('添加成功');
+      clearMenuAuthorityCache();
+      message.success('添加成功，菜单权限缓存已清理');
       setAddModalVisible(false);
       refresh();
     } catch (_error) {
@@ -535,6 +623,7 @@ const MenuPage: React.FC = () => {
     category: typeof record.category === 'string'
       ? parseInt(record.category, 10)
       : record.category,
+    status: record.status === 0 ? 0 : 1,
     // 确保 isOpen 是数字类型
     isOpen: typeof record.isOpen === 'string'
       ? parseInt(record.isOpen, 10)
@@ -553,6 +642,11 @@ const MenuPage: React.FC = () => {
         message.error(MODEL_MENU_MANAGE_TIP);
         return;
       }
+      const disabledAncestor = findDisabledAncestor(values.parentId);
+      if (Number(values.status) === 1 && disabledAncestor) {
+        message.error(`上级菜单${disabledMenuLabel(disabledAncestor)}已停用，无法启用当前菜单`);
+        return;
+      }
       // 确保 source 是字符串
       const iconValue = typeof selectedIcon === 'string' ? selectedIcon : '';
 
@@ -562,6 +656,7 @@ const MenuPage: React.FC = () => {
         source: iconValue,
         id: currentMenu?.id,
         category: Number(values.category),
+        status: Number(values.status),
         isOpen: Number(values.isOpen),
         // 确保 isComponent 是数字类型
         isComponent: values.is_component ? 1 : 0,
@@ -570,7 +665,8 @@ const MenuPage: React.FC = () => {
       console.log('提交数据:', submitData);
 
       await menuApi.submit(submitData);
-      message.success('编辑成功');
+      clearMenuAuthorityCache();
+      message.success('编辑成功，菜单权限缓存已清理');
       setEditModalVisible(false);
       refresh();
     } catch (error) {
@@ -692,6 +788,26 @@ const MenuPage: React.FC = () => {
                   新增
                 </Button>
               ),
+              buttons.some(btn => btn.code === 'menu_edit') && (
+                <Button
+                  key="batch-enable"
+                  icon={<CheckCircleOutlined />}
+                  onClick={() => handleBatchStatus(1)}
+                  disabled={selectedRowKeys.length === 0}
+                >
+                  批量启用
+                </Button>
+              ),
+              buttons.some(btn => btn.code === 'menu_edit') && (
+                <Button
+                  key="batch-disable"
+                  icon={<StopOutlined />}
+                  onClick={() => handleBatchStatus(0)}
+                  disabled={selectedRowKeys.length === 0}
+                >
+                  批量停用
+                </Button>
+              ),
               buttons.some(btn => btn.code === 'menu_delete') && (
                 <Button
                   key="delete"
@@ -741,6 +857,16 @@ const MenuPage: React.FC = () => {
           onValuesChange={(changedValues) => {
             if (changedValues.category !== undefined) {
               setMenuType(changedValues.category);
+            }
+            if (changedValues.parentId !== undefined || changedValues.status === 1) {
+              const parentId = changedValues.parentId ?? form.getFieldValue('parentId');
+              const disabledAncestor = findDisabledAncestor(parentId);
+              if (disabledAncestor && form.getFieldValue('status') !== 0) {
+                form.setFieldsValue({ status: 0 });
+                message.warning(
+                  `上级菜单${disabledMenuLabel(disabledAncestor)}已停用，无法启用当前菜单`,
+                );
+              }
             }
           }}
         >
@@ -811,7 +937,7 @@ const MenuPage: React.FC = () => {
           </Row>
 
           <Row gutter={16}>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item
                 name="category"
                 label="菜单类型"
@@ -824,7 +950,21 @@ const MenuPage: React.FC = () => {
                 </Radio.Group>
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col span={8}>
+              <Form.Item
+                name="status"
+                label="是否启用"
+                rules={[{ required: true, message: '请选择是否启用' }]}
+                initialValue={1}
+                extra="停用上级菜单时，其所有下级菜单会自动停用"
+              >
+                <Radio.Group>
+                  <Radio value={1}>启用</Radio>
+                  <Radio value={0}>停用</Radio>
+                </Radio.Group>
+              </Form.Item>
+            </Col>
+            <Col span={8}>
               <Form.Item
                 name="isOpen"
                 label="是否缓存"

@@ -241,6 +241,14 @@ export function setCaptchaKey(key: string): void {
 }
 
 /**
+ * 仅清除菜单/按钮权限缓存（菜单启用状态变更后调用，下次刷新会重新拉取）
+ */
+export function clearMenuAuthorityCache(): void {
+  localStorage.removeItem(ROUTES_KEY);
+  localStorage.removeItem(BUTTONS_KEY);
+}
+
+/**
  * 清除所有登录信息
  */
 export function clearAuthority(): void {

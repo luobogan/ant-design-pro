@@ -110,6 +110,14 @@ export async function submit(params: any) {
   });
 }
 
+// 批量启用/停用菜单（停用级联子孙，启用只更新选中项）
+export async function setStatus(params: { ids: string; status: 0 | 1 }) {
+  return request(`${MENU_BASE_URL}/set-status`, {
+    method: 'POST',
+    data: RequestForm.buildFormDataWithArray(params),
+  });
+}
+
 // 获取菜单详情
 export async function detail(params: any) {
   return request(`/api/blade-system/menu/detail?${stringify(params)}`);
