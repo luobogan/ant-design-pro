@@ -13,7 +13,7 @@ import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 // @ts-expect-error useRequest 由 @umijs/max 的 request 插件在运行时提供
 import { useRequest, useAccess } from '@umijs/max';
-import { Button, Form, Input, Modal, message, Select, Space, Tag, DatePicker, Tree, Checkbox, Spin, Segmented } from 'antd';
+import { Button, Form, Input, Modal, message, Select, Space, Tag, DatePicker, Tree, Checkbox, Spin } from 'antd';
 import dayjs from 'dayjs';
 import React, { useMemo, useState, useEffect } from 'react';
 import * as tenantApi from '@/services/system/tenant';
@@ -84,8 +84,7 @@ const TenantPage: React.FC = () => {
   const [diagnoseModalVisible, setDiagnoseModalVisible] = useState(false);
   const [diagnoseData, setDiagnoseData] = useState<any>(null);
   const [diagnosingTenantId, setDiagnosingTenantId] = useState<string>('');
-  // T2-2 视图模式：table=平表（原行为），tree=租户树
-  const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
+  // T2-2 左侧租户树选中节点（过滤右侧列表）
   const [selectedTreeNode, setSelectedTreeNode] = useState<string | null>(null);
 
   // 按钮数据来自官方 access 方案（initialState.buttons，见 src/access.ts）
@@ -139,6 +138,28 @@ const TenantPage: React.FC = () => {
       datasourceKey: tenant.datasourceKey || '',
     }));
   }, [tenantData]);
+
+  // 左侧树选中节点 → 右侧列表只显示该节点及其子孙（tenant_path 前缀匹配）
+  const filteredTenants = useMemo(() => {
+    if (!selectedTreeNode) return tenants;
+    const self = tenants.find((t) => String(t.tenantId) === selectedTreeNode);
+    if (!self) return tenants;
+    const path = self.tenantPath;
+    if (path) return tenants.filter((t) => t.tenantId === self.tenantId || (t.tenantPath || '').startsWith(path));
+    // 无 tenant_path 时按 parentId 递归收集子孙
+    const ids = new Set<string>([String(self.tenantId)]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      tenants.forEach((t) => {
+        if (t.parentId && ids.has(String(t.parentId)) && !ids.has(String(t.tenantId))) {
+          ids.add(String(t.tenantId));
+          changed = true;
+        }
+      });
+    }
+    return tenants.filter((t) => ids.has(String(t.tenantId)));
+  }, [tenants, selectedTreeNode]);
 
   // T2-2 树形视图：按 parentId 组装 antd Tree 数据
   const tenantTreeData = useMemo(() => {
@@ -767,10 +788,13 @@ const TenantPage: React.FC = () => {
       title="租户管理"
       subTitle="管理系统租户，包括添加、编辑、删除租户等操作"
     >
-      {viewMode === 'tree' && (
-        <div style={{ background: '#fff', padding: 16, marginBottom: 16, borderRadius: 8 }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+      <div style={{ width: 300, flexShrink: 0, background: '#fff', padding: 16, borderRadius: 8 }}>
           <div style={{ marginBottom: 8, color: '#666' }}>
-            租户树（共 {tenants.length} 个租户；选中节点后可编辑）
+            租户树（共 {tenants.length} 个租户；选中过滤右侧列表）
+            {selectedTreeNode && (
+              <Button type="link" size="small" onClick={() => setSelectedTreeNode(null)}>显示全部</Button>
+            )}
           </div>
           <Tree
             loading={loading}
@@ -798,11 +822,10 @@ const TenantPage: React.FC = () => {
             </Space>
           )}
         </div>
-      )}
-      {viewMode === 'table' && (
+      <div style={{ flex: 1, minWidth: 0 }}>
       <StandardTable
         columns={columns}
-        dataSource={tenants}
+        dataSource={filteredTenants}
         loading={loading}
         rowKey="id"
         pagination={{ defaultPageSize: 10 }}
@@ -814,15 +837,6 @@ const TenantPage: React.FC = () => {
           }),
         }}
         toolBarRender={() => [
-          <Segmented
-            key="viewMode"
-            value={viewMode}
-            onChange={(v) => setViewMode(v as 'table' | 'tree')}
-            options={[
-              { label: '列表', value: 'table' },
-              { label: '租户树', value: 'tree' },
-            ]}
-          />,
           buttons.some(btn => btn.code === 'tenant_add') && (
             <Button
               key="add"
@@ -860,11 +874,12 @@ const TenantPage: React.FC = () => {
           defaultCollapsed: false,
           span: 8,
         }}
-      />
-      )}
+       />
+      </div>
+      </div>
 
-      <Modal
-        title={editModalVisible ? '编辑租户' : '新增租户'}
+       <Modal
+         title={editModalVisible ? '编辑租户' : '新增租户'}
         open={addModalVisible || editModalVisible}
         onCancel={() => {
           setAddModalVisible(false);
