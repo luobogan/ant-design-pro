@@ -19,6 +19,7 @@ import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
 import { useAccess, useModel, useRequest } from '@umijs/max';
 import {
+  App,
   Button,
   Card,
   Col,
@@ -31,7 +32,7 @@ import {
   Switch,
   Tag,
   Tree,
-  message,
+  TreeSelect,
 } from 'antd';
 import type { DataNode } from 'antd/es/tree';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -103,11 +104,18 @@ const deptNodeLabel = (n: DeptNode): string =>
   n.title || n.deptName || n.fullName || String(n.id);
 
 const UserPage: React.FC = () => {
+  // antd v6：静态 message.xxx / Modal.confirm 拿不到 <AntApp> 上下文，弹层不显示且不跟随主题。
+  // 用 App.useApp() 实例（message / modal）替代静态调用。
+  const { message, modal } = App.useApp();
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [addModalVisible, setAddModalVisible] = useState<boolean>(false);
   const [editModalVisible, setEditModalVisible] = useState<boolean>(false);
   const [viewModalVisible, setViewModalVisible] = useState<boolean>(false);
   const [statusFlowModalVisible, setStatusFlowModalVisible] = useState<boolean>(false);
+  const [roleModalVisible, setRoleModalVisible] = useState<boolean>(false);
+  const [roleModalUser, setRoleModalUser] = useState<User | null>(null);
+  const [roleModalRoleIds, setRoleModalRoleIds] = useState<string[]>([]);
+  const [roleSaving, setRoleSaving] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [selectedDeptId, setSelectedDeptId] = useState<string>('');
   const [selectedTenantId, setSelectedTenantId] = useState<string>('');
@@ -517,13 +525,13 @@ const UserPage: React.FC = () => {
       message.warning('请选择要删除的用户');
       return;
     }
-    Modal.confirm({
+    modal.confirm({
       title: '确认删除',
       content: `确定要删除选中的 ${selectedRowKeys.length} 个用户吗？`,
       onOk: async () => {
         try {
-          // 将 React.Key[] 转换为 string[]
-          const idList = selectedRowKeys.map((id) => String(id));
+          // 后端 @RequestParam ids 用 Func.toLongList 解析，传逗号分隔串
+          const idList = selectedRowKeys.map((id) => String(id)).join(',');
           await userApi.remove({ ids: idList });
           message.success('删除成功');
           setSelectedRowKeys([]);
@@ -540,17 +548,82 @@ const UserPage: React.FC = () => {
       message.warning('请选择要重置密码的用户');
       return;
     }
-    Modal.confirm({
+    modal.confirm({
       title: '重置密码确认',
       content: '确定将选择账号密码重置为初始密码?',
       onOk: async () => {
         try {
+          // 后端 @RequestParam userIds 用 Func.toLongList 解析，需传逗号分隔串（非 JSON 数组）
+          const idList = selectedRowKeys.map((id) => String(id)).join(',');
+          await userApi.resetPassword({ userIds: idList });
           message.success('密码重置成功');
+          setSelectedRowKeys([]);
+          tableRef.current?.reload();
         } catch (_error) {
           message.error('密码重置失败');
         }
       },
     });
+  };
+
+  // 角色树：roleApi.tree 返回 {id,title/name,children}，TreeSelect 需要 {value,label,children}
+  const roleTreeOptions = useMemo(() => {
+    const build = (data: any[]): any[] => {
+      if (!Array.isArray(data)) return [];
+      return data.map((item) => ({
+        value: String(item.id),
+        label: item.title || item.name,
+        children: item.children ? build(item.children) : undefined,
+      }));
+    };
+    return build(roleTree);
+  }, [roleTree]);
+
+  // 打开角色配置弹窗：用 detail 拿权威 roleId（列表仅返回 roleName，按名字反查有歧义）
+  const handleOpenRoleModal = async () => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请选择要配置角色的用户');
+      return;
+    }
+    const id = String(selectedRowKeys[0]);
+    const target = usersRef.current.find((u) => String(u.id) === id) || null;
+    setRoleModalUser(target);
+    try {
+      const res = await userApi.detail({ id });
+      const detailUser = (res as any)?.data ?? res;
+      const roleId = (detailUser as any)?.roleId;
+      setRoleModalRoleIds(
+        roleId
+          ? String(roleId)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+      );
+    } catch (_error) {
+      // 拿不到详情时清空，允许用户重新选择（不阻断弹窗）
+      setRoleModalRoleIds([]);
+    }
+    setRoleModalVisible(true);
+  };
+
+  // 保存角色配置：调用 /user/grant（userIds + roleIds，覆盖式赋值）
+  const handleSaveRoles = async () => {
+    if (!roleModalUser) return;
+    setRoleSaving(true);
+    try {
+      await userApi.grantRole({
+        userIds: String(roleModalUser.id),
+        roleIds: roleModalRoleIds.join(','),
+      });
+      message.success('角色配置成功');
+      setRoleModalVisible(false);
+      tableRef.current?.reload();
+    } catch (_error) {
+      message.error('角色配置失败');
+    } finally {
+      setRoleSaving(false);
+    }
   };
 
   // 查看详情内容
@@ -645,16 +718,6 @@ const UserPage: React.FC = () => {
     <PageContainer
       title="用户管理"
       subTitle="管理系统用户，包括添加、编辑、删除用户等操作"
-      extra={pageButtons
-        .filter((btn) => btn.action === 1 || btn.action === 3)
-        .map((btn) => (
-          <Button
-            key={btn.code}
-            type={btn.alias === 'add' ? 'primary' : 'default'}
-          >
-            {btn.name}
-          </Button>
-        ))}
     >
       <Row gutter={16} className="mf-user-layout">
         {/* 左侧部门树 */}
@@ -772,15 +835,21 @@ const UserPage: React.FC = () => {
                 </Button>
               ),
               pageButtons.some((btn) => btn.code === 'user_role') && (
-                <Button key="role" icon={<SettingOutlined />}>
+                <Button
+                  key="role"
+                  icon={<SettingOutlined />}
+                  onClick={handleOpenRoleModal}
+                  disabled={selectedRowKeys.length === 0}
+                >
                   角色配置
                 </Button>
               ),
-              pageButtons.some((btn) => btn.code === 'user_password') && (
+              pageButtons.some((btn) => btn.code === 'user_reset') && (
                 <Button
                   key="password"
                   icon={<KeyOutlined />}
                   onClick={handleResetPassword}
+                  disabled={selectedRowKeys.length === 0}
                 >
                   密码重置
                 </Button>
@@ -862,6 +931,34 @@ const UserPage: React.FC = () => {
           tableRef.current?.reload();
         }}
       />
+
+      {/* 角色配置弹窗 */}
+      <Modal
+        title={`角色配置${roleModalUser ? ` - ${roleModalUser.realName || roleModalUser.account}` : ''}`}
+        open={roleModalVisible}
+        onCancel={() => setRoleModalVisible(false)}
+        onOk={handleSaveRoles}
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={roleSaving}
+        width={480}
+        destroyOnHidden
+      >
+        <div style={{ marginBottom: 8, color: '#666' }}>
+          为用户选择所属角色（可多选）。保存后将覆盖该用户原有角色。
+        </div>
+        <TreeSelect
+          style={{ width: '100%' }}
+          treeData={roleTreeOptions}
+          value={roleModalRoleIds}
+          onChange={(v) => setRoleModalRoleIds(v as string[])}
+          treeCheckable
+          showCheckedStrategy={TreeSelect.SHOW_CHILD}
+          placeholder="请选择角色"
+          allowClear
+          maxTagCount="responsive"
+        />
+      </Modal>
 
       {/* 查看用户弹窗 */}
       <Modal

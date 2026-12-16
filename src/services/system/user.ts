@@ -47,10 +47,12 @@ export async function update(params: any) {
 }
 
 // 删除用户
+// 后端 @RequestParam String ids 只认 query/form 参数，数组需 join 成逗号串
 export async function remove(params: any) {
-  return request(`${USER_BASE_URL}/remove`, {
+  const normalized = { ...params };
+  if (Array.isArray(normalized.ids)) normalized.ids = normalized.ids.join(',');
+  return request(`${USER_BASE_URL}/remove?${stringify(normalized)}`, {
     method: 'POST',
-    data: params,
   });
 }
 
@@ -65,10 +67,11 @@ export async function roles(params: any) {
 }
 
 // 分配用户角色
+// 后端端点是 /user/grant（@RequestParam userIds, roleIds），不存在 /user/grant-role。
+// 参数用 stringify 拼到 query，与后端 @RequestParam 对齐。
 export async function grantRole(params: any) {
-  return request('/api/blade-system/user/grant-role', {
+  return request(`${USER_BASE_URL}/grant?${stringify(params)}`, {
     method: 'POST',
-    data: params,
   });
 }
 
@@ -78,10 +81,11 @@ export async function permissions(params: any) {
 }
 
 // 重置用户密码
+// 后端 @RequestParam String userIds 只认 query/form 参数，不认 JSON body；
+// userIds 需为逗号分隔串（数组会被 stringify 成 userIds[0]=... 导致后端解析不到）。
 export async function resetPassword(params: any) {
-  return request('/api/blade-system/user/reset-password', {
+  return request(`${USER_BASE_URL}/reset-password?${stringify(params)}`, {
     method: 'POST',
-    data: params,
   });
 }
 
