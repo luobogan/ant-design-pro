@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Empty, Space, Spin, Typography, message } from 'antd';
-import { useSearchParams } from '@umijs/max';
-import { getLogs } from '@/services/workflow';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import { useNavigate, useSearchParams } from '@umijs/max';
+import { getLogs, renderForm } from '@/services/workflow';
 import { fetchUserNames } from '@/components/FormMode/personOrg';
 import FlowOpinionPanel from '@/pages/Workflow/Create/components/FlowOpinion';
 import './index.css';
@@ -10,10 +11,13 @@ const { Title, Text } = Typography;
 
 const OpinionDiscussion: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const instanceId = searchParams.get('instanceId') || searchParams.get('id') || '';
+  const defId = searchParams.get('defId') || '';
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [userMap, setUserMap] = useState<Record<string, { name: string; desc?: string }>>({});
+  const [opinionDisplay, setOpinionDisplay] = useState<any>({});
 
   const load = useCallback(async () => {
     if (!instanceId) return;
@@ -29,6 +33,9 @@ const OpinionDiscussion: React.FC = () => {
       const map: Record<string, { name: string; desc?: string }> = {};
       users.forEach((u: any) => { map[String(u.id)] = { name: u.name, desc: u.orgPath || u.deptName }; });
       setUserMap(map);
+      const rendered: any = await renderForm(instanceId);
+      const display = rendered?.data?.opinionDisplay;
+      setOpinionDisplay(display || {});
     } catch (error: any) {
       message.error(error?.message || '加载流转意见失败');
     } finally {
@@ -48,7 +55,17 @@ const OpinionDiscussion: React.FC = () => {
     return String(ids).split(/[,，]/).map((id) => resolveUserName(id.trim())).filter(Boolean).join('、');
   }, [resolveUserName]);
 
-  const opinionDisplay = useMemo(() => ({}), []);
+  const goBack = useCallback(() => {
+    if (defId) {
+      navigate(`/workflow/create/start?defId=${defId}&mode=instance&instanceId=${instanceId}`);
+      return;
+    }
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate('/workflow/todo');
+  }, [defId, instanceId, navigate]);
 
   if (!instanceId) {
     return <Card><Empty description="缺少 instanceId 参数" /></Card>;
@@ -58,7 +75,10 @@ const OpinionDiscussion: React.FC = () => {
     <div className="wf-opinion-page">
       <Card styles={{ body: { padding: 12 } }}>
         <Space direction="vertical" size={4} style={{ width: '100%' }}>
-          <Title level={4} style={{ margin: 0 }}>流转意见</Title>
+          <Space size={8} align="center">
+            <Button size="small" icon={<ArrowLeftOutlined />} onClick={goBack}>返回流程</Button>
+            <Title level={4} style={{ margin: 0 }}>流转意见</Title>
+          </Space>
           <Text type="secondary">流程实例 {instanceId} 的全部讨论与流转记录</Text>
         </Space>
         <Spin spinning={loading}>

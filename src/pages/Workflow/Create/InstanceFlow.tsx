@@ -5,6 +5,7 @@ import {
   Alert,
   App,
   Button,
+  Drawer,
   Dropdown,
   Empty,
   Input,
@@ -413,6 +414,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   * 历史意见里已离职/禁用的人同样能查到（detail 不按状态过滤）。
   */
   const [userMap, setUserMap] = useState<Record<string, { name: string; desc?: string }>>({});
+  /** 流转意见详情抽屉（不跳独立页面，与内嵌面板共用同一份数据） */
+  const [opinionDrawerOpen, setOpinionDrawerOpen] = useState(false);
   const missedUserIds = useRef<Set<string>>(new Set());
   /** 每个 id 的重试轮次（配合 MAX_USER_NAME_RETRY 防止后端不可用时无限请求） */
   const userRetryRounds = useRef<Map<string, number>>(new Map());
@@ -1906,9 +1909,14 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                     <div style={{ marginTop: 14 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>流转意见</span>
-                        <a href={`/workflow/opinion?instanceId=${instanceId}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
-                          独立讨论页
-                        </a>
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ fontSize: 12, height: 24, padding: '0 4px' }}
+                          onClick={() => setOpinionDrawerOpen(true)}
+                        >
+                          查看全部
+                        </Button>
                       </div>
                       <FlowOpinionPanel
                         instanceId={instanceId}
@@ -2168,6 +2176,32 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
           />
         </>
       )}
+      {/* 流转意见详情抽屉：复用内嵌面板同一份数据（visibleLogs / userMap / opinionDisplay），
+          不跳独立页面；maxHeight=60vh 便于长记录滚动查看。 */}
+      <Drawer
+        title="流转意见详情"
+        open={opinionDrawerOpen}
+        onClose={() => setOpinionDrawerOpen(false)}
+        width={720}
+        destroyOnHidden
+      >
+        <FlowOpinionPanel
+          instanceId={instanceId}
+          logs={limitedLogs}
+          total={visibleLogs.length}
+          maxHeight={600}
+          emptyText="暂无流转记录"
+          opinionDisplay={pkg?.opinionDisplay as any}
+          userMap={userMap}
+          resolveUserName={resolveUserName}
+          resolveHandlerNames={resolveHandlerNames}
+          onScroll={handleLogScroll}
+          onSelectNode={(key) => {
+            onSelectNode?.(key);
+            setOpinionDrawerOpen(false);
+          }}
+        />
+      </Drawer>
     </div>
   );
 };
