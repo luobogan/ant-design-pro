@@ -166,6 +166,12 @@ export const SETTING_DEFS: SettingDef[] = [
         type: 'switch',
       },
       { name: 'remindPersons', label: '提醒对象：指定人员ID（逗号分隔）', type: 'text' },
+      { name: 'isRead', label: '主流程可查看子流程意见', type: 'switch' },
+      { name: 'isReadNodes', label: '主流程可查看的子流程节点Key（逗号分隔，空=全部）', type: 'text' },
+      { name: 'isReadMainWf', label: '子流程可查看主流程意见', type: 'switch' },
+      { name: 'isReadMainWfNodes', label: '子流程可查看的主流程节点Key（逗号分隔，空=全部）', type: 'text' },
+      { name: 'isReadParallelWf', label: '子流程可查看平行流程意见', type: 'switch' },
+      { name: 'isReadParallelWfNodes', label: '子流程可查看的平行流程节点Key（逗号分隔，空=全部）', type: 'text' },
       {
         name: 'rules',
         label: '多条子流程规则（JSON数组，优先于上方单条配置）',

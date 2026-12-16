@@ -866,6 +866,73 @@ const FormContentDesignModal: React.FC<FormContentDesignModalProps> = ({
             onChange={(v) => patch({ opinionDisplay: { ...od, viewTypes: v } })}
           />
         </Row>
+        <Row label="意见字段显隐">
+          <Select
+            mode="multiple"
+            allowClear
+            style={{ width: 460 }}
+            placeholder="不选 = 全部字段显示"
+            value={Array.isArray(od.signFieldIds) ? od.signFieldIds : []}
+            options={[
+              { value: '0', label: '头像' },
+              { value: '1', label: '姓名' },
+              { value: '2', label: '节点' },
+              { value: '3', label: '部门' },
+              { value: '4', label: '日期' },
+              { value: '5', label: '时间' },
+              { value: '6', label: '操作' },
+            ]}
+            onChange={(v) => patch({ opinionDisplay: { ...od, signFieldIds: v } })}
+          />
+        </Row>
+        <Row label="意见资源列">
+          <Select
+            mode="multiple"
+            allowClear
+            style={{ width: 460 }}
+            placeholder="不选 = 全部资源显示"
+            value={Array.isArray(od.vdColumns) ? od.vdColumns : []}
+            options={[
+              { value: 'vsignupload', label: '附件' },
+              { value: 'vsigndoc', label: '相关文档' },
+              { value: 'vsignworkflow', label: '相关流程' },
+              { value: 'vdcomments', label: '语音/说明' },
+              { value: 'vdposition', label: '位置' },
+              { value: 'vdaction', label: '签章' },
+            ]}
+            onChange={(v) => patch({ opinionDisplay: { ...od, vdColumns: v } })}
+          />
+        </Row>
+        <Row label="vt类型开关">
+          <Input.TextArea
+            style={{ width: 460 }}
+            rows={3}
+            placeholder='JSON，例如 {"approve":true,"reject":false}；空=沿用意见类型显示'
+            value={od.vtFlags ? JSON.stringify(od.vtFlags) : ''}
+            onChange={(e) => {
+              try {
+                patch({ opinionDisplay: { ...od, vtFlags: e.target.value ? JSON.parse(e.target.value) : {} } });
+              } catch {
+                message.warning('vt类型开关必须是合法 JSON');
+              }
+            }}
+          />
+        </Row>
+        <Row label="字段说明">
+          <Input.TextArea
+            style={{ width: 460 }}
+            rows={2}
+            placeholder='JSON，例如 {"nodeName":"审批节点"}'
+            value={od.showDesc ? JSON.stringify(od.showDesc) : ''}
+            onChange={(e) => {
+              try {
+                patch({ opinionDisplay: { ...od, showDesc: e.target.value ? JSON.parse(e.target.value) : {} } });
+              } catch {
+                message.warning('字段说明必须是合法 JSON');
+              }
+            }}
+          />
+        </Row>
       </Section>
 
       {!formId && (

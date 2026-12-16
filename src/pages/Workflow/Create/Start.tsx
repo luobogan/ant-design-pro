@@ -29,6 +29,7 @@ import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFie
 import { useCustomFunctionResolver } from '@/pages/FormMode/ExcelDesign/utils/customFunctionRuntime';
 import FlowDiagram from '@/pages/FormMode/Test/components/FlowDiagram';
 import InstanceFlow from './InstanceFlow';
+import OpinionResourceEditor from './components/FlowOpinion/OpinionResourceEditor';
 import RelatedResources from './RelatedResources';
 import { MENUS_OPTIONS } from '@/pages/FormMode/WorkflowDesign/wfDict';
 import {
@@ -239,6 +240,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const [nodePermission, setNodePermission] = useState<NodePermissionResolver | undefined>();
   const [tab, setTab] = useState<'form' | 'diagram' | 'status' | 'resource'>('form');
   const [opinion, setOpinion] = useState<string>('');
+  const [opinionResource, setOpinionResource] = useState<any>({});
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [done, setDone] = useState<boolean>(false);
   /** 发起成功后的 L3 自检提示（业务行 / request_id / 引擎部署） */
@@ -694,6 +696,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         variables: payload,
         // 申请人签字意见（写 wf_approval_log 第一条 SUBMIT 记录）
         opinion,
+        opinionResource,
       });
       if (res?.success === false) {
         message.error(res?.msg || '发起失败');
@@ -912,6 +915,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
         onChange={setOpinion}
         placeholder={pkg?.opinionRequired ? '请填写签字意见（必填）' : '签字意见（可选）'}
       />
+      <OpinionResourceEditor value={opinionResource} onChange={setOpinionResource} />
     </div>
   );
 

@@ -1,0 +1,49 @@
+.wf-opinion-page {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+@media (max-width: 768px) {
+  .wf-opinion-page {
+    max-width: 100%;
+    padding: 0 4px;
+  }
+
+  .wf-opinion-page .ant-card-body {
+    padding: 8px !important;
+  }
+
+  .wf-opinion-page .ant-typography h4 {
+    font-size: 16px;
+  }
+
+  .wf-opinion-page .ant-radio-button-wrapper {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .wf-opinion-page .ant-input-search {
+    width: 140px !important;
+  }
+
+  .wf-opinion-page .wf-opinion-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .wf-opinion-page .wf-opinion-meta {
+    text-align: left;
+  }
+
+  .wf-opinion-page .wf-opinion-actions .ant-btn {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+
+  .wf-opinion-page .wf-opinion-resources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}

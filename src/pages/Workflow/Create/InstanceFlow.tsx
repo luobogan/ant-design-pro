@@ -20,6 +20,8 @@ import {
 } from 'antd';
 import { DeploymentUnitOutlined, EllipsisOutlined } from '@ant-design/icons';
 import RelatedResources from './RelatedResources';
+import FlowOpinionPanel from './components/FlowOpinion';
+import OpinionResourceEditor from './components/FlowOpinion/OpinionResourceEditor';
 import RichTextEditor, {
   RichTextView,
   focusRichText,
@@ -526,6 +528,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     if (actingDepth.current === 0) setActing(false);
   }, []);
   const [opinion, setOpinion] = useState('');
+  const [opinionResource, setOpinionResource] = useState<any>({});
   /** 测试态手动提交：ExcelPreview 回传的当前表单值（作为流程变量下发引擎） */
   const [formValues, setFormValues] = useState<Record<string, any>>({});
   const [modalType, setModalType] = useState<string | null>(null);
@@ -1247,7 +1250,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
       }
       const res: any =
         code === 'submit'
-          ? await approveTask(taskId, { opinion, variables })
+          ? await approveTask(taskId, { opinion, variables, opinionResource })
           : code === 'reject'
             ? await rejectTask(taskId, { opinion })
             : await urgeTask(taskId, { opinion });
@@ -1891,6 +1894,9 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                             }
                           />
                         )}
+                        {!pkg?.opinionHideInput && (
+                          <OpinionResourceEditor value={opinionResource} onChange={setOpinionResource} />
+                        )}
                       </div>
                     )}
                   {/* 流转意见：本实例全部节点的审批/流转记录。
@@ -1898,18 +1904,24 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                   {/* 意见显示范围：none=整块不展示 */}
                   {pkg?.opinionViewMode !== 'none' && (
                     <div style={{ marginTop: 14 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                        流转意见
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>流转意见</span>
+                        <a href={`/workflow/opinion?instanceId=${instanceId}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
+                          独立讨论页
+                        </a>
                       </div>
-                      <LimitedLogTimeline
+                      <FlowOpinionPanel
+                        instanceId={instanceId}
                         logs={limitedLogs}
                         total={visibleLogs.length}
                         maxHeight={360}
                         emptyText="暂无流转记录"
+                        opinionDisplay={pkg?.opinionDisplay as any}
                         userMap={userMap}
                         resolveUserName={resolveUserName}
                         resolveHandlerNames={resolveHandlerNames}
                         onScroll={handleLogScroll}
+                        onSelectNode={onSelectNode}
                       />
                     </div>
                   )}
@@ -1952,16 +1964,19 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                     columns={statusColumns as any}
                   />
                   <div style={{ marginTop: 12, maxHeight: 200, overflow: 'auto', fontSize: 12 }}>
-                    <LimitedLogTimeline
+                    <FlowOpinionPanel
+                      instanceId={instanceId}
                       logs={limitedLogs}
                       total={visibleLogs.length}
                       maxHeight={200}
                       emptyText="暂无审批记录"
                       compact
+                      opinionDisplay={pkg?.opinionDisplay as any}
                       userMap={userMap}
                       resolveUserName={resolveUserName}
                       resolveHandlerNames={resolveHandlerNames}
                       onScroll={handleLogScroll}
+                      onSelectNode={onSelectNode}
                     />
                   </div>
                 </div>

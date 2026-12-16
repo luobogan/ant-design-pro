@@ -1,4 +1,4 @@
-import { DownloadOutlined, GenerateOutlined } from '@ant-design/icons';
+import { CodeOutlined, DownloadOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { Button, Form, Input, Modal, message, Select, TreeSelect } from 'antd';
 import React, { useState } from 'react';
@@ -60,7 +60,7 @@ const Codegen: React.FC = () => {
         <Button
           key="generate"
           type="primary"
-          icon={<GenerateOutlined />}
+          icon={<CodeOutlined />}
           onClick={() => form.submit()}
           loading={loading}
         >

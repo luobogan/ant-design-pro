@@ -1,9 +1,9 @@
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
-  CpuOutlined,
+  CloudOutlined,
   DatabaseOutlined,
-  ServerOutlined,
+  DesktopOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
@@ -120,7 +120,7 @@ const Monitor: React.FC = () => {
       case 'offline':
         return <CloseCircleOutlined style={{ color: '#f5222d' }} />;
       default:
-        return <ServerOutlined />;
+        return <CloudOutlined />;
     }
   };
 
@@ -153,7 +153,7 @@ const Monitor: React.FC = () => {
             <Statistic
               title="在线服务器"
               value={4}
-              prefix={<ServerOutlined />}
+              prefix={<CloudOutlined />}
               suffix="台"
               valueStyle={{ color: '#52c41a' }}
             />
@@ -175,7 +175,7 @@ const Monitor: React.FC = () => {
             <Statistic
               title="平均CPU使用率"
               value={51}
-              prefix={<CpuOutlined />}
+              prefix={<DesktopOutlined />}
               suffix="%"
               valueStyle={{ color: '#1890ff' }}
             />

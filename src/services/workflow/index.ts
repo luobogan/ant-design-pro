@@ -1113,6 +1113,51 @@ export async function getLogs(id: string | number) {
   return request<ApiResponse<any[]>>(`${WORKFLOW}/instance/${id}/logs`, { method: 'GET' });
 }
 
+export interface OpinionQuery {
+  tab?: string;
+  keyword?: string;
+  operator?: string;
+  operatorName?: string;
+  dept?: string;
+  nodeKey?: string;
+  startTime?: string;
+  endTime?: string;
+  current?: number;
+  size?: number;
+}
+
+export async function getOpinionPage(id: string | number, params: OpinionQuery) {
+  return request<ApiResponse<{ total: number; current: number; size: number; records: any[] }>>(
+    `${WORKFLOW}/instance/${id}/opinions`,
+    { method: 'GET', params },
+  );
+}
+
+export async function getOpinionReplies(logUuid: string) {
+  return request<ApiResponse<any[]>>(`${WORKFLOW}/instance/opinion/${logUuid}/replies`, { method: 'GET' });
+}
+
+export async function getOpinionRepliesPage(logUuid: string, params: { parentReplyId?: number; current?: number; size?: number }) {
+  return request<ApiResponse<{ total: number; current: number; size: number; records: any[] }>>(
+    `${WORKFLOW}/instance/opinion/${logUuid}/replies/page`,
+    { method: 'GET', params },
+  );
+}
+
+export async function addOpinionReply(logUuid: string, data: any) {
+  return request<ApiResponse<any>>(`${WORKFLOW}/instance/opinion/${logUuid}/reply`, {
+    method: 'POST',
+    data,
+  });
+}
+
+export async function setOpinionReaction(targetType: 'log' | 'reply', targetId: string, kind: 'like' | 'collect' | 'pin', on: boolean) {
+  return request<ApiResponse<boolean>>(
+    `${WORKFLOW}/instance/opinion/${targetType}/${targetId}/reaction?${stringify({ kind, on })}`,
+    { method: 'POST' },
+  );
+}
+
 /**
  * 节点操作者情况（流程图节点悬浮「操作者」面板 + 节点下方「谁批的」）。
  *
@@ -1486,6 +1531,10 @@ export interface FormRenderPackage {
     stNull?: number;
     /** 意见类型显示白名单（approve/reject/submit/forward/circulate/sign）；空=全部 */
     viewTypes?: string[];
+    /** E9 signfieldids：0头像 1姓名 2节点 3部门 4日期 5时间 6操作；空=全部 */
+    signFieldIds?: string[];
+    /** vd* 资源列显隐；空=全部 */
+    vdColumns?: string[];
   };
   /** 节点「表单页边距」（settings.formContent.margin，custom=true 时下发） */
   formMargin?: {

@@ -2,7 +2,6 @@ import {
   ArrowUpOutlined,
   DollarOutlined,
   ShoppingOutlined,
-  TrendingUpOutlined,
 } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import {
@@ -165,7 +164,7 @@ const Analysis: React.FC = () => {
               title="转化率"
               value={conversionRate}
               precision={1}
-              prefix={<TrendingUpOutlined />}
+              prefix={<ArrowUpOutlined />}
               suffix="%"
               valueStyle={{ color: '#3f8600' }}
               extra={

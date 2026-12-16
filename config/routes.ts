@@ -65,6 +65,11 @@ export default [
         path: '/authority/datascope/grid',
         component: './Authority/Datascope/GridPreview',
       },
+      // 流转意见独立讨论页：从流程详情/办理页以 instanceId 进入，复用 FlowOpinionPanel。
+      {
+        path: '/workflow/opinion',
+        component: './Workflow/Opinion',
+      },
       // 消息中心：菜单驱动（blade_menu code='message'，path=/message），无需在此静态声明。
       // 入口是顶部消息铃铛（MessageBell → navigate('/message')）。
       // 注：此前访问 /message 报 404 并非缺菜单，而是 blade-system 宕机导致

@@ -8,12 +8,12 @@ import {
 import {
   ProForm,
   ProFormCaptcha,
-  ProFormPassword,
-  ProFormSubmit,
   ProFormText,
 } from '@ant-design/pro-components';
-import { Alert, Checkbox, Link } from 'antd';
+import { Alert, Button, Checkbox, Typography } from 'antd';
 import React, { useState } from 'react';
+
+const Link = Typography.Link;
 import { history, useIntl } from 'umi';
 import styles from './Login.less';
 
@@ -93,7 +93,7 @@ const Register: React.FC = () => {
               prefix={<UserOutlined />}
             />
 
-            <ProFormPassword
+            <ProFormText.Password
               name="password"
               label="密码"
               placeholder="请输入密码"
@@ -110,7 +110,7 @@ const Register: React.FC = () => {
               prefix={<LockOutlined />}
             />
 
-            <ProFormPassword
+            <ProFormText.Password
               name="confirmPassword"
               label="确认密码"
               placeholder="请再次输入密码"
@@ -196,9 +196,9 @@ const Register: React.FC = () => {
               </Checkbox>
             </div>
 
-            <ProFormSubmit block size="large" disabled={!agreeTerms}>
+            <Button type="primary" htmlType="submit" block size="large" disabled={!agreeTerms}>
               注册
-            </ProFormSubmit>
+            </Button>
 
             <div style={{ marginTop: 24, textAlign: 'center' }}>
               <span>已有账号？</span>

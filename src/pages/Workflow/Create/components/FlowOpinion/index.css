@@ -1,0 +1,132 @@
+.wf-opinion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wf-opinion-card {
+  border: 1px solid var(--th-border, #f0f0f0);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--th-bg-container, #fff);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wf-opinion-card:hover {
+  border-color: var(--th-primary-border, #91caff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.wf-opinion-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wf-opinion-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wf-opinion-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--th-text, rgba(0, 0, 0, 0.88));
+}
+
+.wf-opinion-desc {
+  font-size: 12px;
+  color: var(--th-text-tertiary, rgba(0, 0, 0, 0.45));
+}
+
+.wf-opinion-agent {
+  font-size: 12px;
+  color: var(--th-primary, #1677ff);
+}
+
+.wf-opinion-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--th-text-tertiary, rgba(0, 0, 0, 0.45));
+}
+
+.wf-opinion-body {
+  margin: 8px 0 6px 40px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--th-text, rgba(0, 0, 0, 0.88));
+}
+
+.wf-opinion-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.wf-opinion-quote {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--th-primary-border, #91caff);
+  background: var(--th-fill-quaternary, #fafafa);
+  color: var(--th-text-secondary, rgba(0, 0, 0, 0.65));
+}
+
+.wf-opinion-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 4px 40px;
+  font-size: 12px;
+  color: var(--th-text-tertiary, rgba(0, 0, 0, 0.45));
+}
+
+.wf-opinion-receivers {
+  margin-left: 40px;
+  font-size: 12px;
+  color: var(--th-text-tertiary, rgba(0, 0, 0, 0.45));
+}
+
+.wf-opinion-actions {
+  margin-left: 40px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.wf-opinion-card:hover .wf-opinion-actions {
+  opacity: 1;
+}
+
+.wf-opinion-compact-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--th-border, #f0f0f0);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.wf-opinion-compact-row:last-child {
+  border-bottom: none;
+}
+
+.wf-opinion-replies {
+  margin: 8px 0 0 40px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--th-fill-quaternary, #fafafa);
+}
+
+.wf-opinion-reply {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--th-border, #f0f0f0);
+}
+
+.wf-opinion-reply:last-child {
+  border-bottom: none;
+}

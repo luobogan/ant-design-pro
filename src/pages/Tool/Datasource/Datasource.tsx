@@ -3,7 +3,7 @@ import {
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
-  TestTubeOutlined,
+  ToolOutlined,
 } from '@ant-design/icons';
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
@@ -194,7 +194,7 @@ const Datasource: React.FC = () => {
           </Button>
           <Button
             type="text"
-            icon={<TestTubeOutlined />}
+            icon={<ToolOutlined />}
             onClick={() => {
               handleTestConnection(record);
             }}
