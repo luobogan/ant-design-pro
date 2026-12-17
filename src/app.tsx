@@ -917,6 +917,79 @@ const ThemeTokenProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 };
 
 /**
+ * 只持久化「主题相关」字段到用户表。
+ * defaultSettings 里混着 clientId/clientSecret/auth.publicKey/authUrl/reportUrl 等
+ * 系统全局配置，若整份 settings 序列化存库会把密钥写进 blade_user.theme_setting（安全隐患）。
+ * 这里按白名单 pick，避免污染用户主题数据。
+ */
+const THEME_PERSIST_KEYS = [
+  'navTheme', 'colorPrimary', 'layout', 'contentWidth',
+  'fixedHeader', 'fixSiderbar', 'colorWeak', 'splitMenus', 'compact',
+  'headerRender', 'footerRender', 'menuRender', 'menuHeaderRender',
+  'siderMenuType', // 侧边菜单类型(sub/group)：SettingDrawer 用此字段，漏掉会导致改了保存后丢失
+] as const;
+
+/**
+ * 主题抽屉底部操作栏（恢复默认 / 保存主题）。
+ *
+ * <p>必须在 React 组件内用 App.useApp() 取 message 实例，不能用 antd 静态 message：
+ * 动态主题（ConfigProvider）下静态 message 会告警 "Static function can not consume
+ * context like dynamic theme"，且弹层不跟随暗黑/主色。footer 在 SettingDrawer 内渲染，
+ * 处于 ThemeTokenProvider 的 <AntApp> 子树中，可安全拿到上下文 message。</p>
+ */
+const ThemeDrawerFooter: React.FC<{
+  settings: Partial<LayoutSettings> | undefined;
+  setInitialState: (fn: (pre: any) => any) => void;
+}> = ({ settings, setInitialState }) => {
+  const { message } = AntApp.useApp();
+
+  const handleSaveTheme = async () => {
+    if (!settings) return;
+    // 只存主题字段，剔除 clientSecret/auth 等系统配置（BUG-15）
+    const themeOnly: Record<string, any> = {};
+    THEME_PERSIST_KEYS.forEach((k) => {
+      if ((settings as any)[k] !== undefined) themeOnly[k] = (settings as any)[k];
+    });
+    const payload = JSON.stringify(themeOnly);
+    try {
+      const res = await httpRequest('/api/blade-system/user/theme-setting', {
+        method: 'POST',
+        data: { themeSetting: payload },
+      });
+      // 响应形态：umi 包装 { data: ApiResponse }；data 为 boolean 时 pickPayload 会多剥一层，
+      // 直接定位 ApiResponse 的成功标识，兼容「包装对象 / ApiResponse 直出」。
+      const r = res as any;
+      const api = r?.data && typeof r.data === 'object' && r.data.success !== undefined ? r.data : r;
+      if (api?.success) {
+        message.success('主题设置已保存');
+        setInitialState((pre) => ({
+          ...pre,
+          currentUser: pre.currentUser
+            ? { ...pre.currentUser, themeSetting: payload }
+            : pre.currentUser,
+        }));
+      } else {
+        message.error(api?.msg || '主题设置保存失败');
+      }
+    } catch {
+      message.error('主题设置保存失败');
+    }
+  };
+
+  const handleResetTheme = () => {
+    setInitialState((pre) => ({ ...pre, settings: defaultSettings as Partial<LayoutSettings> }));
+    message.success('已恢复默认主题，点击「保存主题」可生效');
+  };
+
+  return (
+    <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
+      <Button onClick={handleResetTheme}>恢复默认</Button>
+      <Button type="primary" onClick={handleSaveTheme}>保存主题</Button>
+    </Space>
+  );
+};
+
+/**
  * 主题令牌 → :root CSS 变量桥接。
  *
  * <p>antd 的 ConfigProvider 只对 React 组件生效；页面自有 CSS 与行内硬编码色
@@ -1007,44 +1080,6 @@ export const layout: RunTimeLayoutConfig = ({
    * 没有 SettingDrawer 消费这个状态，等于点了没动静）。
    */
   const renderShell = (children: React.ReactNode) => {
-    console.log('[MSG-DIAG] childrenRender 执行, currentUser?.userid =', initialState?.currentUser?.userid);
-    // 保存当前用户的主题设置到后端（按用户持久化，登录时随用户信息返回并加载）
-    const handleSaveTheme = async () => {
-      const theme = initialState?.settings;
-      if (!theme) return;
-      try {
-        const res = await httpRequest('/api/blade-system/user/theme-setting', {
-          method: 'POST',
-          data: { themeSetting: JSON.stringify(theme) },
-        });
-        // 响应形态：umi 包装对象 { data: ApiResponse }，ApiResponse = { code, success, data, msg }。
-        // 注意 pickPayload 对 data 为基本类型（本接口 data 为 boolean）会多剥一层，取不到 success，
-        // 这里直接定位 ApiResponse 的成功标识，并兼容「包装对象 / ApiResponse 直出」两种形态。
-        const r = res as any;
-        const api = r?.data && typeof r.data === 'object' && r.data.success !== undefined ? r.data : r;
-        if (api?.success) {
-          message.success('主题设置已保存');
-          setInitialState((pre) => ({
-            ...pre,
-            currentUser: pre.currentUser
-              ? { ...pre.currentUser, themeSetting: JSON.stringify(theme) }
-              : pre.currentUser,
-          }));
-        } else {
-          message.error(api?.msg || '主题设置保存失败');
-        }
-      } catch {
-        message.error('主题设置保存失败');
-      }
-    };
-    // 恢复默认主题（仅本地重置，不自动保存）
-    const handleResetTheme = () => {
-      setInitialState((pre) => ({
-        ...pre,
-        settings: defaultSettings as Partial<LayoutSettings>,
-      }));
-      message.success('已恢复默认主题，点击「保存主题」可生效');
-    };
     return (
       <>
         {children}
@@ -1064,12 +1099,7 @@ export const layout: RunTimeLayoutConfig = ({
               setInitialState((pre) => ({ ...pre, settingDrawerOpen: false }));
             },
             footer: (
-              <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-                <Button onClick={handleResetTheme}>恢复默认</Button>
-                <Button type="primary" onClick={handleSaveTheme}>
-                  保存主题
-                </Button>
-              </Space>
+              <ThemeDrawerFooter settings={initialState?.settings} setInitialState={setInitialState} />
             ),
           }}
           onSettingChange={(settings) => {
@@ -1137,7 +1167,14 @@ export const layout: RunTimeLayoutConfig = ({
     // 顶部导航栏：数据取自后端 /menu/top-menu + /menu/routes?topMenuId=xx，
     // 支持多级下拉、路由跳转，且已按角色/租户权限过滤。
     splitMenus: false,
-    headerContentRender: () => <TopNavMenu />,
+    // 关键：pro-layout 的 TopNavHeader 里 `if (headerContentRender) return headerContentRender(...)`，
+    // 会用它「完全替换」内置的顶部菜单(defaultDom)。TopNavMenu 在「顶部菜单布局(layout=top)」下
+    // 因后端未配 top-menu、降级数据渲染异常而返回 null，导致 top 布局下顶部一个菜单都没有
+    // （用户反馈"顶部菜单布局设置了没效果"）。top 布局必须让 ProLayout 用 menu.request 渲染
+    // 内置横向菜单；mix/side 布局才用自定义 TopNavMenu 做顶部应用导航。
+    headerContentRender: initialState?.settings?.layout === 'top'
+      ? undefined
+      : () => <TopNavMenu />,
     menu: {
       // ⚠️ 必须显式关掉菜单国际化（locale: false）。
       // 本页面的 ProLayout 来自 .umi/plugin-layout/Layout.tsx，它虽然传了
