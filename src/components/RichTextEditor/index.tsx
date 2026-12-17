@@ -38,10 +38,16 @@ export interface OpinionResourceEmbed {
   image?: boolean;
   /** 结构化资源 ID/值，用于正文删除后反向同步角标 */
   resourceId?: string;
+  /** 图片资源初始显示尺寸 */
+  width?: number | string;
+  height?: number | string;
 }
 
 export interface RichTextEditorApi {
   insertResource: (resource: OpinionResourceEmbed) => void;
+  insertResources: (resources: OpinionResourceEmbed[]) => void;
+  removeResources: (resourceIds: (number | string)[]) => void;
+  insertLineBreak: () => void;
 }
 
 let opinionResourceBlotRegistered = false;
@@ -106,7 +112,14 @@ function registerOpinionResourceBlot(ctor: any) {
     static blotName = 'wf-auth-image';
     static tagName = 'IMG';
 
-    static create(value: string | { src?: string; label?: string; kind?: string; resourceId?: string }) {
+    static create(value: string | {
+      src?: string;
+      label?: string;
+      kind?: string;
+      resourceId?: string;
+      width?: number | string;
+      height?: number | string;
+    }) {
       const node = super.create();
       const src = typeof value === 'string' ? value : value?.src || '';
       node.setAttribute('src', src);
@@ -116,6 +129,8 @@ function registerOpinionResourceBlot(ctor: any) {
       if (typeof value === 'object' && value?.resourceId != null) {
         node.setAttribute('data-resource-id', String(value.resourceId));
       }
+      if (typeof value === 'object' && value?.width != null) node.setAttribute('width', String(value.width));
+      if (typeof value === 'object' && value?.height != null) node.setAttribute('height', String(value.height));
       node.setAttribute('contenteditable', 'false');
       return node;
     }
@@ -554,20 +569,92 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     document.addEventListener('click', onToolbarClick, true);
     const unbindDownloads = bindAuthenticatedDownloads(editor.root);
     if (apiRef) {
+      const embedValue = (resource: OpinionResourceEmbed) => (resource.image && resource.url ? {
+        src: resource.url,
+        label: resource.label,
+        kind: resource.kind,
+        resourceId: resource.resourceId,
+        width: resource.width,
+        height: resource.height,
+      } : resource);
+
       apiRef.current = {
         insertResource: (resource) => {
           const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
-          if (resource.image && resource.url) {
-            editor.insertEmbed(range.index, 'wf-auth-image', {
-              src: resource.url,
-              label: resource.label,
-              kind: resource.kind,
-              resourceId: resource.resourceId,
-            }, 'user');
-          } else {
-            editor.insertEmbed(range.index, 'wf-opinion-resource', resource, 'user');
-          }
+          editor.insertEmbed(range.index, resource.image && resource.url ? 'wf-auth-image' : 'wf-opinion-resource', embedValue(resource), 'user');
           hydrateAuthenticatedImages(editor.root);
+          editor.setSelection(range.index + 1, 0, 'user');
+        },
+        insertResources: (resources) => {
+          if (!resources.length) return;
+          // Quill 末尾固定有一个段落换行；新资源必须插到它之前，否则会贴到上一行。
+          let index = Math.max(0, editor.getLength() - 1);
+          // 批量插入时暂停受控回写，多选资源才能稳定分段，不被中间态 value 覆盖。
+          syncingRef.current = true;
+          if (index > 0 && editor.getText(index - 1, 1) !== '\n') {
+            editor.insertText(index, '\n', 'user');
+            index += 1;
+          }
+          resources.forEach((resource, i) => {
+            editor.insertEmbed(index, resource.image && resource.url ? 'wf-auth-image' : 'wf-opinion-resource', embedValue(resource), 'user');
+            index += 1;
+            if (i < resources.length - 1) {
+              editor.insertText(index, '\n', 'user');
+              index += 1;
+            }
+          });
+          syncingRef.current = false;
+          hydrateAuthenticatedImages(editor.root);
+          const next = serializeAuthenticatedHtml(editor.root);
+          lastValueRef.current = next;
+          onChange?.(next);
+          onContentChangeRef.current?.(next);
+          editor.setSelection(index, 0, 'user');
+        },
+        removeResources: (resourceIds) => {
+          if (!resourceIds.length) return;
+          const targets = new Set(resourceIds.map(String));
+          const DeltaCtor: any = (FluentEditor as any).import?.('delta');
+          if (!DeltaCtor) return;
+          const delta = editor.getContents();
+          const removal = new DeltaCtor();
+          let skip = 0;
+          (delta.ops || []).forEach((op: any) => {
+            const insert = op?.insert;
+            const resourceValue = insert && typeof insert === 'object'
+              ? (insert['wf-opinion-resource'] ?? insert['wf-auth-image'])
+              : undefined;
+            const resourceId = resourceValue && resourceValue.resourceId != null
+              ? String(resourceValue.resourceId)
+              : undefined;
+            const matched = resourceId ? targets.has(resourceId) : false;
+            if (matched) {
+              if (skip > 0) {
+                removal.retain(skip);
+                skip = 0;
+              }
+              removal.delete(1);
+            } else if (typeof insert === 'string') {
+              skip += insert.length;
+            } else if (insert && typeof insert === 'object') {
+              skip += 1;
+            } else if (typeof op?.retain === 'number') {
+              skip += op.retain;
+            }
+          });
+          if (!removal.ops.length) return;
+          syncingRef.current = true;
+          editor.updateContents(removal, 'user');
+          syncingRef.current = false;
+          hydrateAuthenticatedImages(editor.root);
+          const next = serializeAuthenticatedHtml(editor.root);
+          lastValueRef.current = next;
+          onChange?.(next);
+          onContentChangeRef.current?.(next);
+        },
+        insertLineBreak: () => {
+          const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
+          editor.insertText(range.index, '\n', 'user');
           editor.setSelection(range.index + 1, 0, 'user');
         },
       };

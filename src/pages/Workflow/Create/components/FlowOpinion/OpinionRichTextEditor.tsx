@@ -85,9 +85,15 @@ const parseResourceIds = (html: string) => {
   });
 
   doc.querySelectorAll<HTMLImageElement>('img[data-auth-src]').forEach((img) => {
-    if (img.getAttribute('data-resource-kind') !== 'signature') return;
+    const kind = img.getAttribute('data-resource-kind');
     const id = img.getAttribute('data-resource-id') || downloadId(img.dataset.authSrc || '');
-    if (id) result.signatureFileId = String(id);
+    if (!id) return;
+    if (kind === 'signature') {
+      result.signatureFileId = String(id);
+    } else if (kind === 'attachment') {
+      result.attachmentIds.push(String(id));
+      result.attachmentNames[String(id)] = img.getAttribute('alt') || `附件 ${String(id).slice(-6)}`;
+    }
   });
   return result;
 };
@@ -117,7 +123,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
   resource,
   onResourceChange,
   placeholder,
-  height = 140,
+  height = 220,
   disabled = false,
 }) => {
   const editorApiRef = useRef<RichTextEditorApi | null>(null);
@@ -126,7 +132,8 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
   resourceRef.current = resource || {};
 
   const insertResources = useCallback((items: OpinionResourceEmbed[]) => {
-    items.forEach((item) => editorApiRef.current?.insertResource(item));
+    // 批量插入并分段，避免受控 value 中间态覆盖后一个资源块。
+    editorApiRef.current?.insertResources(items);
   }, []);
 
   const clearResources = useCallback(() => {
@@ -154,7 +161,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
     if (sameResourceState(current, next)) return;
     prevResourceRef.current = next;
     resourceRef.current = next;
-    const { attachmentNames: _attachmentNames, ...submitted } = next;
+    const { attachmentNames: _attachmentNames, attachmentImages: _attachmentImages, ...submitted } = next;
     onResourceChange(submitted);
   }, [onResourceChange]);
 
@@ -163,19 +170,43 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
     prevResourceRef.current = next;
     resourceRef.current = next;
     // attachmentNames 仅用于生成正文资源块，不提交给后端资源 DTO。
-    const { attachmentNames: _attachmentNames, ...submitted } = next;
+    const { attachmentNames: _attachmentNames, attachmentImages: _attachmentImages, ...submitted } = next;
     onResourceChange(submitted);
+
+    const removedIds: string[] = [];
+    addedIds(prev.attachmentIds || [], next.attachmentIds || []).forEach((id) => removedIds.push(String(id)));
+    addedIds(prev.docIds || [], next.docIds || []).forEach((id) => removedIds.push(String(id)));
+    addedIds(prev.relatedInstIds || [], next.relatedInstIds || []).forEach((id) => removedIds.push(String(id)));
+    if (prev.speechAttachment && !next.speechAttachment) removedIds.push(String(prev.speechAttachment));
+    if (prev.remarkLocation && !next.remarkLocation) removedIds.push(String(prev.remarkLocation));
+    if (prev.signatureFileId && !next.signatureFileId) removedIds.push(String(prev.signatureFileId));
+    if ((prev.sealId || prev.sealImg) && !(next.sealId || next.sealImg)) {
+      removedIds.push(String(prev.sealId || prev.sealImg));
+    }
+    editorApiRef.current?.removeResources(removedIds);
 
     const items: OpinionResourceEmbed[] = [];
     addedIds(next.attachmentIds || [], prev.attachmentIds || []).forEach((id) => {
       const label = next.attachmentNames?.[String(id)] || `附件 ${String(id).slice(-6)}`;
-      items.push({
-        kind: 'attachment',
-        label,
-        // E9 口径：文件名点击进入文档预览页，下载是文档预览页里的独立按钮。
-        url: buildResourcePreviewUrl(id, label),
-        resourceId: String(id),
-      });
+      if (next.attachmentImages?.[String(id)]) {
+        items.push({
+          kind: 'attachment',
+          label,
+          // 图片附件直接在正文显示缩略图，仍需鉴权读取。
+          url: buildDownloadUrl(id),
+          image: true,
+          resourceId: String(id),
+          width: 180,
+        });
+      } else {
+        items.push({
+          kind: 'attachment',
+          label,
+          // E9 口径：文件名点击进入文档预览页，下载是文档预览页里的独立按钮。
+          url: buildResourcePreviewUrl(id, label),
+          resourceId: String(id),
+        });
+      }
     });
 
     const nextDocs = addedIds(next.docIds || [], prev.docIds || []);
@@ -229,6 +260,8 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
       url: buildDownloadUrl(next.signatureFileId),
       image: true,
       resourceId: String(next.signatureFileId),
+      // 签名默认小图插入，仍可拖动手柄缩放。
+      width: 120,
     });
     if ((!prev.sealId && next.sealId) || (!prev.sealImg && next.sealImg)) {
       const sealValue = next.sealId || next.sealImg;

@@ -909,7 +909,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
     <div id="start-flow-opinion" style={{ margin: '14px 0 4px' }}>
       <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
       <OpinionRichTextEditor
-        height={140}
+        height={220}
         value={opinion}
         onChange={setOpinion}
         resource={opinionResource}

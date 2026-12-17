@@ -56,14 +56,21 @@ const OpinionResourceToolbar: React.FC<OpinionResourceToolbarProps> = ({ value, 
       try {
         const ids: string[] = [];
         const names: Record<string, string> = { ...(value.attachmentNames || {}) };
+        const images: Record<string, boolean> = { ...(value.attachmentImages || {}) };
         for (const file of files) {
           const result = await uploadFile(file, { dir: 'opinion' }, OPINION_FILE_SERVICE);
           if (result?.id == null) throw new Error('上传结果缺少文件ID');
           const id = String(result.id);
           ids.push(id);
           names[id] = result.filename || file.name;
+          const contentType = String((result as any)?.contentType || file.type || '');
+          images[id] = contentType.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(names[id]);
         }
-        patch({ attachmentIds: [...(value.attachmentIds || []), ...ids], attachmentNames: names });
+        patch({
+          attachmentIds: [...(value.attachmentIds || []), ...ids],
+          attachmentNames: names,
+          attachmentImages: images,
+        });
         message.success('附件上传成功');
       } catch (error: any) {
         message.error(error?.message || '附件上传失败');

@@ -13,6 +13,8 @@ export interface OpinionResourcePayload {
   attachmentIds?: (number | string)[];
   /** 仅前端使用：文件ID → 上传时的原始文件名，不提交后端 */
   attachmentNames?: Record<string, string>;
+  /** 仅前端使用：图片附件在正文中直接显示图片 */
+  attachmentImages?: Record<string, boolean>;
   docIds?: (number | string)[];
   relatedInstIds?: (number | string)[];
   speechAttachment?: string;

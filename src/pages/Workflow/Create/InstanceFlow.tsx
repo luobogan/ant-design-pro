@@ -1886,7 +1886,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                         {/* 签字意见统一用富文本（与系统其余审批入口一致） */}
                         {!pkg?.opinionHideInput && (
                           <OpinionRichTextEditor
-                            height={140}
+                            height={220}
                             value={opinion}
                             onChange={setOpinion}
                             resource={opinionResource}
