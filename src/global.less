@@ -65,6 +65,40 @@ body,
   display: none;
 }
 
+/* ==================== 左侧菜单热区优化 ====================
+ * 问题：pro-components 默认给菜单项 marginBlock:4px，相邻项间留 4px 缝隙，
+ *   鼠标斜向移动经过缝隙时会滑出热区导致 hover 菜单意外关闭/误触；
+ *   且菜单项高度 40px < 44px 触控标准、可点范围未覆盖视觉外沿。
+ * 处理：
+ *   1) margin-block:0 消除缝隙，相邻项热区无缝衔接；
+ *   2) min-height:44 抬高热区到触控标准；
+ *   3) ::before 伪元素向上/下各外扩 2px（共 44px 覆盖），让可点范围比视觉大一圈，
+ *      相邻项外扩区相互重叠衔接，消除缝隙误触。
+ * 仅作用于左侧 sider 的 inline 菜单，不影响顶部横向菜单（其 popup 已有安全三角）。
+ */
+.ant-pro-sider {
+  .ant-menu-inline {
+    .ant-menu-item,
+    .ant-menu-submenu > .ant-menu-submenu-title {
+      margin-block: 0 !important;
+      min-height: 44px !important;
+      height: auto !important;
+      position: relative;
+
+      /* 热区外扩：盖住原 4px 缝隙并与相邻项重叠 */
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: -2px;
+        bottom: -2px;
+        z-index: 0;
+      }
+    }
+  }
+}
+
 canvas {
   display: block;
 }
