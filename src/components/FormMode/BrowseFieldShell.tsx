@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
 import { AutoComplete, Button, Tooltip } from 'antd';
 import { splitIds } from './personOrg';
@@ -60,6 +60,10 @@ const BrowseFieldShell: React.FC<BrowseFieldShellProps> = ({
   const [searchFocused, setSearchFocused] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const searchRef = useRef<any>(null);
+  const blurTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+  }, []);
   const locked = disabled || readOnly;
   const itemMap = new Map(items.map((item) => [item.id, item]));
 
@@ -185,6 +189,8 @@ const BrowseFieldShell: React.FC<BrowseFieldShellProps> = ({
         onSearch={onSearchTextChange}
         onChange={(v) => onSearchTextChange(v ?? '')}
         onSelect={(id) => {
+          if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+          blurTimerRef.current = null;
           onSelect(String(id));
           onSearchTextChange('');
           searchRef.current?.focus?.();
@@ -192,14 +198,21 @@ const BrowseFieldShell: React.FC<BrowseFieldShellProps> = ({
         onFocus={() => setSearchFocused(true)}
         onBlur={() => {
           setSearchFocused(false);
-          // 输入了但未选中任何候选，失焦即丢弃这次输入
-          if (searchText.trim()) onSearchTextChange('');
+          // 失焦延迟清空：点击候选时 input 会先失焦，立即清空会让下拉在 onSelect 前卸载。
+          if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+          blurTimerRef.current = window.setTimeout(() => {
+            if (searchText.trim()) onSearchTextChange('');
+            blurTimerRef.current = null;
+          }, 200);
         }}
         placeholder={ids.length ? '' : (placeholder || (multiple ? `${searchPlaceholder}（可多选）` : searchPlaceholder))}
         disabled={locked}
         loading={loading}
         filterOption={false}
         popupMatchSelectWidth={false}
+        getPopupContainer={(trigger) =>
+          (trigger.closest('.ant-popover-inner') as HTMLElement | null) || document.body
+        }
         variant="borderless"
         style={{ flex: '1 1 auto', minWidth: searchText || searchFocused ? 100 : 24, padding: 0 }}
         notFoundContent={emptyText}

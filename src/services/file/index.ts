@@ -71,7 +71,7 @@ export function serializeAuthenticatedHtml(root: HTMLElement | null): string {
   return clone.innerHTML;
 }
 
-/** 资源块链接点击时按 E9 口径跳文档预览；下载是预览页内的独立按钮。 */
+/** 附件链接点击跳文档预览；正文图片只内嵌显示，不接管点击。 */
 export function bindAuthenticatedDownloads(root: HTMLElement | null): () => void {
   if (!root) return () => undefined;
   const onClick = (e: MouseEvent) => {
@@ -121,10 +121,19 @@ export const buildResourcePreviewUrl = (fileId: number | string, fileName?: stri
   return `/docengine/editor?${params.toString()}`;
 };
 
-/** 从资源下载 URL 中提取 fileId，兼容历史富文本资源块。 */
+/** 从资源下载/预览 URL 中提取 fileId，兼容历史富文本资源块和新的 doc 预览链接。 */
 export const fileIdFromDownloadUrl = (url: string): string | null => {
-  const match = url.match(/\/file\/download\/(\d+)/);
-  return match?.[1] || null;
+  const direct = url.match(/\/file\/download\/(\d+)/);
+  if (direct) return direct[1];
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.pathname === '/docengine/editor' && parsed.searchParams.get('source') === 'resource') {
+      return parsed.searchParams.get('fileId');
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
 };
 
 /**

@@ -21,6 +21,90 @@ interface OpinionRichTextEditorProps {
 const addedIds = (next: any[] = [], prev: any[] = []) =>
   next.filter((id) => !prev.some((old) => String(old) === String(id)));
 
+/** 从正文 HTML 反推当前仍存在的结构化资源，支持手动删除/全选删除资源块。 */
+const parseResourceIds = (html: string) => {
+  const doc = new DOMParser().parseFromString(html || '', 'text/html');
+  const result: {
+    attachmentIds: string[];
+    attachmentNames: Record<string, string>;
+    docIds: string[];
+    relatedInstIds: string[];
+    speechAttachment?: string;
+    remarkLocation?: string;
+    signatureFileId?: string;
+    sealId?: string;
+    sealImg?: string;
+  } = { attachmentIds: [], attachmentNames: {}, docIds: [], relatedInstIds: [] };
+
+  const query = (url: string | undefined, key: string) => {
+    if (!url) return undefined;
+    try {
+      return new URL(url, window.location.origin).searchParams.get(key) || undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const downloadId = (url?: string) => {
+    if (!url) return undefined;
+    const match = url.match(/\/file\/download\/(\d+)/);
+    return match?.[1] || query(url, 'fileId');
+  };
+
+  doc.querySelectorAll<HTMLElement>('.wf-rich-resource').forEach((node) => {
+    let item: OpinionResourceEmbed | undefined;
+    try {
+      item = JSON.parse(node.getAttribute('data-resource') || '{}') as OpinionResourceEmbed;
+    } catch {
+      item = undefined;
+    }
+    const kind = item?.kind || node.getAttribute('data-kind');
+    const id = item?.resourceId || node.getAttribute('data-resource-id') || '';
+    const url = item?.url || node.getAttribute('data-url') || undefined;
+    const label = item?.label || node.getAttribute('data-label') || '';
+    if (kind === 'attachment') {
+      const fileId = id || downloadId(url);
+      if (fileId) {
+        result.attachmentIds.push(String(fileId));
+        result.attachmentNames[String(fileId)] = label;
+      }
+    } else if (kind === 'doc') {
+      const docId = id || query(url, 'docId');
+      if (docId) result.docIds.push(String(docId));
+    } else if (kind === 'flow') {
+      const instanceId = id || query(url, 'instanceId');
+      if (instanceId) result.relatedInstIds.push(String(instanceId));
+    } else if (kind === 'voice') {
+      const fileId = id || downloadId(url);
+      if (fileId) result.speechAttachment = String(fileId);
+    } else if (kind === 'location') {
+      result.remarkLocation = id || label.replace(/^位置：/, '');
+    } else if (kind === 'seal') {
+      if (id.startsWith('http')) result.sealImg = id;
+      else if (id) result.sealId = id;
+    }
+  });
+
+  doc.querySelectorAll<HTMLImageElement>('img[data-auth-src]').forEach((img) => {
+    if (img.getAttribute('data-resource-kind') !== 'signature') return;
+    const id = img.getAttribute('data-resource-id') || downloadId(img.dataset.authSrc || '');
+    if (id) result.signatureFileId = String(id);
+  });
+  return result;
+};
+
+const sameIds = (a: any[] = [], b: any[] = []) =>
+  a.length === b.length && a.every((id, i) => String(id) === String(b[i]));
+
+const sameResourceState = (a: OpinionResourcePayload, b: OpinionResourcePayload) =>
+  sameIds(a.attachmentIds, b.attachmentIds)
+  && sameIds(a.docIds, b.docIds)
+  && sameIds(a.relatedInstIds, b.relatedInstIds)
+  && String(a.speechAttachment || '') === String(b.speechAttachment || '')
+  && String(a.remarkLocation || '') === String(b.remarkLocation || '')
+  && String(a.signatureFileId || '') === String(b.signatureFileId || '')
+  && String(a.sealId || '') === String(b.sealId || '')
+  && String(a.sealImg || '') === String(b.sealImg || '');
+
 /**
  * 签字意见富文本编辑器（工具栏版）
  *
@@ -38,14 +122,46 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
 }) => {
   const editorApiRef = useRef<RichTextEditorApi | null>(null);
   const prevResourceRef = useRef<OpinionResourcePayload>(resource || {});
+  const resourceRef = useRef<OpinionResourcePayload>(resource || {});
+  resourceRef.current = resource || {};
 
   const insertResources = useCallback((items: OpinionResourceEmbed[]) => {
     items.forEach((item) => editorApiRef.current?.insertResource(item));
   }, []);
 
+  const clearResources = useCallback(() => {
+    prevResourceRef.current = {};
+    resourceRef.current = {};
+    onResourceChange({});
+  }, [onResourceChange]);
+
+  /** 用户在正文里删掉资源块（全选删除/逐个删除）时，同步清理结构化资源和角标。 */
+  const handleContentChange = useCallback((html: string) => {
+    const parsed = parseResourceIds(html);
+    const current = resourceRef.current || {};
+    const next: OpinionResourcePayload = {
+      ...current,
+      attachmentIds: parsed.attachmentIds.length ? parsed.attachmentIds : undefined,
+      attachmentNames: parsed.attachmentIds.length ? parsed.attachmentNames : undefined,
+      docIds: parsed.docIds.length ? parsed.docIds : undefined,
+      relatedInstIds: parsed.relatedInstIds.length ? parsed.relatedInstIds : undefined,
+      speechAttachment: parsed.speechAttachment,
+      remarkLocation: parsed.remarkLocation,
+      signatureFileId: parsed.signatureFileId,
+      sealId: parsed.sealId,
+      sealImg: parsed.sealImg,
+    };
+    if (sameResourceState(current, next)) return;
+    prevResourceRef.current = next;
+    resourceRef.current = next;
+    const { attachmentNames: _attachmentNames, ...submitted } = next;
+    onResourceChange(submitted);
+  }, [onResourceChange]);
+
   const handleResourceChange = useCallback(async (next: OpinionResourcePayload) => {
     const prev = prevResourceRef.current || {};
     prevResourceRef.current = next;
+    resourceRef.current = next;
     // attachmentNames 仅用于生成正文资源块，不提交给后端资源 DTO。
     const { attachmentNames: _attachmentNames, ...submitted } = next;
     onResourceChange(submitted);
@@ -58,6 +174,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
         label,
         // E9 口径：文件名点击进入文档预览页，下载是文档预览页里的独立按钮。
         url: buildResourcePreviewUrl(id, label),
+        resourceId: String(id),
       });
     });
 
@@ -68,6 +185,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
         kind: 'doc',
         label: `相关文档：${n.name || n.id}`,
         url: `/docengine/detail?docId=${nextDocs[i]}`,
+        resourceId: String(nextDocs[i]),
       }));
     }
 
@@ -89,6 +207,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
         url: info.defId
           ? `/workflow/create/start?defId=${info.defId}&mode=instance&instanceId=${info.id}`
           : undefined,
+        resourceId: String(info.id),
       }));
     }
 
@@ -96,17 +215,20 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
       kind: 'voice',
       label: `语音意见 ${String(next.speechAttachment).slice(-6)}`,
       url: buildDownloadUrl(next.speechAttachment),
+      resourceId: String(next.speechAttachment),
     });
     if (prev.remarkLocation !== next.remarkLocation && next.remarkLocation) items.push({
       kind: 'location',
       label: `位置：${next.remarkLocation}`,
       url: `https://uri.amap.com/marker?position=${encodeURIComponent(String(next.remarkLocation).split(',').reverse().join(','))}`,
+      resourceId: String(next.remarkLocation),
     });
     if (!prev.signatureFileId && next.signatureFileId) items.push({
       kind: 'signature',
       label: '手写签名',
       url: buildDownloadUrl(next.signatureFileId),
       image: true,
+      resourceId: String(next.signatureFileId),
     });
     if ((!prev.sealId && next.sealId) || (!prev.sealImg && next.sealImg)) {
       const sealValue = next.sealId || next.sealImg;
@@ -114,6 +236,7 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
         kind: 'seal',
         label: `电子签章 ${String(sealValue).slice(-6)}`,
         url: String(sealValue).startsWith('http') ? String(sealValue) : undefined,
+        resourceId: String(sealValue),
       });
     }
 
@@ -129,6 +252,8 @@ const OpinionRichTextEditor: React.FC<OpinionRichTextEditorProps> = ({
         onChange={onChange}
         placeholder={placeholder}
         apiRef={editorApiRef}
+        onClearResources={clearResources}
+        onContentChange={handleContentChange}
       />
       <OpinionResourceToolbar value={resource} onChange={handleResourceChange} />
     </div>

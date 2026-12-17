@@ -6,6 +6,7 @@ import { message } from 'antd';
 import { getTenantId, getToken } from '@/utils/authority';
 import {
   bindAuthenticatedDownloads,
+  buildDownloadUrl,
   buildResourcePreviewUrl,
   DEFAULT_FILE_SERVICE,
   hydrateAuthenticatedImages,
@@ -24,13 +25,19 @@ interface RichTextEditorProps {
   docId?: number | string;
   /** 暴露给业务层的插入接口：用于插入不可编辑的意见资源块 */
   apiRef?: React.RefObject<RichTextEditorApi | null>;
+  /** clean/清空按钮点击时同步清空业务资源状态 */
+  onClearResources?: () => void;
+  /** 正文变化（含手动删除资源块）后回传稳定 HTML，供业务层反向同步资源状态 */
+  onContentChange?: (html: string) => void;
 }
 
 export interface OpinionResourceEmbed {
-  kind: 'attachment' | 'doc' | 'flow' | 'voice' | 'location' | 'signature' | 'seal';
+  kind: 'attachment' | 'image' | 'doc' | 'flow' | 'voice' | 'location' | 'signature' | 'seal';
   label: string;
   url?: string;
   image?: boolean;
+  /** 结构化资源 ID/值，用于正文删除后反向同步角标 */
+  resourceId?: string;
 }
 
 export interface RichTextEditorApi {
@@ -58,6 +65,7 @@ function registerOpinionResourceBlot(ctor: any) {
       node.setAttribute('data-label', data.label || '资源');
       node.setAttribute('data-url', data.url || '');
       node.setAttribute('data-image', data.image ? '1' : '0');
+      if (data.resourceId != null) node.setAttribute('data-resource-id', String(data.resourceId));
       node.setAttribute('data-resource', JSON.stringify(data));
       if (data.image && data.url) {
         const img = document.createElement('img');
@@ -88,13 +96,56 @@ function registerOpinionResourceBlot(ctor: any) {
           label: node.getAttribute('data-label') || node.textContent || '资源',
           url: node.getAttribute('data-url') || undefined,
           image: node.getAttribute('data-image') === '1',
+          resourceId: node.getAttribute('data-resource-id') || undefined,
         };
       }
     }
   }
 
+  class AuthImageBlot extends EmbedBlot {
+    static blotName = 'wf-auth-image';
+    static tagName = 'IMG';
+
+    static create(value: string | { src?: string; label?: string; kind?: string; resourceId?: string }) {
+      const node = super.create();
+      const src = typeof value === 'string' ? value : value?.src || '';
+      node.setAttribute('src', src);
+      node.setAttribute('data-auth-src', src);
+      if (typeof value === 'object' && value?.label) node.setAttribute('alt', value.label);
+      if (typeof value === 'object' && value?.kind) node.setAttribute('data-resource-kind', value.kind);
+      if (typeof value === 'object' && value?.resourceId != null) {
+        node.setAttribute('data-resource-id', String(value.resourceId));
+      }
+      node.setAttribute('contenteditable', 'false');
+      return node;
+    }
+
+    static value(node: HTMLElement): string {
+      return node.getAttribute('data-auth-src') || node.getAttribute('src') || '';
+    }
+
+    static formats(node: HTMLElement) {
+      const result: Record<string, string> = {};
+      ['width', 'height', 'alt'].forEach((name) => {
+        const value = node.getAttribute(name);
+        if (value) result[name] = value;
+      });
+      return result;
+    }
+
+    format(name: string, value: any) {
+      if (name === 'width' || name === 'height' || name === 'alt') {
+        if (value) this.domNode.setAttribute(name, String(value));
+        else this.domNode.removeAttribute(name);
+        return;
+      }
+      super.format(name, value);
+    }
+  }
+
   // dev 热更新/多实例加载时必须覆盖旧注册，否则会留下无法创建的旧 blot。
   ctor.register('formats/wf-opinion-resource', OpinionResourceBlot, true);
+  ctor.register('formats/wf-auth-image', AuthImageBlot, true);
   opinionResourceBlotRegistered = true;
 }
 
@@ -185,10 +236,16 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   compact = false,
   docId,
   apiRef,
+  onClearResources,
+  onContentChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<FluentEditor | null>(null);
   const lastValueRef = useRef<string>(value || '');
+  const onClearResourcesRef = useRef(onClearResources);
+  onClearResourcesRef.current = onClearResources;
+  const onContentChangeRef = useRef(onContentChange);
+  onContentChangeRef.current = onContentChange;
   // 程序化 setHTML 时置位，避免触发多余 onChange（防止受控回环）
   const syncingRef = useRef<boolean>(false);
 
@@ -196,7 +253,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     if (!containerRef.current) return;
     let editor: FluentEditor;
 
-    // 图片上传：复用现有 /api/blade-mall/admin/upload/image + 鉴权头
+    // 图片上传：业务富文本走 resource；公文正文（docId）保留 doc 附件链路
     const imageHandler = () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -204,12 +261,26 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
-        const formData = new FormData();
-        formData.append('file', file);
-        const token = getToken() || '';
-        const tenantId = getTenantId() || '000000';
+        const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
         try {
-          const res = await fetch(`/api/blade-doc/doc/attach/upload?docId=${docId ?? ''}&docFileType=3`, {
+          if (docId === undefined || docId === null || String(docId).trim() === '') {
+            const result = await uploadFile(file, { dir: 'rich-text-image', comefrom: 'rich-text' }, DEFAULT_FILE_SERVICE);
+            if (!result?.id) throw new Error('上传结果缺少文件ID');
+            const url = buildDownloadUrl(result.id, DEFAULT_FILE_SERVICE);
+            editor.insertEmbed(range.index, 'wf-auth-image', {
+              src: url,
+              label: result.filename || file.name,
+            }, 'user');
+            hydrateAuthenticatedImages(editor.root);
+            editor.setSelection(range.index + 1, 0, 'user');
+            message.success('上传成功');
+            return;
+          }
+          const formData = new FormData();
+          formData.append('file', file);
+          const token = getToken() || '';
+          const tenantId = getTenantId() || '000000';
+          const res = await fetch(`/api/blade-doc/doc/attach/upload?docId=${docId}&docFileType=3`, {
             method: 'POST',
             headers: {
               Authorization: 'Basic c2FiZXI6c2FiZXJfc2VjcmV0',
@@ -220,9 +291,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
           });
           const result = await res.json();
           if (result.success && result.data) {
-            // 统一附件上传：图片作为文档附件(imagefile)，下载走 /api/blade-doc/file/download/{fileId}
             const fileUrl = result.data.ossFileUrl || `/api/blade-doc/file/download/${result.data.fileId}`;
-            const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
             editor.insertEmbed(range.index, 'image', fileUrl, 'user');
             editor.setSelection(range.index + 1, 'user');
           } else {
@@ -471,16 +540,75 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       },
     });
     editorRef.current = editor;
+    // FluentEditor 的 clean 按钮由内部模块接管，自定义 handlers.clean 未必生效。
+    // toolbar 是编辑器容器的兄弟节点；React StrictMode 会重挂，document 捕获监听可避免绑到旧父节点。
+    const onToolbarClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const button = target?.closest('button.ql-clean') as HTMLElement | null;
+      if (!button) return;
+      const current = containerRef.current;
+      // 只处理当前编辑器所在容器的同级工具栏；多实例时不会互相串扰。
+      if (!current?.parentElement?.contains(button)) return;
+      cleanHandler();
+    };
+    document.addEventListener('click', onToolbarClick, true);
     const unbindDownloads = bindAuthenticatedDownloads(editor.root);
     if (apiRef) {
       apiRef.current = {
         insertResource: (resource) => {
           const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
-          editor.insertEmbed(range.index, 'wf-opinion-resource', resource, 'user');
+          if (resource.image && resource.url) {
+            editor.insertEmbed(range.index, 'wf-auth-image', {
+              src: resource.url,
+              label: resource.label,
+              kind: resource.kind,
+              resourceId: resource.resourceId,
+            }, 'user');
+          } else {
+            editor.insertEmbed(range.index, 'wf-opinion-resource', resource, 'user');
+          }
           hydrateAuthenticatedImages(editor.root);
           editor.setSelection(range.index + 1, 0, 'user');
         },
       };
+    }
+
+    // clean 默认只清格式；意见资源块是原子 blot，必须显式删除并同步清空业务资源。
+    // 用函数声明确保在编辑器构造时 handler 已可用。
+    function cleanHandler() {
+      const range = editor.getSelection();
+      if (range) editor.removeFormat(range.index, range.length, 'user');
+
+      // Quill 2 的 DOM node → index 辅助在此版本不可用（blot.offset is not a function），
+      // 直接按 Delta 删除 wf-opinion-resource embed，避免依赖 DOM 索引。
+      const DeltaCtor: any = (FluentEditor as any).import?.('delta');
+      if (DeltaCtor) {
+        const delta = editor.getContents();
+        const removal = new DeltaCtor();
+        let skip = 0;
+        (delta.ops || []).forEach((op: any) => {
+          const insert = op?.insert;
+          const isResource = insert && typeof insert === 'object'
+            && (Object.prototype.hasOwnProperty.call(insert, 'wf-opinion-resource')
+              || Object.prototype.hasOwnProperty.call(insert, 'wf-auth-image'));
+          if (isResource) {
+            if (skip > 0) {
+              removal.retain(skip);
+              skip = 0;
+            }
+            removal.delete(1);
+          } else if (typeof insert === 'string') {
+            skip += insert.length;
+          } else if (insert && typeof insert === 'object') {
+            skip += 1;
+          } else if (typeof op?.retain === 'number') {
+            skip += op.retain;
+          }
+        });
+        if (removal.ops.length) editor.updateContents(removal, 'user');
+      }
+      onClearResourcesRef.current?.();
+      hydrateAuthenticatedImages(editor.root);
     }
 
     // 工具栏按钮中文悬停提示（按 ql-* class 加 title）
@@ -588,8 +716,9 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         document.removeEventListener('mouseup', onUp);
         dragging = false;
         syncModel();
-        lastValueRef.current = editor.root.innerHTML;
-        if (typeof onChange === 'function') onChange(editor.root.innerHTML);
+        const next = serializeAuthenticatedHtml(editor.root);
+        lastValueRef.current = next;
+        if (typeof onChange === 'function') onChange(next);
         hideHandle();
       };
       document.addEventListener('mousemove', onMove);
@@ -630,27 +759,32 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       currentImg = img;
       ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'].forEach((k) => makeHandle(img, k));
     };
-    // 悬停图片才显示缩放手柄，移开延迟隐藏（不常驻，避免图片外总套着框）
+    // FluentEditor 的图片工具条会盖在图片上，mouseover 目标可能是工具条按钮；
+    // 从鼠标坐标下穿透找到图片，既保留工具条按钮，也不影响自定义缩放手柄。
+    const imageAt = (ev: MouseEvent): HTMLImageElement | null => {
+      const stack = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const img = stack.find((el) => el.tagName === 'IMG' && editor.root.contains(el));
+      return (img as HTMLImageElement) || null;
+    };
+    // 图片工具条是 editor.root 的兄弟节点且会覆盖图片，必须在 document 上按坐标识别。
     const onImgOver = (ev: MouseEvent) => {
-      const t = ev.target as HTMLElement;
-      if (t && t.tagName === 'IMG') {
+      const img = imageAt(ev);
+      if (img) {
         cancelHide();
-        showHandle(t as HTMLImageElement);
+        if (currentImg !== img) showHandle(img);
       }
     };
     const onImgOut = (ev: MouseEvent) => {
-      const t = ev.target as HTMLElement;
-      if (t && t.tagName === 'IMG') {
-        cancelHide();
-        hideTimer = setTimeout(() => {
-          if (dragging) return;
-          if (handles.some((h) => h.matches(':hover'))) return;
-          hideHandle();
-        }, 250);
-      }
+      if (imageAt(ev)) return;
+      cancelHide();
+      hideTimer = setTimeout(() => {
+        if (dragging) return;
+        if (handles.some((h) => h.matches(':hover'))) return;
+        hideHandle();
+      }, 250);
     };
-    editor.root.addEventListener('mouseover', onImgOver);
-    editor.root.addEventListener('mouseout', onImgOut);
+    document.addEventListener('mousemove', onImgOver);
+    document.addEventListener('mouseout', onImgOut);
     // contenteditable 里点 <a> 默认只定位光标、不跳转；这里手动打开（附件/插入的链接点击可跳预览）
     const onLinkClick = (ev: MouseEvent) => {
       const t = ev.target as HTMLElement;
@@ -737,13 +871,15 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       const next = serializeAuthenticatedHtml(editor.root);
       lastValueRef.current = next;
       onChange?.(next);
+      onContentChangeRef.current?.(next);
     });
 
     return () => {
+      document.removeEventListener('click', onToolbarClick, true);
       unbindDownloads();
       editor.off('text-change');
-      editor.root.removeEventListener('mouseover', onImgOver);
-      editor.root.removeEventListener('mouseout', onImgOut);
+      document.removeEventListener('mousemove', onImgOver);
+      document.removeEventListener('mouseout', onImgOut);
       editor.root.removeEventListener('click', onLinkClick);
       editor.root.removeEventListener('mousemove', onTableMove);
       editor.root.removeEventListener('mousedown', onTableDown);
