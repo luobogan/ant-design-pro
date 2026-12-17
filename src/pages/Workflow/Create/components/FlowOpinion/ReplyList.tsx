@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Button, Space, Tag } from 'antd';
 import { LikeOutlined, MessageOutlined, PushpinOutlined, StarOutlined } from '@ant-design/icons';
-import { buildDownloadUrl } from '@/services/file';
 import SafeRichTextView from './SafeRichTextView';
+import ResourceBar from './ResourceBar';
 import { ReactionKind, replyPageKey, ReplyPageState, ReplyTarget } from './types';
 
 interface ReplyListProps {
@@ -16,6 +16,7 @@ interface ReplyListProps {
   parentReplyId?: number;
   level?: number;
   pages?: Record<string, ReplyPageState>;
+  showResource?: (key: string) => boolean;
 }
 
 const ReplyList: React.FC<ReplyListProps> = ({
@@ -29,6 +30,7 @@ const ReplyList: React.FC<ReplyListProps> = ({
   parentReplyId,
   level = 0,
   pages = {},
+  showResource = () => true,
 }) => {
   const [expandedChildren, setExpandedChildren] = useState<Record<string, boolean>>({});
   if (!logUuid || !expanded) return null;
@@ -68,15 +70,7 @@ const ReplyList: React.FC<ReplyListProps> = ({
                 {reply.forwardUserIds?.length ? ` 转发 ${reply.forwardUserIds.length} 人` : ''}
               </div>
             ) : null}
-            {reply.attachmentIds?.length ? (
-              <div style={{ fontSize: 12, marginTop: 2 }}>
-                {reply.attachmentIds.map((id: any) => (
-                  <a key={String(id)} href={buildDownloadUrl(id)} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>
-                    附件 {String(id)}
-                  </a>
-                ))}
-              </div>
-            ) : null}
+            <ResourceBar item={reply} showResource={showResource} />
             <Space size={0} wrap>
               <Button type="link" size="small" icon={<MessageOutlined />} onClick={() => onReply?.({
                 logUuid,

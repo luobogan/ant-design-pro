@@ -170,6 +170,7 @@ const OpinionCard: React.FC<OpinionCardProps> = ({
         onReply={(target) => onReplyTo(target.logUuid, target.parentReplyId || 0)}
         reactionState={reactionState}
         doReaction={doReaction}
+        showResource={showResource}
       />
     </div>
   );

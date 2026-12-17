@@ -1,13 +1,20 @@
-import React from 'react';
+import React, { forwardRef, useImperativeHandle } from 'react';
 import { Button, Space, Tag, message } from 'antd';
 import { EnvironmentOutlined } from '@ant-design/icons';
+
+export interface LocationPickerFieldHandle {
+  locate: () => void;
+}
 
 interface LocationPickerFieldProps {
   value?: string;
   onChange: (value?: string) => void;
 }
 
-const LocationPickerField: React.FC<LocationPickerFieldProps> = ({ value, onChange }) => {
+const LocationPickerField = forwardRef<LocationPickerFieldHandle, LocationPickerFieldProps>(({
+  value,
+  onChange,
+}, ref) => {
   const locate = () => {
     if (!navigator.geolocation) {
       message.error('当前浏览器不支持定位');
@@ -24,6 +31,8 @@ const LocationPickerField: React.FC<LocationPickerFieldProps> = ({ value, onChan
       { enableHighAccuracy: true, timeout: 10000 },
     );
   };
+
+  useImperativeHandle(ref, () => ({ locate }));
 
   return (
     <Space wrap size={4}>
@@ -43,6 +52,8 @@ const LocationPickerField: React.FC<LocationPickerFieldProps> = ({ value, onChan
       ) : null}
     </Space>
   );
-};
+});
+
+LocationPickerField.displayName = 'LocationPickerField';
 
 export default React.memo(LocationPickerField);

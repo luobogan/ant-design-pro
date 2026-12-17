@@ -22,7 +22,7 @@ import {
 import { DeploymentUnitOutlined, EllipsisOutlined } from '@ant-design/icons';
 import RelatedResources from './RelatedResources';
 import FlowOpinionPanel from './components/FlowOpinion';
-import OpinionResourceEditor from './components/FlowOpinion/OpinionResourceEditor';
+import OpinionRichTextEditor from './components/FlowOpinion/OpinionRichTextEditor';
 import RichTextEditor, {
   RichTextView,
   focusRichText,
@@ -1885,20 +1885,18 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
                         <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
                         {/* 签字意见统一用富文本（与系统其余审批入口一致） */}
                         {!pkg?.opinionHideInput && (
-                          <RichTextEditor
-                            compact
+                          <OpinionRichTextEditor
                             height={140}
                             value={opinion}
                             onChange={setOpinion}
+                            resource={opinionResource}
+                            onResourceChange={setOpinionResource}
                             placeholder={
                               isOpinionRequired('submit')
                                 ? '请填写签字意见（必填）'
                                 : '签字意见（可选）'
                             }
                           />
-                        )}
-                        {!pkg?.opinionHideInput && (
-                          <OpinionResourceEditor value={opinionResource} onChange={setOpinionResource} />
                         )}
                       </div>
                     )}

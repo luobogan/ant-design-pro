@@ -1,14 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Button, Modal, Space, Tag, message } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
-import { buildDownloadUrl, uploadFile } from '@/services/file';
+import { buildDownloadUrl, uploadFile, DEFAULT_FILE_SERVICE } from '@/services/file';
+
+export interface SignaturePadFieldHandle {
+  open: () => void;
+}
 
 interface SignaturePadFieldProps {
   value?: string | number;
   onChange: (value?: string | number) => void;
 }
 
-const SignaturePadField: React.FC<SignaturePadFieldProps> = ({ value, onChange }) => {
+const SignaturePadField = forwardRef<SignaturePadFieldHandle, SignaturePadFieldProps>(({ value, onChange }, ref) => {
   const [open, setOpen] = useState(false);
   const [hasInk, setHasInk] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -90,7 +94,7 @@ const SignaturePadField: React.FC<SignaturePadFieldProps> = ({ value, onChange }
       }
       try {
         const file = new File([blob], `opinion-sign-${Date.now()}.png`, { type: 'image/png' });
-        const result = await uploadFile(file, { dir: 'opinion' });
+        const result = await uploadFile(file, { dir: 'opinion' }, DEFAULT_FILE_SERVICE);
         if (result?.id == null) throw new Error('上传结果缺少文件ID');
         onChange(result.id);
         setOpen(false);
@@ -102,6 +106,8 @@ const SignaturePadField: React.FC<SignaturePadFieldProps> = ({ value, onChange }
       }
     }, 'image/png');
   };
+
+  useImperativeHandle(ref, () => ({ open: () => setOpen(true) }));
 
   return (
     <>
@@ -136,6 +142,8 @@ const SignaturePadField: React.FC<SignaturePadFieldProps> = ({ value, onChange }
       </Modal>
     </>
   );
-};
+});
+
+SignaturePadField.displayName = 'SignaturePadField';
 
 export default React.memo(SignaturePadField);

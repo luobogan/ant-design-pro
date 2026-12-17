@@ -33,6 +33,7 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
   const [atUserIds, setAtUserIds] = useState<number[]>([]);
   const [forwardUserIds, setForwardUserIds] = useState<number[]>([]);
   const [attachmentIds, setAttachmentIds] = useState<number[]>([]);
+  const [replyResource, setReplyResource] = useState<any>({});
   const [replyClientOpId, setReplyClientOpId] = useState(() => newClientOpId());
   const [replyPages, setReplyPages] = useState<Record<string, ReplyPageState>>({});
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
@@ -156,6 +157,7 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     setAtUserIds([]);
     setForwardUserIds([]);
     setAttachmentIds([]);
+    setReplyResource({});
     setReplyClientOpId(newClientOpId());
   }, []);
 
@@ -202,6 +204,7 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     setAtUserIds([]);
     setForwardUserIds([]);
     setAttachmentIds([]);
+    setReplyResource({});
     setReplyClientOpId(newClientOpId());
   }, []);
 
@@ -222,6 +225,7 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
         atUserIds,
         forwardUserIds,
         attachmentIds,
+        opinionResource: replyResource,
       });
       message.success('提交成功');
       await loadReplies(target.logUuid);
@@ -233,7 +237,7 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     } catch (error: any) {
       message.error(error?.message || '提交失败');
     }
-  }, [replyTarget, replyContent, replyAnonymous, replyClientOpId, atUserIds, forwardUserIds, attachmentIds, loadReplies, closeReply]);
+  }, [replyTarget, replyContent, replyAnonymous, replyClientOpId, atUserIds, forwardUserIds, attachmentIds, replyResource, loadReplies, closeReply]);
 
   return {
     activeTab,
@@ -262,6 +266,8 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     setForwardUserIds,
     attachmentIds,
     setAttachmentIds,
+    replyResource,
+    setReplyResource,
     replyClientOpId,
     replyPages,
     loadReplies,

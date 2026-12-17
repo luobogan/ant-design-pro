@@ -198,12 +198,12 @@ const FlowOpinionPanel: React.FC<FlowOpinionPanelProps> = ({
         anonymous={opinion.replyAnonymous}
         atUserIds={opinion.atUserIds}
         forwardUserIds={opinion.forwardUserIds}
-        attachmentIds={opinion.attachmentIds}
+        resource={opinion.replyResource}
         onContentChange={opinion.setReplyContent}
         onAnonymousChange={opinion.setReplyAnonymous}
         onAtUsersChange={opinion.setAtUserIds}
         onForwardUsersChange={opinion.setForwardUserIds}
-        onAttachmentsChange={opinion.setAttachmentIds}
+        onResourceChange={opinion.setReplyResource}
         onSubmit={opinion.submitReply}
         onClose={opinion.closeReply}
       />

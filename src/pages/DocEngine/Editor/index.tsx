@@ -11,13 +11,68 @@ import {
   Radio,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
 } from 'antd';
 import { getEditorConfig, getEngineSetting, saveEngineSetting, searchDocPage, listCategoryTree, DocDetail, DocSecCategory } from '@/services/doc';
+import { buildDownloadUrl, downloadAuthenticatedFile, fetchAuthenticatedFileBlob } from '@/services/file';
 import UniverEditor from './UniverEditor';
 import WpsEditor from './WpsEditor';
 import PdfViewer from './PdfViewer';
+
+/** E9 口径：文件名点击进入文档预览，另有独立下载按钮。resource 文件没有 docId，用浏览器只读预览承载。 */
+const ResourcePreview: React.FC<{ cfg: any }> = ({ cfg }) => {
+  const [loading, setLoading] = useState(true);
+  const [objectUrl, setObjectUrl] = useState('');
+  const [contentType, setContentType] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let created = '';
+    let cancelled = false;
+    (async () => {
+      try {
+        const { blob, contentType: type } = await fetchAuthenticatedFileBlob(cfg?.documentUrl);
+        created = URL.createObjectURL(blob);
+        if (!cancelled) {
+          setObjectUrl(created);
+          setContentType(type);
+        }
+      } catch (e: any) {
+        if (!cancelled) setError(e?.message || '文件加载失败');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [cfg?.documentUrl]);
+
+  if (loading) return <Spin description="正在加载附件…" />;
+  if (error) return <Alert type="error" showIcon message="附件预览失败" description={error} />;
+  if (contentType.startsWith('image/')) {
+    return <img src={objectUrl} alt={cfg?.fileName || '附件'} style={{ maxWidth: '100%' }} />;
+  }
+  if (contentType.includes('pdf') || contentType.startsWith('text/') || contentType.includes('json')) {
+    return <iframe title={cfg?.fileName || '附件预览'} src={objectUrl} style={{ width: '100%', height: 720, border: '1px solid #eee' }} />;
+  }
+  return (
+    <Alert
+      type="info"
+      showIcon
+      message="当前格式不支持浏览器内预览"
+      description={
+        <Space direction="vertical">
+          <span>{cfg?.fileName || '附件'}（{contentType || '未知格式'}）</span>
+          <Button type="primary" onClick={() => downloadAuthenticatedFile(cfg?.documentUrl, cfg?.fileName)}>下载查看</Button>
+        </Space>
+      }
+    />
+  );
+};
 
 /**
  * 内容引擎 - 在线编辑 / 预览（菜单 code=docengine_editor, path=/docengine/editor）。
@@ -127,6 +182,26 @@ const DocEditor: React.FC = () => {
   // 支持从详情页「用 Univer 打开」带 docId/fileId 直达预览
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
+    if (qs.get('source') === 'resource') {
+      const fileId = qs.get('fileId');
+      const fileName = qs.get('fileName') || `附件 ${fileId || ''}`;
+      const ext = (fileName.split('.').pop() || '').toLowerCase();
+      if (!fileId) {
+        message.error('缺少附件文件ID');
+        return;
+      }
+      setCfg({
+        docId: '',
+        mode: 'view',
+        fileName,
+        fileExt: ext,
+        editorType: 'resource',
+        readOnly: true,
+        preview: true,
+        documentUrl: buildDownloadUrl(fileId),
+      });
+      return;
+    }
     const qDocId = qs.get('docId');
     if (qDocId) {
       onGet(
@@ -188,6 +263,8 @@ const DocEditor: React.FC = () => {
     switch (cfg?.editorType) {
       case 'pdfjs':
         return ext === 'pdf';
+      case 'resource':
+        return true;
       case 'univer':
         return UNIVER_EXT.includes(ext);
       case 'wps':
@@ -199,6 +276,8 @@ const DocEditor: React.FC = () => {
 
   const dispatch = (c: any) => {
     switch (c?.editorType) {
+      case 'resource':
+        return <ResourcePreview cfg={c} />;
       case 'wps':
         return <WpsEditor cfg={c} />;
       case 'pdfjs':

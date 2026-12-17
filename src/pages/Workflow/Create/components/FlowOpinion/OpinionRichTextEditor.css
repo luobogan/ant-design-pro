@@ -1,0 +1,30 @@
+.wf-opinion-editor {
+  position: relative;
+  border: 1px solid var(--th-border, #d9d9d9);
+  border-radius: 6px;
+  overflow: visible;
+}
+
+.wf-opinion-editor .ql-toolbar.ql-snow {
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  padding-right: 500px;
+}
+
+.wf-opinion-editor .ql-container.ql-snow {
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.wf-opinion-editor-disabled {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .wf-opinion-editor .ql-toolbar.ql-snow {
+    padding-right: 8px;
+  }
+}

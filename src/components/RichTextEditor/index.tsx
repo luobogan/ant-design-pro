@@ -4,6 +4,14 @@ import '@opentiny/fluent-editor/style.css';
 import './font.css';
 import { message } from 'antd';
 import { getTenantId, getToken } from '@/utils/authority';
+import {
+  bindAuthenticatedDownloads,
+  buildResourcePreviewUrl,
+  DEFAULT_FILE_SERVICE,
+  hydrateAuthenticatedImages,
+  serializeAuthenticatedHtml,
+  uploadFile,
+} from '@/services/file';
 
 interface RichTextEditorProps {
   value?: string;
@@ -14,7 +22,81 @@ interface RichTextEditorProps {
   compact?: boolean;
   /** 文档ID：富文本内上传文件时关联为文档附件（走 /doc/attach/upload） */
   docId?: number | string;
+  /** 暴露给业务层的插入接口：用于插入不可编辑的意见资源块 */
+  apiRef?: React.RefObject<RichTextEditorApi | null>;
+}
+
+export interface OpinionResourceEmbed {
+  kind: 'attachment' | 'doc' | 'flow' | 'voice' | 'location' | 'signature' | 'seal';
+  label: string;
+  url?: string;
+  image?: boolean;
+}
+
+export interface RichTextEditorApi {
+  insertResource: (resource: OpinionResourceEmbed) => void;
+}
+
+let opinionResourceBlotRegistered = false;
+
+function registerOpinionResourceBlot(ctor: any) {
+  if (opinionResourceBlotRegistered) return;
+  const Parchment = typeof ctor.import === 'function' ? ctor.import('parchment') : null;
+  const EmbedBlot = Parchment?.EmbedBlot || Parchment?.Embed;
+  if (!EmbedBlot || typeof ctor.register !== 'function') return;
+
+  class OpinionResourceBlot extends EmbedBlot {
+    static blotName = 'wf-opinion-resource';
+    static tagName = 'span';
+    static className = 'wf-rich-resource';
+
+    static create(value: OpinionResourceEmbed) {
+      const node = super.create();
+      const data = value || { kind: 'attachment', label: '资源' };
+      node.setAttribute('contenteditable', 'false');
+      node.setAttribute('data-kind', data.kind || 'attachment');
+      node.setAttribute('data-label', data.label || '资源');
+      node.setAttribute('data-url', data.url || '');
+      node.setAttribute('data-image', data.image ? '1' : '0');
+      node.setAttribute('data-resource', JSON.stringify(data));
+      if (data.image && data.url) {
+        const img = document.createElement('img');
+        img.dataset.authSrc = data.url;
+        img.src = data.url;
+        img.alt = data.label || '签名';
+        node.appendChild(img);
+      } else if (data.url) {
+        const link = document.createElement('a');
+        link.dataset.authSrc = data.url;
+        link.href = data.url;
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.textContent = data.label || '资源';
+        node.appendChild(link);
+      } else {
+        node.textContent = data.label || '资源';
+      }
+      return node;
+    }
+
+    static value(node: HTMLElement): OpinionResourceEmbed {
+      try {
+        return JSON.parse(node.getAttribute('data-resource') || '{}') as OpinionResourceEmbed;
+      } catch {
+        return {
+          kind: (node.getAttribute('data-kind') || 'attachment') as OpinionResourceEmbed['kind'],
+          label: node.getAttribute('data-label') || node.textContent || '资源',
+          url: node.getAttribute('data-url') || undefined,
+          image: node.getAttribute('data-image') === '1',
+        };
+      }
+    }
   }
+
+  // dev 热更新/多实例加载时必须覆盖旧注册，否则会留下无法创建的旧 blot。
+  ctor.register('formats/wf-opinion-resource', OpinionResourceBlot, true);
+  opinionResourceBlotRegistered = true;
+}
 
 /** 富文本是否为空：Quill 的「空」是 `<p><br></p>`，不能直接 trim 判断 */
 export const isRichTextEmpty = (html?: string): boolean => {
@@ -33,10 +115,15 @@ export const RichTextView: React.FC<{ html?: string; style?: React.CSSProperties
   html,
   style,
 }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    hydrateAuthenticatedImages(ref.current);
+    return bindAuthenticatedDownloads(ref.current);
+  }, [html]);
   if (isRichTextEmpty(html)) {
     return <span style={{ color: '#bbb' }}>—</span>;
   }
-  return <div style={style} dangerouslySetInnerHTML={{ __html: html || '' }} />;
+  return <div ref={ref} style={style} dangerouslySetInnerHTML={{ __html: html || '' }} />;
 };
 
 /** 把焦点交给指定容器里的富文本编辑器（Quill/FluentEditor 渲染 .ql-editor 为 contenteditable 区域） */
@@ -76,15 +163,16 @@ const FULL_TOOLBAR: any[] = [
 ];
 
 // 紧凑工具栏（审批意见等小输入框）
-const COMPACT_TOOLBAR: string[] = [
+// list/bullet 必须用 Quill 的值对象格式，裸字符串会生成没有图标的空按钮。
+const COMPACT_TOOLBAR: any[] = [
   'undo',
   'redo',
   'bold',
   'italic',
   'underline',
   'color',
-  'list',
-  'bullet',
+  { list: 'ordered' },
+  { list: 'bullet' },
   'image',
   'clean',
 ];
@@ -96,6 +184,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   height = 400,
   compact = false,
   docId,
+  apiRef,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<FluentEditor | null>(null);
@@ -146,19 +235,35 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       input.click();
     };
 
-    // 文件上传：走 blade-doc 附件上传(/doc/attach/upload)，作为文档附件统一存储，插入文件块
+    // 文件上传：业务场景走 blade-resource；只有公文正文（带 docId）走 blade-doc 附件预览
     const fileHandler = () => {
       const input = document.createElement('input');
       input.type = 'file';
       input.onchange = async () => {
         const f = input.files?.[0];
         if (!f) return;
-        const fd = new FormData();
-        fd.append('file', f);
-        const token = getToken() || '';
-        const tenantId = getTenantId() || '000000';
+        const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
         try {
-          const res = await fetch(`/api/blade-doc/doc/attach/upload?docId=${docId ?? ''}&docFileType=1`, {
+          if (docId === undefined || docId === null || String(docId).trim() === '') {
+            const result = await uploadFile(f, { dir: 'attachment', comefrom: 'rich-text' }, DEFAULT_FILE_SERVICE);
+            if (!result?.id) throw new Error('上传结果缺少文件ID');
+            const fileName = result.filename || f.name;
+            const previewUrl = buildResourcePreviewUrl(result.id, fileName);
+            editor.insertEmbed(range.index, 'wf-opinion-resource', {
+              kind: 'attachment',
+              label: fileName,
+              url: previewUrl,
+            }, 'user');
+            hydrateAuthenticatedImages(editor.root);
+            editor.setSelection(range.index + 1, 0, 'user');
+            message.success('上传成功');
+            return;
+          }
+          const fd = new FormData();
+          fd.append('file', f);
+          const token = getToken() || '';
+          const tenantId = getTenantId() || '000000';
+          const res = await fetch(`/api/blade-doc/doc/attach/upload?docId=${docId}&docFileType=1`, {
             method: 'POST',
             headers: {
               Authorization: 'Basic c2FiZXI6c2FiZXJfc2VjcmV0',
@@ -170,10 +275,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
           const result = await res.json();
           if (result.success && result.data) {
             const fileName = result.data.fileName || f.name;
-            const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
             const label = `📎 ${fileName}`;
-            // 链接指向编辑器预览页（docId+fileId+mode=view），点击跳过去预览该附件
-            const previewUrl = `/docengine/editor?docId=${docId ?? ''}&fileId=${result.data.fileId}&mode=view&editor=auto`;
+            const previewUrl = `/docengine/editor?docId=${docId}&fileId=${result.data.fileId}&mode=view&editor=auto`;
             editor.insertText(range.index, label, 'link', previewUrl, 'user');
             editor.setSelection(range.index + label.length, 'user');
           } else {
@@ -344,16 +447,17 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     // 注册行高(line-height)格式，供工具栏行高下拉使用（不支持时忽略，不影响其它功能）
     try {
       const ctor: any = FluentEditor as any;
+      registerOpinionResourceBlot(ctor);
       const Parchment = typeof ctor.import === 'function' ? ctor.import('parchment') : null;
-      if (Parchment && typeof ctor.register === 'function') {
-        const LineHeight = new Parchment.Attributor.Style('line-height', 'line-height', {
+      if (Parchment && typeof ctor.register === 'function' && Parchment.StyleAttributor) {
+        const LineHeight = new Parchment.StyleAttributor('line-height', 'line-height', {
           scope: Parchment.Scope.BLOCK,
           whitelist: ['1', '1.5', '1.75', '2', '2.5', '3'],
         });
         ctor.register(LineHeight, true);
       }
-    } catch {
-      /* 不支持时忽略 */
+    } catch (error) {
+      console.error('[RichTextEditor] register failed:', error);
     }
 
     editor = new FluentEditor(containerRef.current, {
@@ -367,6 +471,17 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       },
     });
     editorRef.current = editor;
+    const unbindDownloads = bindAuthenticatedDownloads(editor.root);
+    if (apiRef) {
+      apiRef.current = {
+        insertResource: (resource) => {
+          const range = editor.getSelection(true) ?? { index: editor.getLength(), length: 0 };
+          editor.insertEmbed(range.index, 'wf-opinion-resource', resource, 'user');
+          hydrateAuthenticatedImages(editor.root);
+          editor.setSelection(range.index + 1, 0, 'user');
+        },
+      };
+    }
 
     // 工具栏按钮中文悬停提示（按 ql-* class 加 title）
     const TOOLBAR_TIPS: Record<string, string> = {
@@ -615,15 +730,17 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     }
     syncingRef.current = false;
     lastValueRef.current = value || '';
+    hydrateAuthenticatedImages(editor.root);
 
     editor.on('text-change', () => {
       if (syncingRef.current) return;
-      const next = editor.root.innerHTML;
+      const next = serializeAuthenticatedHtml(editor.root);
       lastValueRef.current = next;
       onChange?.(next);
     });
 
     return () => {
+      unbindDownloads();
       editor.off('text-change');
       editor.root.removeEventListener('mouseover', onImgOver);
       editor.root.removeEventListener('mouseout', onImgOut);
@@ -645,6 +762,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         delete (el as unknown as Record<string, unknown>).__quill;
       }
       editorRef.current = null;
+      if (apiRef) apiRef.current = null;
     };
     // 仅在挂载时创建一次编辑器；后续内容同步由下方受控 effect 负责
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -658,6 +776,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       editor.clipboard.dangerouslyPasteHTML(value || '');
       lastValueRef.current = value || '';
       syncingRef.current = false;
+      hydrateAuthenticatedImages(editor.root);
     }
   }, [value]);
 

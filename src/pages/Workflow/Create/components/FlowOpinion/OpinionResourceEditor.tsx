@@ -9,12 +9,15 @@ import LocationPickerField from './LocationPickerField';
 import SealPickerField from './SealPickerField';
 
 export interface OpinionResourcePayload {
-  attachmentIds?: number[];
-  docIds?: number[];
-  relatedInstIds?: number[];
+  // 文件/实例 ID 可能是雪花 ID，前端一律按字符串承载，禁止 Number() 转换。
+  attachmentIds?: (number | string)[];
+  /** 仅前端使用：文件ID → 上传时的原始文件名，不提交后端 */
+  attachmentNames?: Record<string, string>;
+  docIds?: (number | string)[];
+  relatedInstIds?: (number | string)[];
   speechAttachment?: string;
   remarkLocation?: string;
-  signatureFileId?: number;
+  signatureFileId?: number | string;
   sealId?: number | string;
   sealImg?: string;
 }

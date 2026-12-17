@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { Button, Modal, Space, Table, Tag, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { OdocDocField } from '@/components/FormMode/OdocDocPicker';
 import { sealApi, type OdocSeal } from '@/services/workflow';
+
+export interface SealPickerFieldHandle {
+  open: () => void;
+}
 
 interface SealPickerFieldProps {
   value?: number | string;
@@ -13,7 +17,7 @@ interface SealPickerFieldProps {
 
 const sealStatusLabel: Record<number, string> = { 0: '已签', 1: '已验', 2: '已撤销' };
 
-const SealPickerField: React.FC<SealPickerFieldProps> = ({ value, docIds = [], onChange }) => {
+const SealPickerField = forwardRef<SealPickerFieldHandle, SealPickerFieldProps>(({ value, docIds = [], onChange }, ref) => {
   const [open, setOpen] = useState(false);
   const [docId, setDocId] = useState(String(docIds[0] || ''));
   const [seals, setSeals] = useState<OdocSeal[]>([]);
@@ -61,6 +65,8 @@ const SealPickerField: React.FC<SealPickerFieldProps> = ({ value, docIds = [], o
     },
   ];
 
+  useImperativeHandle(ref, () => ({ open: () => setOpen(true) }));
+
   return (
     <>
       <Space wrap size={4}>
@@ -79,6 +85,8 @@ const SealPickerField: React.FC<SealPickerFieldProps> = ({ value, docIds = [], o
       </Modal>
     </>
   );
-};
+});
+
+SealPickerField.displayName = 'SealPickerField';
 
 export default React.memo(SealPickerField);

@@ -29,7 +29,7 @@ import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFie
 import { useCustomFunctionResolver } from '@/pages/FormMode/ExcelDesign/utils/customFunctionRuntime';
 import FlowDiagram from '@/pages/FormMode/Test/components/FlowDiagram';
 import InstanceFlow from './InstanceFlow';
-import OpinionResourceEditor from './components/FlowOpinion/OpinionResourceEditor';
+import OpinionRichTextEditor from './components/FlowOpinion/OpinionRichTextEditor';
 import RelatedResources from './RelatedResources';
 import { MENUS_OPTIONS } from '@/pages/FormMode/WorkflowDesign/wfDict';
 import {
@@ -908,14 +908,14 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const opinionBlock = (
     <div id="start-flow-opinion" style={{ margin: '14px 0 4px' }}>
       <div style={{ fontSize: 13, marginBottom: 4 }}>签字意见</div>
-      <RichTextEditor
-        compact
+      <OpinionRichTextEditor
         height={140}
         value={opinion}
         onChange={setOpinion}
+        resource={opinionResource}
+        onResourceChange={setOpinionResource}
         placeholder={pkg?.opinionRequired ? '请填写签字意见（必填）' : '签字意见（可选）'}
       />
-      <OpinionResourceEditor value={opinionResource} onChange={setOpinionResource} />
     </div>
   );
 

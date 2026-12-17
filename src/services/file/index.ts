@@ -9,6 +9,87 @@ import type {
 
 export type { BladeResponse, FileStorageConfig, FileUploadResult, UploadFileOptions };
 
+/** 浏览器 img/a 无法携带 Blade-Auth/Tenant-Id，富文本资源块用 fetch + blob 访问。 */
+export async function fetchAuthenticatedFileBlob(url: string): Promise<{ blob: Blob; contentType: string }> {
+  const res = await fetch(url, {
+    headers: {
+      Authorization: 'Basic c2FiZXI6c2FiZXJfc2VjcmV0',
+      'Blade-Auth': `bearer ${getToken() || ''}`,
+      'Tenant-Id': getTenantId() || '000000',
+    },
+  });
+  if (!res.ok) throw new Error(`文件访问失败：${res.status}`);
+  const blob = await res.blob();
+  return { blob, contentType: res.headers.get('Content-Type') || blob.type || '' };
+}
+
+export async function fetchAuthenticatedFileBlobUrl(url: string): Promise<string> {
+  const { blob } = await fetchAuthenticatedFileBlob(url);
+  return URL.createObjectURL(blob);
+}
+
+/** 下载资源块附件：走鉴权 fetch，再触发浏览器下载。 */
+export async function downloadAuthenticatedFile(url: string, filename?: string): Promise<void> {
+  const href = await fetchAuthenticatedFileBlobUrl(url);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename || url.split('/').pop() || 'download';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 30000);
+}
+
+/** 把富文本里的鉴权资源 URL 加载成浏览器可显示的 blob URL。 */
+export function hydrateAuthenticatedImages(root: HTMLElement | null): void {
+  if (!root) return;
+  root.querySelectorAll<HTMLImageElement>('img[data-auth-src]').forEach((img) => {
+    const authSrc = img.dataset.authSrc;
+    if (!authSrc || img.dataset.authLoaded) return;
+    img.dataset.authLoaded = '1';
+    fetchAuthenticatedFileBlobUrl(authSrc).then((blobUrl) => {
+      img.src = blobUrl;
+      img.dataset.authBlob = blobUrl;
+    }).catch(() => {
+      delete img.dataset.authLoaded;
+    });
+  });
+}
+
+/** 富文本保存前把 blob URL 还原为稳定资源 URL，避免临时地址落库。 */
+export function serializeAuthenticatedHtml(root: HTMLElement | null): string {
+  if (!root) return '';
+  const clone = root.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll<HTMLElement>('[data-auth-src]').forEach((el) => {
+    const authSrc = el.dataset.authSrc;
+    if (!authSrc) return;
+    if (el.tagName === 'IMG') (el as HTMLImageElement).setAttribute('src', authSrc);
+    if (el.tagName === 'A') (el as HTMLAnchorElement).setAttribute('href', authSrc);
+    delete el.dataset.authLoaded;
+    delete el.dataset.authBlob;
+  });
+  return clone.innerHTML;
+}
+
+/** 资源块链接点击时按 E9 口径跳文档预览；下载是预览页内的独立按钮。 */
+export function bindAuthenticatedDownloads(root: HTMLElement | null): () => void {
+  if (!root) return () => undefined;
+  const onClick = (e: MouseEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('a[data-auth-src]');
+    if (!target) return;
+    const url = target.dataset.authSrc;
+    // 历史正文里的 /file/download 链接也改为打开文档预览，避免直接下载。
+    const fileId = url ? fileIdFromDownloadUrl(url) : null;
+    if (!fileId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const previewUrl = buildResourcePreviewUrl(fileId, target.textContent?.trim() || undefined);
+    window.open(previewUrl, '_blank', 'noopener,noreferrer');
+  };
+  root.addEventListener('click', onClick, true);
+  return () => root.removeEventListener('click', onClick, true);
+}
+
 /**
  * 通用文件服务（后端 blade-file，各业务服务同构暴露 /file/**）
  *
@@ -27,6 +108,24 @@ export const buildDownloadUrl = (fileId: number | string, service: string = DEFA
 /** 统一的外链地址（OSS 场景） */
 export const buildLinkUrl = (fileId: number | string, service: string = DEFAULT_FILE_SERVICE) =>
   `${apiBase(service)}/file/link/${fileId}`;
+
+/** 通用文件在文档引擎中的只读预览入口（上传仍走 resource）。 */
+export const buildResourcePreviewUrl = (fileId: number | string, fileName?: string) => {
+  const params = new URLSearchParams({
+    source: 'resource',
+    fileId: String(fileId),
+    mode: 'view',
+    editor: 'auto',
+  });
+  if (fileName) params.set('fileName', fileName);
+  return `/docengine/editor?${params.toString()}`;
+};
+
+/** 从资源下载 URL 中提取 fileId，兼容历史富文本资源块。 */
+export const fileIdFromDownloadUrl = (url: string): string | null => {
+  const match = url.match(/\/file\/download\/(\d+)/);
+  return match?.[1] || null;
+};
 
 /**
  * 读取上传能力配置：默认压缩/加密、是否允许切换存储方式、OSS 是否可用

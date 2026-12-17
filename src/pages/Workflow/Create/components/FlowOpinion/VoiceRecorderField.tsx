@@ -1,14 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Button, Space, Tag, message } from 'antd';
 import { AudioOutlined, StopOutlined } from '@ant-design/icons';
-import { buildDownloadUrl, uploadFile } from '@/services/file';
+import { buildDownloadUrl, uploadFile, DEFAULT_FILE_SERVICE } from '@/services/file';
+
+export interface VoiceRecorderFieldHandle {
+  toggle: () => void;
+}
 
 interface VoiceRecorderFieldProps {
   value?: string;
   onChange: (value?: string) => void;
+  onRecordingChange?: (recording: boolean) => void;
 }
 
-const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange }) => {
+const VoiceRecorderField = forwardRef<VoiceRecorderFieldHandle, VoiceRecorderFieldProps>(({
+  value,
+  onChange,
+  onRecordingChange,
+}, ref) => {
   const [recording, setRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -19,6 +28,11 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
     recorderRef.current?.state === 'recording' && recorderRef.current.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
+
+  const setRecordingState = (next: boolean) => {
+    setRecording(next);
+    onRecordingChange?.(next);
+  };
 
   const start = async () => {
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -33,6 +47,7 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
       recorder.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
+        setRecordingState(false);
         const blob = new Blob(chunksRef.current, { type: chunksRef.current[0]?.type || 'audio/webm' });
         if (!blob.size) {
           message.warning('没有录到声音');
@@ -41,7 +56,7 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
         setUploading(true);
         try {
           const file = new File([blob], `opinion-voice-${Date.now()}.webm`, { type: blob.type });
-          const result = await uploadFile(file, { dir: 'opinion' });
+          const result = await uploadFile(file, { dir: 'opinion' }, DEFAULT_FILE_SERVICE);
           if (result?.id == null) throw new Error('上传结果缺少文件ID');
           onChange(String(result.id));
           message.success('语音意见已上传');
@@ -53,7 +68,7 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
       };
       recorderRef.current = recorder;
       recorder.start();
-      setRecording(true);
+      setRecordingState(true);
     } catch (error: any) {
       message.error(error?.message || '无法获取麦克风权限');
     }
@@ -61,8 +76,12 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
 
   const stop = () => {
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    setRecording(false);
+    setRecordingState(false);
   };
+
+  useImperativeHandle(ref, () => ({
+    toggle: () => (recording ? stop() : start()),
+  }));
 
   return (
     <Space wrap size={4}>
@@ -83,6 +102,8 @@ const VoiceRecorderField: React.FC<VoiceRecorderFieldProps> = ({ value, onChange
       ) : null}
     </Space>
   );
-};
+});
+
+VoiceRecorderField.displayName = 'VoiceRecorderField';
 
 export default React.memo(VoiceRecorderField);
