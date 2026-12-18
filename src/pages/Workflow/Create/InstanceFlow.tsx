@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NextStepModal from './components/NextStepModal';
 import FreeFlowSetModal from './components/FreeFlowSetModal';
+import CirculateRetractModal from './components/CirculateRetractModal';
 import {
   Alert,
   App,
@@ -54,6 +55,7 @@ import {
   getLogs,
   getWorkflowTestTodo,
   listCustomOperations,
+  listRetractableCirculate,
   listTodo,
   markTaskViewed,
   rejectNodes,
@@ -143,7 +145,7 @@ const withTimeout = (p: Promise<any>, ms: number, sentinel: string): Promise<any
  * 允许执行 + 跳过节点后附加操作 + 留痕记节点接收人），测试与正式同一弹窗同一步骤。
  */
 const TEST_BLOCKED_MENUS = [
-  'forward', 'forwardRetract', 'transfer', 'deliver', 'sign',
+  'forward', 'forwardRetract', 'circulateRetract', 'transfer', 'deliver', 'sign',
   'circulate', 'circulateFb', 'circulateNoFb',
   'consult', 'consultFb', 'consultNoFb', 'consultReply', 'consultRetract', 'consultTransfer',
   'urge', 'timeoutSet', 'flowSet', 'withdraw', 'submitToReject',
@@ -184,6 +186,7 @@ const LOG_ACTION: Record<string, string> = {
   'h': '转办',
   's': '督办',
   't': '抄送',
+  'w': '抄送收回',
   'y': '批示',
 };
 
@@ -258,6 +261,8 @@ export interface InstanceFlowProps {
   readOnly?: boolean;
   /** 被征询人查看流程：只保留外层「提交征询意见」，隐藏普通办理按钮（E9 口径） */
   consultMode?: boolean;
+  /** 被征询人场景下宿主任务 ID（供「征询转办」定位待办，不使表单可编辑） */
+  consultHostTaskId?: string;
   /** 由外层注入、需要与状态行一起冻结的头部操作（征询回复按钮等） */
   headerExtra?: React.ReactNode;
   /**
@@ -391,6 +396,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   embedded,
   readOnly,
   consultMode,
+  consultHostTaskId,
   headerExtra,
   refreshKey,
   isFree,
@@ -539,6 +545,10 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const [addSignType, setAddSignType] = useState<number>(0);
   const [timeoutDueText, setTimeoutDueText] = useState<string>('');
   const [timeoutOpinion, setTimeoutOpinion] = useState<string>('');
+  /** 抄送收回：可收回批次与入口显隐（后端按「本人批次 + 批次节点开启抄送收回」计算） */
+  const [retractBatches, setRetractBatches] = useState<any[]>([]);
+  const [canRetract, setCanRetract] = useState(false);
+  const [retractTick, setRetractTick] = useState(0);
 
   // ── 界面新鲜度（过期复检）：与「正式办理页」ApprovalPage 同口径 ──
   // 场景：流程被退回 / 被他人流转 / 被撤回 / 已归档，而本页仍按旧节点渲染。
@@ -812,7 +822,11 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         // 调用方显式给了 taskId（生产办理页 URL 带入）时以它为准：
         // 会签 / 并行下同一节点有多条待办，自行查询可能取到别人的那条。
         if (alive) {
-          setTaskId(taskIdProp ? String(taskIdProp) : hit ? String(hit.id) : undefined);
+          setTaskId(taskIdProp
+            ? String(taskIdProp)
+            : consultMode && consultHostTaskId
+              ? String(consultHostTaskId)
+              : hit ? String(hit.id) : undefined);
         }
         // 测试态：打开该节点表单即视为「已查看」（后端只记首次），
         // 让流程图悬浮「操作者」面板能区分「已查看」与「未操作」
@@ -827,6 +841,30 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
       alive = false;
     };
   }, [instanceId, nodeKey, testMode, refreshKey]);
+
+  // 抄送收回：按实例查询当前登录用户可收回的抄送批次（不要求当前有待办；流转到下一节点后仍可收回）
+  useEffect(() => {
+    let alive = true;
+    if (!instanceId || preview || testMode) {
+      setRetractBatches([]);
+      setCanRetract(false);
+      return () => { alive = false; };
+    }
+    listRetractableCirculate(String(instanceId))
+      .then((r: any) => {
+        if (!alive) return;
+        const d = pickPayload(r) || {};
+        const list = Array.isArray(d.batches) ? d.batches : [];
+        setRetractBatches(list);
+        setCanRetract(!!d.canRetract);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setRetractBatches([]);
+        setCanRetract(false);
+      });
+    return () => { alive = false; };
+  }, [instanceId, preview, testMode, refreshKey, retractTick]);
 
   // 渲染包未回来时先用测试结果里的节点名兜底，避免头部/徽标短暂显示「-」
   const nodeName =
@@ -890,7 +928,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
    *  - 测试态 → 有测试待办才可编辑（`!hasPending`）；开始节点无待办但需补填，故不能用 `!taskId`；
    *  - 正式态 → **本人在当前节点有待办即可编辑**（`!taskId`）；已办/我的请求查看态无待办 → 只读。
    */
-  const formEditable = !preview && (testMode ? !!hasPending : !!taskId);
+  const formEditable = !preview && !consultMode && (testMode ? !!hasPending : !!taskId);
 
   /**
    * 签字意见是否必填（按「意见必填」三态，与「正式办理页」同口径）：
@@ -922,6 +960,11 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     let allowed = (
       menusUnset ? DEFAULT_OPERATE_MENUS : all.filter((c) => (pkg.allowMenus || []).map(String).includes(c))
     ).filter((c) => c !== 'custom');
+    // 抄送收回（对齐 E9 转发收回）：
+    //  - forwardRetract 为兼容别名，统一归一为 circulateRetract 显示「抄送收回」；
+    //  - 入口显隐由后端 canRetract 决定（本人发出的未收回批次 + 批次所在节点勾选了抄送收回），
+    //    不依赖当前渲染节点的 allowMenus —— 发起人审批完流转到下一节点后仍能收回，与 E9 一致。
+    allowed = allowed.filter((c) => c !== 'forwardRetract' && c !== 'circulateRetract');
     // 创建节点(nodeType=0)：按「正式发起页」开始节点的操作集 —— 仅 提交/保存/打印/填写意见/附件。
     // 退回/转发/转办/加签/传阅/征询/催办等在第一个节点无意义（无上游可退回，且发起页本就不给这些），
     // 测试页与正式页在开始节点保持菜单完全一致，避免出现「开始节点却显示退回」的差异。
@@ -931,13 +974,26 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     if (atStartNode) {
       allowed = allowed.filter((c) => ['submit', 'save', 'print', 'opinion', 'attach'].includes(c));
     }
+    // 抄送收回是「收回本人历史动作」：只要后端判定可收回（批次节点已开启抄送收回），
+    // 即便当前查看的是历史节点/只读页也应显示，故在节点白名单过滤之后统一补入。
+    if (canRetract && !consultMode) {
+      allowed.push('circulateRetract');
+    }
+    // 被征询人：普通办理按钮（提交/退回/转办…）一律收起，只留只读辅助动作与「征询转办」；
+    // 回复入口由外层 StartFlow 的「提交征询意见」按钮提供（E9 口径）。
+    if (consultMode) {
+      return allowed.filter((c) => ['print', 'opinion', 'attach', 'consultTransfer'].includes(c));
+    }
+    // 「征询转办」是被征询人的动作（后端校验当前用户存在待回复征询），宿主办理人不可用
+    allowed = allowed.filter((c) => c !== 'consultTransfer');
     // 仅「本人可操作节点」展示写操作（提交/退回/转发/转办/加签/传阅/催办…）：
     // 正式态=当前节点有待办(taskId)、测试态=有待办(hasPending)，或测试态开始节点（申请人补填后提交）。
     // 查看无待办的其它节点（历史节点 / 他人节点）只保留 打印 / 填写意见 / 附件 等只读辅助动作，
     // 避免出现「当前节点不是我操作的却显示提交」的错位。
     const canOperate = formEditable || (testMode && atStartNode);
     if (!canOperate) {
-      allowed = allowed.filter((c) => ['print', 'opinion', 'attach'].includes(c));
+      // 抄送收回是「收回自己历史动作」，不要求当前有待办（只读查看页也要显示），对齐 E9
+      allowed = allowed.filter((c) => ['print', 'opinion', 'attach', 'circulateRetract'].includes(c));
     }
     if (formEditable && !allowed.includes('save')) {
       const i = allowed.indexOf('submit');
@@ -945,13 +1001,8 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         ? [...allowed.slice(0, i + 1), 'save', ...allowed.slice(i + 1)]
         : ['save', ...allowed];
     }
-    // 被征询人：普通办理按钮（提交/退回/转办…）一律收起，只留只读辅助动作；
-    // 回复入口由外层 StartFlow 的「提交征询意见」按钮提供（E9 口径）。
-    if (consultMode) {
-      return allowed.filter((c) => ['print', 'opinion', 'attach'].includes(c));
-    }
     return allowed;
-  }, [pkg, formEditable, nodes, nodeKey, testMode, consultMode]);
+  }, [pkg, formEditable, nodes, nodeKey, testMode, consultMode, canRetract]);
 
   /**
    * E9 第二套菜单（其他流程参与人）：按当前登录人的 operatorType 过滤。
@@ -1050,6 +1101,15 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         layout = null;
       }
       onStep?.({ opinion, formData: buildSubmitValues(layout, formValues, customFns) });
+      return;
+    }
+    // 抄送收回：历史动作，不要求当前有待办（只读查看页也可用），打开专用多选批次弹窗
+    if (code === 'circulateRetract') {
+      if (!instanceId) {
+        message.warning('当前实例不可用，无法收回抄送');
+        return;
+      }
+      setModalType('circulateRetract');
       return;
     }
     if (NEED_EXTRA.includes(code)) {
@@ -2003,9 +2063,21 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         />
       </div>
 
+      <CirculateRetractModal
+        open={modalType === 'circulateRetract'}
+        instanceId={instanceId ? String(instanceId) : undefined}
+        batches={retractBatches}
+        onClose={closeModal}
+        onSuccess={() => {
+          // 刷新可收回列表 + 日志/流程状态（onOperated 由外层自增 refreshKey）
+          setRetractTick((t) => t + 1);
+          onOperated?.();
+        }}
+      />
+
       <Modal
         title={modalType === 'reject' ? '退回设置' : modalType ? menuLabel(modalType) : ''}
-        open={!!modalType}
+        open={!!modalType && modalType !== 'circulateRetract'}
         okText={modalType === 'reject' ? '确定' : 'OK'}
         onOk={handleModalOk}
         confirmLoading={acting}

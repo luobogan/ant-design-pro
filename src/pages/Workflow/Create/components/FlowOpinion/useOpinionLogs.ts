@@ -161,13 +161,18 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     setReplyClientOpId(newClientOpId());
   }, []);
 
+  const reactionKey = useCallback((item: any) => {
+    const isReply = item?.parentReplyId !== undefined && item?.id != null;
+    return isReply ? `reply:${item.id}` : String(item?.logUuid || item?.id || '');
+  }, []);
+
   const reactionState = useCallback((item: any, kind: ReactionKind) => {
-    const key = String(item.logUuid || item.id || '');
+    const key = reactionKey(item);
     const override = reactionOverride[key] || {};
     if (kind === 'like') return Boolean(override.isLiked ?? item.isLiked);
     if (kind === 'collect') return Boolean(override.isCollected ?? item.isCollected);
     return Boolean(override.isPinned ?? item.isPinned);
-  }, [reactionOverride]);
+  }, [reactionKey, reactionOverride]);
 
   const doReaction = useCallback(async (item: any, kind: ReactionKind) => {
     const isReply = item.parentReplyId !== undefined && item.id != null;
@@ -179,23 +184,24 @@ export function useOpinionLogs({ instanceId, logs, compact, opinionDisplay, curr
     const on = !reactionState(item, kind);
     try {
       await setOpinionReaction(isReply ? 'reply' : 'log', targetId, kind, on);
-      const key = String(isReply ? `reply:${item.id}` : item.logUuid);
+      const key = reactionKey(item);
       setReactionOverride((prev) => {
         const current = prev[key] || {};
         const next = { ...current };
-        if (kind === 'like') {
-          next.isLiked = on;
-          next.likeCount = Math.max(0, Number(current.likeCount ?? item.likeCount ?? 0) + (on ? 1 : -1));
-        }
-        if (kind === 'collect') next.isCollected = on;
-        if (kind === 'pin') next.isPinned = on;
+    if (kind === 'like') {
+      next.isLiked = on;
+      next.likeCount = Math.max(0, Number(current.likeCount ?? item.likeCount ?? 0) + (on ? 1 : -1));
+    }
+    if (kind === 'collect') next.isCollected = on;
+    // 置顶是全局状态，立即刷新页面；不按当前用户保存 override。
+    if (kind === 'pin') next.isPinned = on;
         return { ...prev, [key]: next };
       });
       message.success(on ? '操作成功' : '已取消');
     } catch (error: any) {
       message.error(error?.message || '操作失败');
     }
-  }, [reactionState]);
+  }, [reactionKey, reactionState]);
 
   const closeReply = useCallback(() => {
     setReplyTarget(null);

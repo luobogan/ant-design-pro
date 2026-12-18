@@ -26,6 +26,11 @@ describe('resolveMenuAction', () => {
     }
   });
 
+  it('抄送收回（含兼容别名 forwardRetract）统一落到专用弹窗', () => {
+    expect(resolveMenuAction('circulateRetract')).toEqual({ kind: 'modal', action: 'circulateRetract' });
+    expect(resolveMenuAction('forwardRetract')).toEqual({ kind: 'modal', action: 'circulateRetract' });
+  });
+
   it('transfer/deliver 是 forward 的语义别名', () => {
     expect(resolveMenuAction('transfer')).toEqual({ kind: 'alias', action: 'forward' });
     expect(resolveMenuAction('deliver')).toEqual({ kind: 'alias', action: 'forward' });

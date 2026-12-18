@@ -9,7 +9,7 @@ interface ReplyListProps {
   logUuid?: string;
   expanded?: boolean;
   page?: ReplyPageState;
-  onLoadMore?: (logUuid: string, parentReplyId?: number, current: number) => void;
+  onLoadMore?: (logUuid: string, parentReplyId?: number, current?: number, append?: boolean) => void;
   onReply?: (target: ReplyTarget) => void;
   reactionState?: (item: any, kind: ReactionKind) => boolean;
   doReaction?: (item: any, kind: ReactionKind) => void;
@@ -17,6 +17,7 @@ interface ReplyListProps {
   level?: number;
   pages?: Record<string, ReplyPageState>;
   showResource?: (key: string) => boolean;
+  quoteMap?: Record<string, { opinion?: string; operatorName?: string }>;
 }
 
 const ReplyList: React.FC<ReplyListProps> = ({
@@ -31,6 +32,7 @@ const ReplyList: React.FC<ReplyListProps> = ({
   level = 0,
   pages = {},
   showResource = () => true,
+  quoteMap,
 }) => {
   const [expandedChildren, setExpandedChildren] = useState<Record<string, boolean>>({});
   if (!logUuid || !expanded) return null;
@@ -62,7 +64,16 @@ const ReplyList: React.FC<ReplyListProps> = ({
               <SafeRichTextView html={reply.content} />
             </div>
             {reply.quoteUuid ? (
-              <div style={{ fontSize: 12, color: '#999' }}>引用意见：{reply.quoteUuid}</div>
+              <div className="wf-opinion-quote" style={{ fontSize: 12 }}>
+                <div style={{ color: '#999' }}>
+                  引用：{quoteMap?.[String(reply.quoteUuid)]?.operatorName || reply.quoteAuthor || reply.quoteUuid}
+                </div>
+                {quoteMap?.[String(reply.quoteUuid)]?.opinion ? (
+                  <SafeRichTextView html={quoteMap[String(reply.quoteUuid)].opinion} />
+                ) : reply.quoteHtml ? (
+                  <SafeRichTextView html={reply.quoteHtml} />
+                ) : null}
+              </div>
             ) : null}
             {reply.atUserIds?.length || reply.forwardUserIds?.length ? (
               <div style={{ fontSize: 12, color: '#999' }}>
@@ -103,12 +114,13 @@ const ReplyList: React.FC<ReplyListProps> = ({
               onReply={onReply}
               reactionState={reactionState}
               doReaction={doReaction}
+              quoteMap={quoteMap}
             />
           </div>
         ))
       )}
       {page && page.records.length < page.total ? (
-        <Button type="link" size="small" onClick={() => onLoadMore?.(logUuid, parentReplyId, (page.current || 1) + 1)}>
+        <Button type="link" size="small" onClick={() => onLoadMore?.(logUuid, parentReplyId, (page.current || 1) + 1, true)}>
           加载更多（已显示 {page.records.length} / {page.total}）
         </Button>
       ) : null}

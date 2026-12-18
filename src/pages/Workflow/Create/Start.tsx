@@ -948,6 +948,7 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
           onValuesChange={props.onValuesChange}
           embedded={embedded}
           consultMode={!!consultCtx?.consulting}
+          consultHostTaskId={consultCtx?.taskId != null ? String(consultCtx.taskId) : undefined}
           headerExtra={
             consultCtx?.consulting ? (
               <Button size="small" type="primary" onClick={() => setConsultReplyOpen(true)}>

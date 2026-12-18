@@ -30,6 +30,7 @@ interface OpinionCardProps {
   onReplyTo: (logUuid: string, parentReplyId: number) => void;
   reactionState: (item: any, kind: ReactionKind) => boolean;
   doReaction: (item: any, kind: ReactionKind) => void;
+  quoteMap?: Record<string, { opinion?: string; operatorName?: string }>;
 }
 
 const OpinionCard: React.FC<OpinionCardProps> = ({
@@ -56,6 +57,7 @@ const OpinionCard: React.FC<OpinionCardProps> = ({
   onReplyTo,
   reactionState,
   doReaction,
+  quoteMap,
 }) => {
   const key = rowKey(item, index);
   const who = item.operatorName?.trim()
@@ -171,6 +173,7 @@ const OpinionCard: React.FC<OpinionCardProps> = ({
         reactionState={reactionState}
         doReaction={doReaction}
         showResource={showResource}
+        quoteMap={quoteMap}
       />
     </div>
   );

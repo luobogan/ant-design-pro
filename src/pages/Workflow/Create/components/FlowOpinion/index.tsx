@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button, Empty, Input, Modal, Pagination, Radio, Space } from 'antd';
 import type { OpinionQuery } from '@/services/workflow';
 // @ts-expect-error useModel 由 @umijs/max 的 request 插件在运行时提供
@@ -32,6 +32,17 @@ const FlowOpinionPanel: React.FC<FlowOpinionPanelProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draftQuery, setDraftQuery] = useState<OpinionQuery>({});
   const columns = Math.max(1, Math.min(3, Number(opinionDisplay?.remarkColumn || 1)));
+  const quoteMap = useMemo(() => {
+    const map: Record<string, { opinion?: string; operatorName?: string }> = {};
+    opinion.rows.forEach((item: any) => {
+      if (!item?.logUuid) return;
+      map[String(item.logUuid)] = {
+        opinion: item.opinion,
+        operatorName: item.operatorName,
+      };
+    });
+    return map;
+  }, [opinion.rows]);
 
   if (total === 0) {
     return (
@@ -162,6 +173,7 @@ const FlowOpinionPanel: React.FC<FlowOpinionPanelProps> = ({
                   onReplyTo={(logUuid, parentReplyId) => opinion.openReply({ logUuid, mode: 'reply', parentReplyId })}
                   reactionState={opinion.reactionState}
                   doReaction={opinion.doReaction}
+                  quoteMap={quoteMap}
                 />
               );
             })}

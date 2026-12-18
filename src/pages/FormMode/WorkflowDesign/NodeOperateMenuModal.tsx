@@ -57,6 +57,11 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
   const [saving, setSaving] = useState(false);
   /** 节点原本未配置菜单：弹窗里的勾选项是默认值，保存会把它显式写入 BPMN */
   const [wasUnconfigured, setWasUnconfigured] = useState(false);
+  /**
+   * 抄送收回·已读策略（节点级）：always=已读后仍允许收回（默认，对齐 E9）/ unreadOnly=接收人已读后不可收回。
+   * 存储：settings.operateMenu.retractPolicy（与抄送收回菜单同源，随节点发布生效）。
+   */
+  const [retractPolicy, setRetractPolicy] = useState<'always' | 'unreadOnly'>('always');
 
   /** 路线 B：extJson 优先读 BPMN `wf:node` 扩展；画布未就绪时回退父级传入的 node.extJson */
   const extJsonOfNode = (): string | undefined => {
@@ -73,6 +78,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
     setItems(normalizeOperateMenu(om));
     setDefaultKey(typeof om.default === 'string' ? om.default : undefined);
     setParticipantItems(normalizeParticipantMenu(om));
+    setRetractPolicy(om.retractPolicy === 'unreadOnly' ? 'unreadOnly' : 'always');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, node?.nodeKey, node?.extJson]);
 
@@ -182,6 +188,8 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
         menus: menusFromItems(cleaned),
         // 第二套独立存储，绝不混入 menus（否则污染办理人按钮）
         participantItems: cleanedParticipant,
+        // 抄送收回·已读策略（节点级；缺省按 always 处理，兼容存量配置）
+        retractPolicy,
       };
     });
 
@@ -445,6 +453,22 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
                   <Button size="small" onClick={() => setAll(false)}>清空</Button>
                   <Button size="small" onClick={resetDefault}>恢复默认</Button>
                 </Space>
+                <div
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+                    marginBottom: 8, padding: '6px 10px', borderRadius: 6,
+                    background: 'var(--th-fill-alter, #fafafa)',
+                  }}
+                >
+                  <span style={{ fontSize: 13 }}>抄送收回 · 已读策略：</span>
+                  <Radio.Group
+                    value={retractPolicy}
+                    onChange={(e) => setRetractPolicy(e.target.value)}
+                  >
+                    <Radio value="always">已读后仍允许收回（默认，对齐 E9）</Radio>
+                    <Radio value="unreadOnly">接收人已读后不可收回</Radio>
+                  </Radio.Group>
+                </div>
                 <Table
                   size="small"
                   rowKey="key"
@@ -474,6 +498,7 @@ const NodeOperateMenuModal: React.FC<NodeOperateMenuModalProps> = ({
                 <div style={{ color: 'var(--th-text-tertiary, #999)', fontSize: 12, marginTop: 8 }}>
                   可改显示名称、启停与顺序（拖柄可拖动排序，也可用上移/下移按钮）；
                   「默认」指定打开表单时默认选中的操作（需先启用）。
+                  「抄送收回」勾选后该节点发出的抄送可在办理/查看页收回；已读策略控制接收人查看后是否仍允许收回。
                 </div>
               </>
             ),

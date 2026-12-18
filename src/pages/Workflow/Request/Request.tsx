@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Popconfirm, Tabs, message } from 'antd';
 import { useRef, useState } from 'react';
 import { usePageButtons } from '@/hooks/usePageButtons';
 import { useVisibilityRefresh } from '@/hooks/useVisibilityRefresh';
-import { listMyRequests, withdrawInstance, stopInstance, deleteDraft } from '@/services/workflow';
+import { listMyRequests, withdrawInstance, cancelInstance, deleteDraft } from '@/services/workflow';
 import type { MyRequestItem } from '@/services/workflow';
 import { pickPayload } from '@/utils/utils';
 
@@ -73,7 +73,7 @@ const MyRequestList: React.FC = () => {
   const handleStop = async (record: MyRequestItem) => {
     try {
       // 同上：ID 按字符串传，避免 Number() 丢精度
-      await stopInstance(record.id as string);
+      await cancelInstance(record.id as string, '申请人终止');
       message.success('已终止');
       actionRef.current?.reload();
     } catch (e: any) {

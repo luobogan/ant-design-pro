@@ -100,6 +100,10 @@ export function resolveMenuAction(code: string): MenuActionResolution {
     'consult', 'consultFb', 'consultNoFb', 'consultTransfer'].includes(code)) {
     return { kind: 'modal', action: code };
   }
+  // 抄送收回（对齐 E9 转发收回）：forwardRetract 为兼容别名，统一落到 circulateRetract 专用弹窗
+  if (code === 'circulateRetract' || code === 'forwardRetract') {
+    return { kind: 'modal', action: 'circulateRetract' };
+  }
   // 语义别名：与 forward 同义（后端均走 WfTaskServiceImpl.forward 转办）
   if (code === 'transfer' || code === 'deliver') {
     return { kind: 'alias', action: 'forward' };
@@ -114,6 +118,8 @@ export const MENUS_OPTIONS: DictItem[] = [
   // code=forward 后端语义是「转办」（替换办理人、原人退出；见 WfTaskServiceImpl.forward），标签按真实语义呈现
   { value: 'forward', label: '转办' },
   { value: 'forwardRetract', label: '转发收回' },
+  // 抄送收回（对齐 E9 forwardback；forwardRetract 为兼容别名，两者都指向同一能力）
+  { value: 'circulateRetract', label: '抄送收回' },
   // 语义别名：transfer/deliver 与 forward 同义（后端均走 WfTaskServiceImpl.forward 转办）；
   // 保留 code 是为兼容存量 ext_json 配置，办理页按别名映射到 forward 执行。
   { value: 'transfer', label: '转办（别名）' },

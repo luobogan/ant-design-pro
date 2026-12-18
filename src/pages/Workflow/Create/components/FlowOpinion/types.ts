@@ -9,6 +9,7 @@ export const LOCAL_ACTION: Record<string, string> = {
   h: '转办',
   s: '督办',
   t: '抄送',
+  w: '抄送收回',
   y: '批示',
   event: '系统事件',
 };
@@ -20,6 +21,8 @@ export const opinionType = (logType?: string): string => {
     case '3': return 'reject';
     case '7': return 'forward';
     case 't': return 'circulate';
+    // 抄送收回归入「抄送」意见类型过滤口径（意见显示类型里无单独收回项）
+    case 'w': return 'circulate';
     case '9': return 'comment';
     default: return logType || 'other';
   }

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePageButtons } from '@/hooks/usePageButtons';
 import { useVisibilityRefresh } from '@/hooks/useVisibilityRefresh';
 import { useUserNames } from '@/components/FormMode/useUserNames';
-import { listDonePage, fetchTaskPage, getLogs, withdrawByHandler } from '@/services/workflow';
+import { listDonePage, fetchTaskPage, getLogs, markTaskViewed, withdrawByHandler } from '@/services/workflow';
 import type { WfTaskItem } from '@/services/workflow';
 
 const TASK_STATUS: Record<number, { text: string; color: string }> = {
@@ -47,6 +47,11 @@ const DoneList: React.FC = () => {
   const resolveUserName = (id?: string | number) => (id ? userMap[String(id)] || String(id) : '-');
 
   const openApproval = (record: WfTaskItem) => {
+    // 抄送(8)/传阅(11) 是扩展任务（id=wf_ext_task.id）：接收人打开即记已读（后端只记首次，
+    // 写 view_time 并置 status=1），供「抄送收回·已读策略」与流程图已查看判定使用。
+    if (record.status === 8 || record.status === 11) {
+      markTaskViewed(record.id as any).catch(() => {});
+    }
     // 已办无待办任务，仅带实例ID打开只读审批页
     window.open(`/workflow/create/start?defId=${record.defId}&mode=instance&instanceId=${record.instId}`, '_blank');
   };

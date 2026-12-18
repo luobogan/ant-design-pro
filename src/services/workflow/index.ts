@@ -1,4 +1,5 @@
 import { request } from 'umi';
+import { stringify } from 'qs';
 import type { ApiResponse } from '@/services/formmode/typings';
 import { pickPayload } from '@/utils/utils';
 
@@ -1359,6 +1360,26 @@ export async function consultTransferTask(id: string | number, dto: { assignee: 
 /** 查询征询状态 */
 export async function getConsultStatus(id: string | number) {
   return request<ApiResponse<any>>(`${WORKFLOW}/consult/${id}`, { method: 'GET' });
+}
+
+// ===== 抄送收回（对齐 E9 转发收回：节点配置 circulateRetract/forwardRetract + 弹窗多选批次） =====
+/** 可收回的抄送批次（按实例查询，不要求当前有待办） */
+export async function listRetractableCirculate(instanceId: string | number) {
+  return request<ApiResponse<any>>(`${WORKFLOW}/circulate/retractable`, {
+    method: 'GET',
+    params: { instanceId: String(instanceId) },
+  });
+}
+/** 收回抄送（批量） */
+export async function retractCirculate(dto: {
+  instanceId: string | number;
+  batchIds: string[];
+  opinion?: string;
+}) {
+  return request<ApiResponse<any>>(`${WORKFLOW}/circulate/retract`, {
+    method: 'POST',
+    data: { ...dto, instanceId: String(dto.instanceId) },
+  });
 }
 
 /** 审批人撤回：查询当前用户可撤回的节点（E9 requestWithdraw） */
