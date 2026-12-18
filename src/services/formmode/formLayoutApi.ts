@@ -14,6 +14,7 @@ import { request } from '@umijs/max';
  *   默认 true（运行时渲染等场景）；
  *   **布局设计器传 false** → 只认该节点自己的布局，没配过就返回空 → 设计器打开空白，
  *   供该节点从零独立设计（新建流程不会被该表单已配的"通用布局"预填内容）。
+ * @param formVersion 表单结构版本号（回显旧单/在途单时按版本快照取布局；空=当前布局）
  * @returns 表单布局
  */
 export async function getFormLayout(
@@ -21,10 +22,11 @@ export async function getFormLayout(
   layouttype?: number,
   nodeKey?: string,
   inherit?: boolean,
+  formVersion?: number,
 ) {
   return request(`/api/blade-formmode/form-layout/${formId}`, {
     method: 'GET',
-    params: { layouttype, nodeKey, inherit },
+    params: { layouttype, nodeKey, inherit, formVersion },
   });
 }
 

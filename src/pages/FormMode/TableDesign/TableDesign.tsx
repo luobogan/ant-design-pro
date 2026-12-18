@@ -39,7 +39,7 @@ import {
 } from 'antd';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formApi, fieldApi, fieldOptionApi, workflowBillApi } from '@/services/formmode';
-import { captureFormVersion } from '@/services/formmode/formVersionApi';
+import { confirmFormVersion, previewFormVersion } from '@/services/formmode/formVersionApi';
 import { formForeignKeyApi, formIndexApi } from '@/services/formmode/dbConfigApi';
 import { getFormDir, listModeDirs, moveFormToDir, type ModeDir } from '@/services/formmode/modeDirApi';
 import type {
@@ -2361,11 +2361,32 @@ const TableDesign: React.FC<TableDesignProps> = ({
         message.warning('表单定义已保存，但数据库表同步失败，请手动同步');
       }
       // 6. 一次表单设置保存只在全部字段/选项/索引处理完成后生成一个版本
+      //    采用摘要锁：先预览取得指纹/下一版本号/变更方案，再确认；服务端加锁重算不一致会拒绝
       if (formId) {
         try {
-          await captureFormVersion(formId, '保存表单结构');
+          const summary = '保存表单结构';
+          let confirmed: any = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const preview = await previewFormVersion(formId, summary);
+            confirmed = await confirmFormVersion(formId, {
+              expectedFingerprint: preview.fingerprint,
+              expectedNextVersionNo: preview.nextVersionNo,
+              expectedPlanHash: preview.planHash,
+              summary,
+            });
+            if (!confirmed?.conflict) {
+              break;
+            }
+            if (attempt === 0) {
+              console.warn('[TableDesign] 版本确认冲突，重新预览后再确认:', confirmed.conflictMessage);
+            }
+          }
+          if (confirmed?.conflict) {
+            message.warning(confirmed.conflictMessage || '表单结构版本确认冲突，请重新保存表单结构');
+          }
         } catch (versionError) {
           console.error('[TableDesign] 记录表单结构版本失败:', versionError);
+          message.warning('表单结构版本记录失败，请到版本历史中检查');
         }
       }
       // 从流程设计新标签页进入：新建成功后回传表单信息，父页面自动刷新并选中

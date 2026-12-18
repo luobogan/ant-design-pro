@@ -178,6 +178,51 @@ export function buildSubmitValues(
 }
 
 /**
+ * 按快照字段裁剪表单值：只保留版本内字段（主表字段名键、dt{n}__字段键、detailRows 明细行字段）。
+ *
+ * <p>坐标键由布局约束（快照布局本身只含版本内字段），原样保留。
+ * fieldNames 为空（无快照/存量数据）时原样返回副本，不裁剪。</p>
+ */
+export function trimValuesToFieldNames(data: AnyObj, fieldNames?: string[] | null): AnyObj {
+  if (!data) return {};
+  if (!Array.isArray(fieldNames) || !fieldNames.length) return { ...data };
+  const allowed = new Set(fieldNames.map(String));
+  const out: AnyObj = {};
+  Object.keys(data).forEach((key) => {
+    const v = data[key];
+    if (key === 'detailRows') {
+      if (v && typeof v === 'object') {
+        const trimmed: Record<string, AnyObj[]> = {};
+        Object.keys(v).forEach((dt) => {
+          const rows = v[dt];
+          if (!Array.isArray(rows)) return;
+          trimmed[dt] = rows.map((row) => {
+            const r: AnyObj = {};
+            Object.keys(row || {}).forEach((f) => {
+              if (allowed.has(f) || allowed.has(`dt${dt}__${f}`)) r[f] = row[f];
+            });
+            return r;
+          });
+        });
+        out.detailRows = trimmed;
+      }
+      return;
+    }
+    if (CELL_KEY_RE.test(key)) {
+      out[key] = v;
+      return;
+    }
+    const dm = /^dt(\d+)__(.+)$/.exec(key);
+    if (dm) {
+      if (allowed.has(dm[2]) || allowed.has(key)) out[key] = v;
+      return;
+    }
+    if (allowed.has(key)) out[key] = v;
+  });
+  return out;
+}
+
+/**
  * 反向补齐：把「字段名键」的值填到对应「坐标键」上，供 Excel 布局回显。
  *
  * <p>历史数据里两种键都可能存在：旧办理页（FieldRenderer）与测试页顶部场景表单
@@ -186,10 +231,15 @@ export function buildSubmitValues(
  *
  * <p>明细表支持 detailRows（物理明细表读回）多行展开：dt{idx}__r{n}__ 坐标键，
  * 与 collectDetailRows 写入口径对称；同时兼容旧的单行 dt{idx}__{fieldName} 键。</p>
+ *
+ * <p>传入 fieldNames（版本快照字段清单）时先按版本裁剪：只渲染版本内字段，
+ * 不把当前结构新增字段带入旧单回显。</p>
  */
-export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
-  if (!layoutData || !data) return data || {};
-  const out: AnyObj = { ...data };
+export function expandInitialValues(layoutData: any, data: AnyObj, fieldNames?: string[] | null): AnyObj {
+  if (!data) return {};
+  const trimmed = fieldNames && fieldNames.length ? trimValuesToFieldNames(data, fieldNames) : data;
+  if (!layoutData) return trimmed || {};
+  const out: AnyObj = { ...trimmed };
   const fill = (layout: any, dtIdx?: number) => {
     const sheets = layout?.sheets;
     if (!sheets) return;
@@ -201,7 +251,7 @@ export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
           const meta = (cell as any)?.fieldMeta;
           if (!isFieldMeta(meta)) return;
           const fieldName = String(meta.fieldName);
-          const byName = dtIdx != null ? data[`dt${dtIdx}__${fieldName}`] : data[fieldName];
+          const byName = dtIdx != null ? trimmed[`dt${dtIdx}__${fieldName}`] : trimmed[fieldName];
           if (isBlank(byName)) return;
           const cellKey = `${sheet.id ?? sid}__${r}__${c}`;
           if (isBlank(out[cellKey])) out[cellKey] = byName;
@@ -218,7 +268,7 @@ export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
     if (!sheets) return;
     // 多行明细：detailRows[idx] = [{字段:值}, ...]（物理明细表读回口径），
     // 逐行展开成 dt{idx}__r{n}__{sheetId}__{r}__{c}，与 collectDetailRows 的收集口径对称。
-    const rows: AnyObj[] = Array.isArray(data.detailRows?.[k]) ? data.detailRows[k] : [];
+    const rows: AnyObj[] = Array.isArray(trimmed.detailRows?.[k]) ? trimmed.detailRows[k] : [];
     (sub.sheetOrder || Object.keys(sheets)).forEach((sid: string) => {
       const sheet = sheets[sid];
       const cellData = sheet?.cellData || {};
@@ -235,7 +285,7 @@ export function expandInitialValues(layoutData: any, data: AnyObj): AnyObj {
             if (isBlank(out[cellKey])) out[cellKey] = v;
           });
           // ② 兼容旧的单行字段名键 dt{idx}__{fieldName}（只对应首行）
-          const byName = data[`dt${idx}__${fieldName}`];
+          const byName = trimmed[`dt${idx}__${fieldName}`];
           if (isBlank(byName)) return;
           const cellKey = `dt${idx}__r0__${sheet.id ?? sid}__${r}__${c}`;
           if (isBlank(out[cellKey])) out[cellKey] = byName;

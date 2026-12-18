@@ -39,6 +39,7 @@ const ACTION_LABEL: Record<string, { color: string; text: string }> = {
   ROLLBACK: { color: 'volcano', text: '回滚' },
   VIEW: { color: 'default', text: '查看' },
   DIFF: { color: 'blue', text: '对比' },
+  DDL_EXEC: { color: 'gold', text: 'DDL执行' },
 };
 
 const DIFF_LABEL: Record<string, { color: string; text: string }> = {
@@ -353,6 +354,7 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
                         { value: 'ROLLBACK', label: '回滚' },
                         { value: 'VIEW', label: '查看' },
                         { value: 'DIFF', label: '对比' },
+                        { value: 'DDL_EXEC', label: 'DDL执行' },
                       ]}
                     />
                     <Button onClick={() => loadLogs(logPage.current, logAction)}>刷新</Button>

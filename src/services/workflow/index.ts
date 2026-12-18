@@ -1494,6 +1494,10 @@ export interface FormRenderPackage {
   formId?: number;
   dataId?: number;
   instanceStatus?: number;
+  /** 表单结构版本号（实例/流程定义绑定的版本；按版本回显布局与字段） */
+  formVersion?: number;
+  /** 版本快照内的字段清单（仅快照命中时下发；前端据此裁剪初始值，只渲染版本内字段） */
+  fieldNames?: string[];
   layoutId?: number;
   layoutJson?: string;
   dataJson?: Record<string, any>;

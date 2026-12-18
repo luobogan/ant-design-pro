@@ -195,6 +195,8 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
   const [pkgNodeKey, setPkgNodeKey] = useState<string | undefined>();
   /** 渲染包里的表单ID（workflow_bill.id）：自定义函数按表单作用域加载的依据 */
   const [pkgFormId, setPkgFormId] = useState<string | undefined>(undefined);
+  /** 版本快照字段清单（快照命中时下发）：裁剪初始值，只渲染版本内字段 */
+  const [pkgFieldNames, setPkgFieldNames] = useState<string[] | undefined>(undefined);
   /** 节点表单页边距 / 移动模板（来自渲染包 settings.formContent） */
   const [formMargin, setFormMargin] = useState<any>(undefined);
   const [mobileTemplate, setMobileTemplate] = useState<any>(undefined);
@@ -233,6 +235,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       if (!alive) return;
       if (!pkg) {
         setLayoutData(null);
+        setPkgFieldNames(undefined);
         onPackageRef.current?.(null);
         return;
       }
@@ -241,6 +244,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       setMobileTemplate(pkg.mobileTemplate || undefined);
       // 渲染包带 formId（workflow_bill.id）：用于按表单作用域加载自定义函数
       setPkgFormId(pkg.formId ? String(pkg.formId) : undefined);
+      setPkgFieldNames(Array.isArray(pkg.fieldNames) && pkg.fieldNames.length ? pkg.fieldNames : undefined);
       onPackageRef.current?.(pkg);
       let layout: any = null;
       try {
@@ -252,7 +256,8 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       // 打印布局（layouttype=4）：异步取，取不到/类型不为4时保持 null（打印回退屏显布局）
       setPrintLayoutData(null);
       if (pkg.formId && pkg.nodeKey) {
-        getFormLayout(String(pkg.formId), 4, pkg.nodeKey).then((res: any) => {
+        // 打印布局同样按实例版本快照取，避免旧单打印出当前新字段
+        getFormLayout(String(pkg.formId), 4, pkg.nodeKey, undefined, pkg.formVersion || undefined).then((res: any) => {
           if (!alive || res?.data?.layoutType !== 4 || !res.data.layoutJson) return;
           try { setPrintLayoutData(JSON.parse(res.data.layoutJson)); } catch { /* 忽略坏 JSON */ }
         }).catch(() => { /* 打印布局可选，失败静默回退 */ });
@@ -295,6 +300,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
         .catch((e: any) => {
           if (alive) {
             setLayoutData(null);
+            setPkgFieldNames(undefined);
             setRenderError(extractRenderError(e));
           }
         })
@@ -315,6 +321,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       setLoading(false);
       setDone(true);
       setLayoutData(null);
+      setPkgFieldNames(undefined);
       onPackageRef.current?.(null);
       return;
     }
@@ -326,6 +333,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
       .catch((e: any) => {
         if (alive) {
           setLayoutData(null);
+          setPkgFieldNames(undefined);
           setRenderError(extractRenderError(e));
         }
       })
@@ -345,8 +353,8 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
   // 避免父组件每次重渲染都生成新对象 → 触发 ExcelPreview 的 [initialValues] 合并 effect →
   // onValuesChange 通知外层 → 外层 setFormValues → 重渲染 → 新 initialValues … 的死循环。
   const initialValues = useMemo(
-    () => expandInitialValues(layoutData || {}, values),
-    [layoutData, values],
+    () => expandInitialValues(layoutData || {}, values, pkgFieldNames),
+    [layoutData, values, pkgFieldNames],
   );
 
   // 编号字段必填口径与 ExcelPreview 一致：节点权限优先，未配置时回退布局 fieldAttr/required。
@@ -473,6 +481,7 @@ const ApprovalFormRenderContent = React.forwardRef<ApprovalFormHandle, ApprovalF
           initialValues={expandInitialValues(
             printLayoutData,
             { ...values, ...collectFieldValues(layoutData, values, customFns) },
+            pkgFieldNames,
           )}
           title="打印预览"
         />

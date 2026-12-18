@@ -74,7 +74,7 @@ export interface FormVersionDiffEntry {
 }
 
 export interface FormVersionDiff {
-	fromVersionId: string;
+  fromVersionId: string;
 	fromVersionNo: number;
 	toVersionId: string;
 	toVersionNo: number;
@@ -82,6 +82,37 @@ export interface FormVersionDiff {
 	removedCount: number;
 	changedCount: number;
 	entries: FormVersionDiffEntry[];
+}
+
+export interface FormSnapshotInfo {
+  snapshotFound: boolean;
+  versionNo?: number;
+  fieldNames: string[];
+}
+
+export interface FormVersionPreview {
+  formId: string;
+  baseVersionNo?: number;
+  currentVersion?: number;
+  nextVersionNo: number;
+  fingerprint: string;
+  baseFingerprint?: string;
+  hasChanges: boolean;
+  planHash: string;
+  summary: string;
+  fieldChanges: FormFieldChange[];
+}
+
+export interface FormVersionConfirmResult {
+  formId: string;
+  versionId?: string;
+  versionNo?: number;
+  created: boolean;
+  fingerprint: string;
+  summary: string;
+  fieldChanges: FormFieldChange[];
+  conflict: boolean;
+  conflictMessage?: string;
 }
 
 async function unwrap<T>(promise: Promise<BladeResponse<T>>): Promise<T> {
@@ -122,8 +153,51 @@ export function captureFormVersion(formId: string, summary?: string) {
 	);
 }
 
+/**
+ * 捕获预览（摘要锁）：只读返回字段变更方案、下一版本号与当前结构指纹。
+ * 确认接口必须原样回传 fingerprint / nextVersionNo / planHash。
+ */
+export function previewFormVersion(formId: string, summary?: string) {
+	return unwrap<FormVersionPreview>(
+		request(`${BASE}/preview/${formId}`, {
+			method: 'GET',
+			params: summary ? { summary } : undefined,
+		}),
+	);
+}
+
+/**
+ * 确认捕获（摘要锁）：服务端加锁重算，不一致返回 conflict=true 且不创建版本，需重新预览。
+ */
+export function confirmFormVersion(
+	formId: string,
+	params: {
+		expectedFingerprint: string;
+		expectedNextVersionNo: number;
+		expectedPlanHash: string;
+		summary?: string;
+	},
+) {
+	return unwrap<FormVersionConfirmResult>(
+		request(`${BASE}/confirm/${formId}`, {
+			method: 'POST',
+			params,
+		}),
+	);
+}
+
 export function listFormVersionLogs(formId: string, current = 1, size = 20, action?: string) {
 	return unwrap<PageResult<FormVersionLog>>(
 		request(`${BASE}/logs/${formId}`, { method: 'GET', params: { current, size, action } }),
+	);
+}
+
+/**
+ * 查询表单结构版本快照的字段清单（按版本回显裁剪字段用）。
+ * snapshotFound=false 表示该版本无快照（存量/在途数据），调用方按当前结构渲染。
+ */
+export function getSnapshotInfo(formId: string, versionNo: number) {
+	return unwrap<FormSnapshotInfo>(
+		request(`${BASE}/snapshot-info/${formId}`, { method: 'GET', params: { versionNo } }),
 	);
 }

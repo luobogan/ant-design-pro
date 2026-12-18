@@ -24,7 +24,7 @@ import { usePageButtons } from '@/hooks/usePageButtons';
 import { useProcessRuntimeSettings } from '@/pages/FormMode/WorkflowDesign/settings/useProcessRuntimeSettings';
 import ExcelPreview from '@/pages/FormMode/ExcelDesign/components/ExcelPreview';
 import type { NodePermissionResolver } from '@/pages/FormMode/ExcelDesign/components/ExcelPreview';
-import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFieldValues';
+import { buildSubmitValues, trimValuesToFieldNames } from '@/pages/FormMode/ExcelDesign/utils/collectFieldValues';
 // 自定义函数（workflow_formula）：公式结果进入提交载荷时需按表单作用域求值
 import { useCustomFunctionResolver } from '@/pages/FormMode/ExcelDesign/utils/customFunctionRuntime';
 import FlowDiagram from '@/pages/FormMode/Test/components/FlowDiagram';
@@ -532,7 +532,9 @@ const StartFlow: React.FC<StartFlowProps> = (props) => {
   const initialValues = useMemo<Record<string, any>>(() => {
     const base = pkg?.dataJson || {};
     // 草稿续填：快照值覆盖渲染默认值（与正式提交同一来源，保证回填一致）
-    return snapshotValues ? { ...base, ...snapshotValues } : base;
+    const merged = snapshotValues ? { ...base, ...snapshotValues } : base;
+    // 按实例绑定的表单版本快照裁剪：只回显版本内字段，不带入当前结构新增字段
+    return trimValuesToFieldNames(merged, pkg?.fieldNames);
   }, [pkg, snapshotValues]);
 
   /**

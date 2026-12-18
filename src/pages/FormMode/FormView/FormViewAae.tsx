@@ -5,6 +5,7 @@ import { Button, Card, Spin, message } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formApi, dataApi, fieldDefinitionApi } from '@/services/formmode';
 import { getFormLayout } from '@/services/formmode/formLayoutApi';
+import { getSnapshotInfo } from '@/services/formmode/formVersionApi';
 import type { FormDataFormData } from '@/services/formmode/typings';
 import { useRuntimeFieldPerm } from './hooks/useRuntimeFieldPerm';
 import ExcelPreview, { type ExcelPreviewHandle } from '../ExcelDesign/components/ExcelPreview';
@@ -47,6 +48,10 @@ const DataAae: React.FC = () => {
   const [formName, setFormName] = useState<string>('');
   const [initialFieldValues, setInitialFieldValues] = useState<Record<string, any>>({});
   const [layoutData, setLayoutData] = useState<any | null>(null);
+  /** 业务行绑定的表单结构版本号（按版本快照回显；新增/无版本时为空=当前结构） */
+  const [formVersion, setFormVersion] = useState<number | undefined>(undefined);
+  /** 版本快照字段清单（快照命中时才有）：裁剪回显字段，不带入当前新增字段 */
+  const [fieldNames, setFieldNames] = useState<string[] | undefined>(undefined);
 
   const mode = searchParams.get('mode') || 'add';
   const rawDataId = searchParams.get('id');
@@ -87,11 +92,37 @@ const DataAae: React.FC = () => {
           dataApi.getDetailData(formId, dataId).catch(() => ({})),
         ]);
         if (formData) {
+          // 行级表单结构版本：按版本快照取字段清单与布局（旧单回显不出现新字段）
+          const fvRaw = Number((formData as any).formVersion);
+          const fv = Number.isFinite(fvRaw) && fvRaw > 0 ? fvRaw : undefined;
+          setFormVersion(fv);
+          if (fv) {
+            try {
+              const info: any = await getSnapshotInfo(formId, fv);
+              setFieldNames(
+                info?.snapshotFound && Array.isArray(info.fieldNames) && info.fieldNames.length
+                  ? info.fieldNames
+                  : undefined,
+              );
+            } catch {
+              setFieldNames(undefined);
+            }
+          } else {
+            setFieldNames(undefined);
+          }
           const values: Record<string, any> = {};
           const valueMap = (formData as any).fieldValues;
+          // 先收物理行全部列值（保留已被当前结构删除、但版本快照仍存在的旧字段）
+          if (valueMap) {
+            Object.keys(valueMap).forEach((k) => {
+              values[k] = valueMap[k];
+            });
+          }
           (fields || []).forEach((field) => {
             const key = (field.fieldDbName || field.fieldName) as string;
-            values[key] = valueMap ? valueMap[key] : (formData as any)[key];
+            if (values[key] === undefined) {
+              values[key] = valueMap ? valueMap[key] : (formData as any)[key];
+            }
           });
           // 明细读回：后端用物理表名作键（formtable_main_9_dt1），
           // 需转成明细表号（"1"）才能与 expandInitialValues 的 dt{idx}__r{n}__ 口径对齐。
@@ -106,6 +137,8 @@ const DataAae: React.FC = () => {
         }
       } else {
         setInitialFieldValues({});
+        setFormVersion(undefined);
+        setFieldNames(undefined);
       }
     } catch (error) {
       console.error('获取表单信息失败:', error);
@@ -120,8 +153,9 @@ const DataAae: React.FC = () => {
   }, [formId, dataId, isEditMode, isViewMode, invalidDataId]);
 
   // 只加载当前用户命中组的布局；没有命中组或没有对应布局时不做任何兜底
+  // 已存数据带版本号时按版本快照取布局（旧单按旧布局回显）
   useEffect(() => {
-    if (!formId || runtimePerm.loading) return;
+    if (!formId || runtimePerm.loading || fetchLoading) return;
     let cancelled = false;
     setLayoutLoading(true);
     const nodeKey = runtimePerm.layoutNodeKey;
@@ -132,7 +166,7 @@ const DataAae: React.FC = () => {
     }
     (async () => {
       try {
-        const res: any = await getFormLayout(formId, layoutType, nodeKey, false);
+        const res: any = await getFormLayout(formId, layoutType, nodeKey, false, formVersion);
         const raw = res?.data?.layoutJson;
         const parsed = normalizeLayoutData(raw);
         if (!cancelled) setLayoutData(parsed);
@@ -144,11 +178,11 @@ const DataAae: React.FC = () => {
       }
     })();
     return () => { cancelled = true; };
-  }, [formId, layoutType, runtimePerm.loading, runtimePerm.layoutNodeKey]);
+  }, [formId, layoutType, runtimePerm.loading, runtimePerm.layoutNodeKey, fetchLoading, formVersion]);
 
   const previewInitialValues = useMemo(
-    () => expandInitialValues(layoutData, initialFieldValues),
-    [layoutData, initialFieldValues],
+    () => expandInitialValues(layoutData, initialFieldValues, fieldNames),
+    [layoutData, initialFieldValues, fieldNames],
   );
 
   const submitData = async (values: Record<string, any>) => {

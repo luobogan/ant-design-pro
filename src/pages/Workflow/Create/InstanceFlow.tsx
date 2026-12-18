@@ -30,7 +30,7 @@ import RichTextEditor, {
   isRichTextEmpty,
 } from '@/components/RichTextEditor';
 import ApprovalFormRender from '@/pages/FormMode/ExcelDesign/components/ApprovalFormRender';
-import { buildSubmitValues } from '@/pages/FormMode/ExcelDesign/utils/collectFieldValues';
+import { buildSubmitValues, trimValuesToFieldNames } from '@/pages/FormMode/ExcelDesign/utils/collectFieldValues';
 // 自定义函数（workflow_formula）：公式结果进入提交载荷时需按表单作用域求值
 import { useCustomFunctionResolver } from '@/pages/FormMode/ExcelDesign/utils/customFunctionRuntime';
 import { PersonOrgField } from '@/components/FormMode/PersonOrgPicker';
@@ -1248,7 +1248,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
     // 优先用「校验通过时回传的最新值」，其次才是 onChange 累积的 formValues
     const submitValues = submitValuesRef.current || formValues;
     const variables: Record<string, any> = {
-      ...(pkg?.dataJson || {}),
+      ...trimValuesToFieldNames(pkg?.dataJson || {}, pkg?.fieldNames),
       ...buildSubmitValues(layout, submitValues, customFns),
     };
     // 提交前：服务端按节点必填矩阵复核（前端校验不可信，与「正式办理页」同口径）。
