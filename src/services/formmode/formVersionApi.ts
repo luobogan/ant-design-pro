@@ -117,6 +117,9 @@ export interface FormVersionConfirmResult {
 
 async function unwrap<T>(promise: Promise<BladeResponse<T>>): Promise<T> {
 	const response = await promise;
+	if (!response || response.success === false || (response.code != null && response.code !== 200)) {
+		throw new Error(response?.msg || '请求失败');
+	}
 	return response.data;
 }
 

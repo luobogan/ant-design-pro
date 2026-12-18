@@ -2384,9 +2384,11 @@ const TableDesign: React.FC<TableDesignProps> = ({
           if (confirmed?.conflict) {
             message.warning(confirmed.conflictMessage || '表单结构版本确认冲突，请重新保存表单结构');
           }
-        } catch (versionError) {
+        } catch (versionError: any) {
           console.error('[TableDesign] 记录表单结构版本失败:', versionError);
-          message.warning('表单结构版本记录失败，请到版本历史中检查');
+          message.error(
+            `表单定义已保存，但结构版本记录失败：${versionError?.message || '未知错误'}。请到版本历史中检查`,
+          );
         }
       }
       // 从流程设计新标签页进入：新建成功后回传表单信息，父页面自动刷新并选中

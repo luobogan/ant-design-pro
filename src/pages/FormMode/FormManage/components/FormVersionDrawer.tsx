@@ -92,6 +92,17 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<FormVersion>();
 
+  const [logDetailOpen, setLogDetailOpen] = useState(false);
+  const [logDetail, setLogDetail] = useState<FormVersionLog>();
+  const logDetailJson = useMemo(() => {
+    if (!logDetail?.detailJson) return null;
+    try {
+      return JSON.parse(logDetail.detailJson);
+    } catch {
+      return null;
+    }
+  }, [logDetail]);
+
   const loadVersions = useCallback(async (page: number) => {
     if (!formId) return;
     setVersionLoading(true);
@@ -117,7 +128,7 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
       setLogs(result?.records || []);
       setLogPage({ current: result?.current || page, pageSize: logPage.pageSize, total: result?.total || 0 });
     } catch (error) {
-      message.error('加载版本日志失败');
+      message.error(`加载版本日志失败：${error instanceof Error ? error.message : '未知错误'}`);
     } finally {
       setLogLoading(false);
     }
@@ -155,6 +166,11 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
     } catch (error) {
       message.error('读取版本详情失败');
     }
+  };
+
+  const handleLogDetail = (log: FormVersionLog) => {
+    setLogDetail(log);
+    setLogDetailOpen(true);
   };
 
   const handleRollback = async (version: FormVersion) => {
@@ -230,10 +246,21 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
         return <Tag color={meta.color}>{meta.text}</Tag>;
       },
     },
-    { title: '版本', dataIndex: 'versionNo', width: 80, render: (value: number) => (value ? `v${value}` : '-') },
+    { title: '版本', dataIndex: 'versionNo', width: 80, render: (value: number) => (Number(value) > 0 ? `v${value}` : '-') },
     { title: '摘要', dataIndex: 'changeSummary', ellipsis: true },
     { title: '操作人', dataIndex: 'operatorName', width: 110 },
     { title: '时间', dataIndex: 'createTime', width: 170 },
+    {
+      title: '详情',
+      key: 'logDetail',
+      width: 72,
+      fixed: screens.xs ? undefined : 'right',
+      render: (_: any, record: FormVersionLog) => (
+        <Button type="link" size="small" onClick={() => handleLogDetail(record)}>
+          查看
+        </Button>
+      ),
+    },
   ];
 
   const diffColumns: ColumnsType<FormVersionDiffEntry> = [
@@ -365,7 +392,7 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
                     loading={logLoading}
                     columns={logColumns}
                     dataSource={logs}
-                    scroll={{ x: 680 }}
+                    scroll={{ x: 760 }}
                     pagination={{
                       current: logPage.current,
                       pageSize: logPage.pageSize,
@@ -459,6 +486,59 @@ const FormVersionDrawer: React.FC<FormVersionDrawerProps> = ({ open, formId, for
             />
           ) : (
             <div style={{ textAlign: 'center', color: '#999', padding: 16 }}>本次保存没有字段值变化</div>
+          )}
+        </Space>
+      </Modal>
+
+      <Modal
+        title={`日志详情：${ACTION_LABEL[logDetail?.action || '']?.text || logDetail?.action || '-'}`}
+        open={logDetailOpen}
+        onCancel={() => setLogDetailOpen(false)}
+        footer={null}
+        width={720}
+        destroyOnHidden
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Descriptions size="small" column={1} bordered>
+            <Descriptions.Item label="动作">
+              {ACTION_LABEL[logDetail?.action || '']?.text || logDetail?.action || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="版本">
+              {Number(logDetail?.versionNo) > 0 ? `v${logDetail.versionNo}` : '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="摘要">{logDetail?.changeSummary || '-'}</Descriptions.Item>
+            <Descriptions.Item label="操作人">{logDetail?.operatorName || '-'}</Descriptions.Item>
+            <Descriptions.Item label="时间">{logDetail?.createTime || '-'}</Descriptions.Item>
+            <Descriptions.Item label="执行结果">
+              {logDetailJson == null ? (
+                '-'
+              ) : logDetailJson.success === true ? (
+                <Tag color="green">成功</Tag>
+              ) : (
+                <Tag color="red">失败</Tag>
+              )}
+            </Descriptions.Item>
+          </Descriptions>
+          {(logDetailJson?.statements || []).length > 0 && (
+            <div>
+              <div style={{ marginBottom: 8 }}>执行语句</div>
+              <div style={{ maxHeight: 240, overflow: 'auto', background: '#fafafa', padding: 12 }}>
+                {(logDetailJson.statements as string[]).map((statement, index) => (
+                  <div key={index}><code>{statement}</code></div>
+                ))}
+              </div>
+            </div>
+          )}
+          {logDetailJson?.error ? (
+            <div>
+              <div style={{ marginBottom: 8 }}>错误信息</div>
+              <pre style={{ whiteSpace: 'pre-wrap', color: '#cf1322', background: '#fff1f0', padding: 12 }}>
+                {String(logDetailJson.error)}
+              </pre>
+            </div>
+          ) : null}
+          {!logDetail?.detailJson && (
+            <div style={{ color: '#999' }}>该日志无详情内容</div>
           )}
         </Space>
       </Modal>
