@@ -835,7 +835,7 @@ export const formDataApi = {
   confirmExcelImport: async (formId: string, rows: any[]) => {
     return request<BladeResponse<number>>(`${FORM_DATA_BASE_URL}/${formId}/excel-import/confirm`, {
       method: 'POST',
-      data: rows,
+      data: { rows },
     });
   },
 
