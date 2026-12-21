@@ -1,7 +1,6 @@
 import { history } from '@@/core/history';
 import type { RequestConfig, RequestOptions } from '@@/plugin-request/request';
 import hash from 'hash.js';
-// @ts-expect-error
 import qs from 'qs';
 import { getBasicAuth } from '@/utils/auth';
 import {
@@ -19,27 +18,17 @@ import { message, notification } from 'antd';
  * 兼容三种形态：① checkStatus 抛的 error.name=401；② axios 原生 error.response.status=401；
  * ③ 后端 HTTP 200 + body code 401 挂在 error.response 上。
  *
- * ⚠️ 401 有两种来源，必须区分，否则会把「权限不足」误判为「登录失效」：
- *    · 网关 AuthFilter—— token 无效/过期：body 形如 {"msg":"缺失令牌,鉴权失败","code":401,"data":null}
- *      → 该清 token 跳登录页。
- *    · 后端 @PreAuth / SecureException —— 角色不匹配：body 形如
- *      {"code":401,"success":false,"data":{},"msg":"请求未授权"}
- *      → 重新登录也解决不了，只提示「无权限」，绝不能清 token，否则用户一点没权限的菜单就被踢出登录。
+ * M0 Q1/Q2：按 code 判定，不再依赖 msg 文本。
+ *    · 401 = AUTH_INVALID：登录失效 → 清 token 跳登录页。
+ *    · 403 = PERM_DENIED：无权限 → 保持登录态，仅提示（由全局错误处理器处理）。
+ * 后端已收敛私有 advice，权限类异常统一返回 403 + 标准安全文案；
+ * 若仍见到 401 +「请求未授权」，说明后端未收敛完整，不应再靠文本兜底。
  */
 export function isAuthError(error: any): boolean {
-  const is401 =
-    error?.name === 401 ||
-    error?.response?.status === 401 ||
-    error?.response?.data?.code === 401 ||
-    error?.code === 401;
-  if (!is401) return false;
-
   const body = error?.response?.data ?? error?.data ?? error;
-  const msg = String(body?.msg || body?.message || error?.msg || '');
-  // 后端业务权限 401：带 success:false / data:{}，或 msg 为「请求未授权」→ 不是登录失效
-  const isBizPermission401 =
-    body?.success === false || msg.includes('请求未授权');
-  return !isBizPermission401;
+  const code = body?.code ?? error?.code ?? error?.response?.status ?? error?.name;
+  // 仅 401 是登录失效；403 是无权限，绝不能清 token 把用户踢出登录
+  return Number(code) === 401;
 }
 
 // 后端状态码消息映射
@@ -122,21 +111,7 @@ export const getSavedFormData = () => {
   return null;
 };
 
-/**
- * 检查响应状态
- */
-const checkStatus = (response: any) => {
-  // 处理 401 未授权状态码
-  if (response.status === 401) {
-    console.error('认证失败，会话已过期:', response.url);
-    const errortext = codeMessage[401] || response.statusText;
-    const error = new Error(errortext);
-    error.name = 401;
-    (error as any).response = response;
-    throw error;
-  }
-
-// 错误处理方案： 错误类型
+// 错误处理方案：错误类型（模块顶层，供 errorConfig 复用）
 enum ErrorShowType {
   SILENT = 0,
   WARN_MESSAGE = 1,
@@ -152,6 +127,21 @@ interface ResponseStructure {
   errorMessage?: string;
   showType?: ErrorShowType;
 }
+
+/**
+ * 检查响应状态
+ */
+const checkStatus = (response: any) => {
+  // 处理 401 未授权状态码
+  if (response.status === 401) {
+    console.error('认证失败，会话已过期:', response.url);
+    const errortext = codeMessage[401] || response.statusText;
+    const error = new Error(errortext);
+    error.name = 401;
+    (error as any).response = response;
+    throw error;
+  }
+
   if (
     (response.status >= 200 && response.status < 300) ||
     // 针对于要显示后端返回自定义详细信息的status, 配置跳过
@@ -512,7 +502,6 @@ export const errorConfig: RequestConfig = {
   ],
 
   // 响应拦截器
-  responseInterceptors: [],
   responseInterceptors: [
     (response: any) => {
       console.log('响应拦截器 - 原始响应:', {
