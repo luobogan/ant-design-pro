@@ -1,6 +1,6 @@
 {
   "name": "WF",
-  "uri": "http://www.springblade.org/workflow",
+  "uri": "http://www.taiding.org/workflow",
   "prefix": "wf",
   "xml": {
     "tagAlias": "lowerCase"
