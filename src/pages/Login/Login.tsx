@@ -120,7 +120,7 @@ const Login: React.FC = () => {
   const fetchCaptcha = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/blade-auth/captcha', {
+      const response = await fetch('/api/taiding-auth/captcha', {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -255,7 +255,7 @@ const Login: React.FC = () => {
 
       console.log('Request config:', requestConfig);
 
-      const response = await fetch('/api/blade-auth/token', requestConfig);
+      const response = await fetch('/api/taiding-auth/token', requestConfig);
       console.log('Response status:', response.status);
       console.log(
         'Response headers:',

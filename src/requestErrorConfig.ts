@@ -463,7 +463,7 @@ export const errorConfig: RequestConfig = {
       }
 
       // 添加验证码相关的 headers（如果存在）
-      if (config.url?.includes('/blade-auth/token') && Settings.captchaMode) {
+      if (config.url?.includes('/taiding-auth/token') && Settings.captchaMode) {
         const captchaKey = getCaptchaKey();
         console.log('验证码Key:', captchaKey);
         if (captchaKey) {

@@ -12,10 +12,10 @@
 export default {
   // 如果需要自定义本地开发服务器  请取消注释按需调整
   dev: {
-    // localhost:8002/api/** -> http://127.0.0.1:8085/**
+    // TaiDing 网关：localhost:8000/api/** -> http://127.0.0.1:9081/**
     '/api': {
       // 要代理的地址
-      target: 'http://127.0.0.1:81',
+      target: 'http://127.0.0.1:9081',
       // 配置了这个可以从 http 代理到 https
       // 依赖 origin 的功能可能需要这个，比如 cookie
       changeOrigin: true,
@@ -27,16 +27,16 @@ export default {
     },
     // 代理上传的静态资源
     '/uploads/': {
-      target: 'http://127.0.0.1:81/',
+      target: 'http://127.0.0.1:9081/',
       changeOrigin: true,
     },
-    // WPS WebOffice 服务端回调（/v3/3rd/files/**）与文件内容下载（/doc/file/**）→ 直连 blade-doc:8120
+    // WPS WebOffice 服务端回调（/v3/3rd/files/**）与文件内容下载（/doc/file/**）→ 直连 taiding-doc:9120
     '/v3/3rd': {
-      target: 'http://127.0.0.1:8120',
+      target: 'http://127.0.0.1:9120',
       changeOrigin: true,
     },
     '/doc/file': {
-      target: 'http://127.0.0.1:8120',
+      target: 'http://127.0.0.1:9120',
       changeOrigin: true,
     },
   },
