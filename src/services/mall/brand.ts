@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 import { API_MALL_BASE_PATH } from '@/constants';
-import type { Brand, BrandFormData, PageResponse } from './typings';
+import type { MallId, Brand, BrandFormData, PageResponse } from './typings';
 
 const BRAND_BASE_URL = `${API_MALL_BASE_PATH}/brands`;
 
@@ -15,6 +15,8 @@ export const brandApi = {
   getList: async (params?: {
     page?: number;
     pageSize?: number;
+    current?: number;
+    size?: number;
   }): Promise<PageResponse<Brand>> => {
     const response = await request<BladeResponse<PageResponse<Brand>>>(BRAND_BASE_URL, {
       method: 'GET',
@@ -23,7 +25,7 @@ export const brandApi = {
     return response.data;
   },
 
-  getById: async (id: number): Promise<Brand> => {
+  getById: async (id: MallId): Promise<Brand> => {
     const response = await request<BladeResponse<Brand>>(`${BRAND_BASE_URL}/${id}`, {
       method: 'GET',
     });
@@ -55,7 +57,7 @@ export const brandApi = {
     return response.data;
   },
 
-  update: async (id: number, data: BrandFormData): Promise<Brand> => {
+  update: async (id: MallId, data: BrandFormData): Promise<Brand> => {
     console.log('Brand update data:', data);
     const formData = new FormData();
     formData.append('name', data.name);
@@ -80,7 +82,7 @@ export const brandApi = {
     return response.data;
   },
 
-  delete: async (id: number): Promise<void> => {
+  delete: async (id: MallId): Promise<void> => {
     return request(`${BRAND_BASE_URL}/${id}`, {
       method: 'DELETE',
     });

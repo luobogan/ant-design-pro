@@ -120,9 +120,9 @@ const FieldPermissionPage: React.FC = () => {
   const [menuCode, setMenuCode] = useState<string>();
   const [previewToken, setPreviewToken] = useState(0);
   // load 是 useCallback（避免 effect 反复重建），用 ref 读取最新 menuId
-  const currentMenuIdRef = useRef<string>();
+  const currentMenuIdRef = useRef< | undefined>(undefined);
   // 记录初始化时恢复的表单 id，菜单确定后据此重新回显列配置
-  const restoredFormIdRef = useRef<string>();
+  const restoredFormIdRef = useRef< | undefined>(undefined);
   useEffect(() => {
     currentMenuIdRef.current = menuId;
   }, [menuId]);

@@ -25,7 +25,7 @@ import { formApi, legacyImportApi } from '@/services/formmode';
 import { getFormManagePermission, type FormManagePermission } from '@/services/formmode/rightApi';
 import { listModeDirs, moveFormsToDir, type ModeDir } from '@/services/formmode/modeDirApi';
 import FormDirTree from './components/FormDirTree';
-import type { WorkflowBill, PageParams } from '@/services/formmode/typings';
+import type { FormDefinition, WorkflowBill, PageParams } from '@/services/formmode/typings';
 import AuthSchemeDrawer from '@/pages/FormMode/FormRight/AuthSchemeDrawer';
 import FormVersionDrawer from './components/FormVersionDrawer';
 

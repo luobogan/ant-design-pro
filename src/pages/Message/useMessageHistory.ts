@@ -59,7 +59,7 @@ export function useMessageHistory(): MessageHistory {
   const [hasMore, setHasMore] = useState(false);
   /** 当前停在的页码（正序分页），1 = 最早的历史 */
   const pageRef = useRef(1);
-  const sessionRef = useRef<string>();
+  const sessionRef = useRef< | undefined>(undefined);
   /** 防抖：避免快速滚动重复触发 loadOlder */
   const busyRef = useRef(false);
 

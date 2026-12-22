@@ -159,5 +159,5 @@ export default function access(initialState: AccessInitialState | undefined) {
     });
   }
 
-  return result;
+  return result as typeof result & Record<string, boolean>;
 }

@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 import { API_MALL_BASE_PATH } from '@/constants';
-import type { CategoryParamTemplate, CategoryParamTemplateFormData } from './typings';
+import type { MallId, CategoryParamTemplate, CategoryParamTemplateFormData } from './typings';
 
 const CATEGORY_PARAM_BASE_URL = `${API_MALL_BASE_PATH}/category-param-templates`;
 
@@ -13,7 +13,7 @@ interface BladeResponse<T> {
 
 export const categoryParamApi = {
   getParamsByCategoryId: async (
-    categoryId: number,
+    categoryId: MallId,
   ): Promise<CategoryParamTemplate[]> => {
     const response = await request<BladeResponse<CategoryParamTemplate[]>>(`${CATEGORY_PARAM_BASE_URL}/category/${categoryId}`, {
       method: 'GET',
@@ -32,7 +32,7 @@ export const categoryParamApi = {
   },
 
   updateParam: async (
-    id: number,
+    id: MallId,
     data: Partial<CategoryParamTemplateFormData>,
   ): Promise<CategoryParamTemplate> => {
     const response = await request<BladeResponse<CategoryParamTemplate>>(`${CATEGORY_PARAM_BASE_URL}/${id}`, {
@@ -42,7 +42,7 @@ export const categoryParamApi = {
     return response.data;
   },
 
-  deleteParam: async (id: number): Promise<void> => {
+  deleteParam: async (id: MallId): Promise<void> => {
     return request(`${CATEGORY_PARAM_BASE_URL}/${id}`, {
       method: 'DELETE',
     });

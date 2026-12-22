@@ -98,7 +98,7 @@ const UserAdd: React.FC<UserAddProps> = ({
     }));
   }, [tenantData]);
 
-  const currentTenantLabel = tenantOptions.find((t) => t.value === currentTenantId)?.label || currentTenantId;
+  const currentTenantLabel = tenantOptions.find((t: any) => t.value === currentTenantId)?.label || currentTenantId;
 
   // 远程搜索直接上级候选（主账号 account_type=0）；复用用户列表接口
   const fetchManagers = (keyword?: string) => {

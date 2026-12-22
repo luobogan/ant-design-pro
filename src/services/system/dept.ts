@@ -9,7 +9,7 @@ export async function list(params: any) {
 }
 
 // 获取部门树
-export async function tree(params: any) {
+export async function tree(params: any = {}) {
   return request(`/api/blade-system/dept/tree?${stringify(params)}`);
 }
 

@@ -11,7 +11,6 @@ import {
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
-// @ts-expect-error useRequest 由 @umijs/max 的 request 插件在运行时提供
 import { useRequest, useAccess } from '@umijs/max';
 import { Button, Form, Input, Modal, message, Select, Space, Tag, DatePicker, Tree, Checkbox, Spin } from 'antd';
 import dayjs from 'dayjs';
@@ -142,23 +141,23 @@ const TenantPage: React.FC = () => {
   // 左侧树选中节点 → 右侧列表只显示该节点及其子孙（tenant_path 前缀匹配）
   const filteredTenants = useMemo(() => {
     if (!selectedTreeNode) return tenants;
-    const self = tenants.find((t) => String(t.tenantId) === selectedTreeNode);
+    const self = tenants.find((t: any) => String(t.tenantId) === selectedTreeNode);
     if (!self) return tenants;
     const path = self.tenantPath;
-    if (path) return tenants.filter((t) => t.tenantId === self.tenantId || (t.tenantPath || '').startsWith(path));
+    if (path) return tenants.filter((t: any) => t.tenantId === self.tenantId || (t.tenantPath || '').startsWith(path));
     // 无 tenant_path 时按 parentId 递归收集子孙
     const ids = new Set<string>([String(self.tenantId)]);
     let changed = true;
     while (changed) {
       changed = false;
-      tenants.forEach((t) => {
+      tenants.forEach((t: any) => {
         if (t.parentId && ids.has(String(t.parentId)) && !ids.has(String(t.tenantId))) {
           ids.add(String(t.tenantId));
           changed = true;
         }
       });
     }
-    return tenants.filter((t) => ids.has(String(t.tenantId)));
+    return tenants.filter((t: any) => ids.has(String(t.tenantId)));
   }, [tenants, selectedTreeNode]);
 
   // T2-2 树形视图：按 parentId 组装 antd Tree 数据

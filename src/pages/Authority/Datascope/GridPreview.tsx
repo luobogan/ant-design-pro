@@ -52,7 +52,7 @@ interface MenuOption {
 type RealRow = Record<string, any> & { id?: any };
 
 /** 无列配置时的回退列（fail-open，与 ScopeGrid 契约一致，保证不白屏） */
-const DEFAULT_COLUMNS: ProColumns<RealRow>[] = [
+const DEFAULT_COLUMNS: ProColumnsCompat[] = [
   { title: 'ID', dataIndex: 'id', width: 90, hideInSearch: true },
   { title: '创建时间', dataIndex: 'modedatacreatedate', hideInSearch: true },
 ];

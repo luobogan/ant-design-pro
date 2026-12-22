@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Empty, Input, Modal, Pagination, Radio, Space } from 'antd';
 import type { OpinionQuery } from '@/services/workflow';
-// @ts-expect-error useModel 由 @umijs/max 的 request 插件在运行时提供
 import { useModel } from '@umijs/max';
 import SafeRichTextView from './SafeRichTextView';
 import FlowOpinionTabs from './FlowOpinionTabs';

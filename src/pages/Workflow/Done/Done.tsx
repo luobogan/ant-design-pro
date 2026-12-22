@@ -7,6 +7,7 @@ import { usePageButtons } from '@/hooks/usePageButtons';
 import { useVisibilityRefresh } from '@/hooks/useVisibilityRefresh';
 import { useUserNames } from '@/components/FormMode/useUserNames';
 import { listDonePage, fetchTaskPage, getLogs, markTaskViewed, withdrawByHandler } from '@/services/workflow';
+import { pickPayload } from '@/utils/utils';
 import type { WfTaskItem } from '@/services/workflow';
 
 const TASK_STATUS: Record<number, { text: string; color: string }> = {
@@ -33,7 +34,7 @@ interface LogItem {
  */
 const DoneList: React.FC = () => {
   const { buttons } = usePageButtons('workflow_done');
-  const actionRef = useRef<ActionType>();
+  const actionRef = useRef< | undefined>(undefined);
   // 切回本标签时补拉列表（纯前端 L1，不改后端、不引入 WS）
   useVisibilityRefresh(actionRef);
   const [logVisible, setLogVisible] = useState(false);
@@ -82,7 +83,7 @@ const DoneList: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<WfTaskItem>[] = [
+  const columns: ProColumnsCompat[] = [
     { title: '流程标题', dataIndex: 'title', ellipsis: true, render: (_, r) => <a onClick={() => openApproval(r)}>{r.title || '-'}</a> },
     { title: '流程名称', dataIndex: 'defName', ellipsis: true, hideInSearch: true },
     { title: '当前节点', dataIndex: 'nodeName', hideInSearch: true },

@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 import { API_MALL_BASE_PATH } from '@/constants';
-import type { Brand } from './typings';
+import type { MallId, Brand } from './typings';
 
 const CATEGORY_BRAND_BASE_URL = `${API_MALL_BASE_PATH}/category-brands`;
 
@@ -12,7 +12,7 @@ interface BladeResponse<T> {
 }
 
 export const categoryBrandApi = {
-  getBrandsByCategoryId: async (categoryId: number): Promise<Brand[]> => {
+  getBrandsByCategoryId: async (categoryId: MallId): Promise<Brand[]> => {
     const response = await request<BladeResponse<Brand[]>>(`${CATEGORY_BRAND_BASE_URL}/category/${categoryId}`, {
       method: 'GET',
     });
@@ -20,7 +20,7 @@ export const categoryBrandApi = {
   },
 
   saveCategoryBrands: async (
-    categoryId: number,
+    categoryId: MallId,
     brandIds: number[],
   ): Promise<void> => {
     return request(`${CATEGORY_BRAND_BASE_URL}/category/${categoryId}`, {
@@ -30,7 +30,7 @@ export const categoryBrandApi = {
   },
 
   removeBrandFromCategory: async (
-    categoryId: number,
+    categoryId: MallId,
     brandId: number,
   ): Promise<void> => {
     return request(`${CATEGORY_BRAND_BASE_URL}/category/${categoryId}/brand/${brandId}`, {

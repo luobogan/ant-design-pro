@@ -134,7 +134,6 @@ export default class Crypto {
     // 注意：sm-crypto库的类型定义可能不包含generateKeyPairHex方法
     // 实际使用时需要确保该方法存在
     try {
-      // @ts-expect-error - 忽略类型检查，因为sm-crypto库的类型定义可能不完整
       const keyPair = (sm2 as any).generateKeyPairHex();
       return {
         privateKey: keyPair.privateKey,

@@ -9,7 +9,7 @@ export async function list(params: any) {
 }
 
 // 获取租户选择列表
-export async function select(params: any) {
+export async function select(params: any = {}) {
   return request(`/api/blade-system/tenant/select?${stringify(params)}`);
 }
 

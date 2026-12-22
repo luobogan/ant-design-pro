@@ -247,8 +247,8 @@ const PortalPageManage: React.FC = () => {
     setShareLoading(true);
     try {
       const items = (await portalApi.getPageShareList(record.id as number)) || [];
-      setShareItems(items.filter((s) => s.shareType !== 1));
-      setShareAll(items.some((s) => s.shareType === 1));
+      setShareItems(items.filter((s: any) => s.shareType !== 1));
+      setShareAll(items.some((s: any) => s.shareType === 1));
     } catch (e) {
       console.error('[portal] 加载页面授权失败', e);
       message.error('加载授权失败');

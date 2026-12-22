@@ -1011,7 +1011,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
   const participantMenus = useMemo(() => {
     const ot = pkg?.participantOperatorType;
     if (ot == null || !pkg?.participantMenus?.length) return [];
-    return pkg.participantMenus.filter((m) => Number(m.operatorType) === Number(ot));
+    return pkg.participantMenus.filter((m: any) => Number(m.operatorType) === Number(ot));
   }, [pkg]);
   const [participantMenu, setParticipantMenu] = useState<any>(null);
   const [participantOpinion, setParticipantOpinion] = useState('');
@@ -1813,7 +1813,7 @@ const InstanceFlowContent: React.FC<InstanceFlowProps> = ({
         <div style={{ margin: '8px 0' }}>
           <Space size={6} wrap>
             <Tag color="gold">接收人操作</Tag>
-            {participantMenus.map((m) => (
+            {participantMenus.map((m: any) => (
               <Button
                 key={m.key}
                 size="small"

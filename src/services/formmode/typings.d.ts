@@ -152,6 +152,11 @@ export interface WorkflowBill {
 }
 
 /** 表单表单数据（新增/编辑） */
+/** 历史页面别名：表单定义数据模型与 WorkflowBill 一致 */
+export type FormDefinition = WorkflowBill;
+/** 历史页面别名：表单定义提交数据与 WorkflowBillFormData 一致 */
+export type FormDefinitionFormData = WorkflowBillFormData;
+
 export interface WorkflowBillFormData {
   /** 表单ID（编辑时必填） */
   id?: string;
@@ -203,6 +208,44 @@ export interface FieldDefinition {
   isReadOnly: number;
   /** 是否禁用：0-否，1-是 */
   isDisabled?: number;
+  /** 前端习惯字段别名（兼容历史页面） */
+  required?: number;
+  readonly?: number;
+  fieldDbName?: string;
+  field_name?: string;
+  fieldname?: string;
+  field_label?: string;
+  fieldlabel?: string;
+  field_db_name?: string;
+  fielddbname?: string;
+  field_html_type?: FieldHtmlTypeCode;
+  fieldhtmltype?: FieldHtmlTypeCode;
+  field_type?: FieldTypeCode;
+  fieldtype?: FieldTypeCode;
+  browtype?: string | number | null;
+  browserType?: string | number | null;
+  field_db_type?: string;
+  fielddbtype?: string;
+  field_length?: number;
+  fieldlen?: number;
+  field_decimals?: number;
+  decimaldigit?: number;
+  is_required?: number;
+  isnull?: number;
+  is_read_only?: number;
+  isreadonly?: number;
+  default_value?: string;
+  defaultvalue?: string;
+  is_main?: number;
+  ismain?: number;
+  detail_table?: string;
+  detailtable?: string;
+  is_system_field?: number;
+  issystemfield?: number;
+  list_display?: number;
+  listdisplay?: number;
+  ds_order?: number;
+  dsOrder?: number;
   /** 默认值 */
   defaultValue?: string;
   /** 排序 */
@@ -308,6 +351,8 @@ export interface FieldDefinitionFormData {
   defaultValue?: string;
   /** 排序 */
   sort?: number;
+  /** 兼容别名：历史页面使用 fieldDbName */
+  fieldDbName?: string;
   /** 校验规则（JSON字符串） */
   validateRule?: string;
   /** 字段描述 */

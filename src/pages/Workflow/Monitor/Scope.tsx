@@ -39,7 +39,7 @@ const findDeptName = (nodes: any[], id: any): string | undefined => {
 
 const MonitorScopePage: React.FC = () => {
   const buttons = usePageButtons('workflow_monitor_scope');
-  const actionRef = useRef<ActionType>();
+  const actionRef = useRef< | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState<MonitorScopeItem[]>([]);
   const [total, setTotal] = useState(0);

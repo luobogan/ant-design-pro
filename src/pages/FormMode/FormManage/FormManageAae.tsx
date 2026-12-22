@@ -4,7 +4,12 @@ import { useNavigate, useSearchParams } from '@umijs/max';
 import { Button, Card, message, Spin, Modal } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { formApi, formModeApi } from '@/services/formmode';
-import type { WorkflowBill, WorkflowBillFormData } from '@/services/formmode/typings';
+import type {
+  FormDefinition,
+  FormDefinitionFormData,
+  WorkflowBill,
+  WorkflowBillFormData,
+} from '@/services/formmode/typings';
 import FormManageForm from './components/FormManageForm';
 
 /**

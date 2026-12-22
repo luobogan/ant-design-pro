@@ -42,7 +42,7 @@ const PortalDesigner: React.FC = () => {
     portalApi
       .getElementTypes()
       .then((types) => {
-        const backend = new Set((types || []).map((t) => String(t)));
+        const backend = new Set((types || []).map((t: any) => String(t)));
         const inter = REGISTERED_ELEMENT_TYPES.filter(
           (t) => backend.has(t) && ELEMENT_TYPE_META[t as ElementType],
         ) as ElementType[];
@@ -59,7 +59,7 @@ const PortalDesigner: React.FC = () => {
   useEffect(() => {
     portalApi
       .getElementLibList()
-      .then((list) => setLibList((list || []).filter((l) => l.status === 1)))
+      .then((list) => setLibList((list || []).filter((l: any) => l.status === 1)))
       .catch(() => setLibList([]));
   }, []);
 

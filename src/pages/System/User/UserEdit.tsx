@@ -131,7 +131,7 @@ const UserEdit: React.FC<UserEditProps> = ({
     }));
   }, [tenantData]);
 
-  const currentTenantLabel = tenantOptions.find((t) => t.value === currentTenantId)?.label || currentTenantId;
+  const currentTenantLabel = tenantOptions.find((t: any) => t.value === currentTenantId)?.label || currentTenantId;
 
   const fetchManagers = (keyword?: string) => {
     const params: any = { tenantId: isSuperAdmin ? (user.tenantId || '000000') : currentTenantId, size: 50 };

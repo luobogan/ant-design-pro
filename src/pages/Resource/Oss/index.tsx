@@ -55,8 +55,8 @@ const categoryLabel = (v?: string) =>
   OSS_CATEGORIES.find((c) => c.value === v)?.label ?? v ?? '-';
 
 const OssPage: React.FC = () => {
-  const actionRef = useRef<ActionType>();
-  const formRef = useRef<ProFormInstance>();
+  const actionRef = useRef< | undefined>(undefined);
+  const formRef = useRef< | undefined>(undefined);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<ModalMode>('add');
   const [current, setCurrent] = useState<OssConfigItem | null>(null);
@@ -125,7 +125,7 @@ const OssPage: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<OssConfigItem>[] = [
+  const columns: ProColumnsCompat[] = [
     {
       title: '分类',
       dataIndex: 'category',

@@ -27,10 +27,10 @@ const PreLogin: React.FC = () => {
     try {
       const data = await portalApi.getPreLoginPortal(portalCode);
       setPortal(data);
-      const els = (data?.elements || []).filter((e) => e.id != null);
+      const els = (data?.elements || []).filter((e: any) => e.id != null);
       if (els.length) {
         const dm = await portalApi.fetchPreLoginElementData({
-          elements: els.map((e) => ({
+          elements: els.map((e: any) => ({
             elementId: e.id as number,
             type: e.elementType,
             perPage: e.perPage,

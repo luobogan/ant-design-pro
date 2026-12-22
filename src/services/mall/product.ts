@@ -1,5 +1,5 @@
 import { request } from '@umijs/max';
-import type { Product, ProductFormData, ProductSkuFormData, SkuMatrixGenerateData, ProductRelationFormData } from './typings';
+import type { MallId, Product, ProductFormData, ProductSkuFormData, SkuMatrixGenerateData, ProductRelationFormData } from './typings';
 import { API_MALL_BASE_PATH } from '@/constants';
 
 const PRODUCT_BASE_URL = `${API_MALL_BASE_PATH}/products`;
@@ -31,7 +31,7 @@ export const productApi = {
   /**
    * 获取商品详情
    */
-  getById: async (id: string) => {
+  getById: async (id: MallId) => {
     const response = await request<BladeResponse<Product>>(`${PRODUCT_BASE_URL}/${id}`, {
       method: 'GET',
     });
@@ -52,7 +52,7 @@ export const productApi = {
   /**
    * 更新商品
    */
-  update: async (id: string, data: ProductFormData) => {
+  update: async (id: MallId, data: ProductFormData) => {
     const response = await request<BladeResponse<Product>>(`${PRODUCT_BASE_URL}/${id}`, {
       method: 'PUT',
       data,
@@ -63,7 +63,7 @@ export const productApi = {
   /**
    * 更新商品（带确认）
    */
-  updateWithConfirm: async (id: string, data: ProductFormData, confirm: boolean) => {
+  updateWithConfirm: async (id: MallId, data: ProductFormData, confirm: boolean) => {
     const response = await request<BladeResponse<Product>>(`${PRODUCT_BASE_URL}/${id}`, {
       method: 'PUT',
       params: { confirmEdit: confirm },
@@ -75,7 +75,7 @@ export const productApi = {
   /**
    * 删除商品
    */
-  delete: async (id: string) => {
+  delete: async (id: MallId) => {
     return request(`${PRODUCT_BASE_URL}/${id}`, {
       method: 'DELETE',
     });
@@ -84,7 +84,7 @@ export const productApi = {
   /**
    * 批量删除商品
    */
-  batchDelete: async (ids: string[]) => {
+  batchDelete: async (ids: MallId[]) => {
     return request(`${PRODUCT_BASE_URL}/batch-delete`, {
       method: 'POST',
       data: { ids },
@@ -94,7 +94,7 @@ export const productApi = {
   /**
    * 批量更新状态
    */
-  batchUpdateStatus: async (ids: string[], status: 'active' | 'inactive') => {
+  batchUpdateStatus: async (ids: MallId[], status: 'active' | 'inactive') => {
     return request(`${PRODUCT_BASE_URL}/batch-status`, {
       method: 'POST',
       data: { ids, status },
@@ -104,7 +104,7 @@ export const productApi = {
   /**
    * 商品上架
    */
-  publish: async (id: string) => {
+  publish: async (id: MallId) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/publish`, {
       method: 'PUT',
     });
@@ -114,7 +114,7 @@ export const productApi = {
   /**
    * 商品下架
    */
-  unpublish: async (id: string) => {
+  unpublish: async (id: MallId) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/unpublish`, {
       method: 'PUT',
     });
@@ -124,7 +124,7 @@ export const productApi = {
   /**
    * 设为推荐
    */
-  setRecommend: async (id: string, recommend: boolean) => {
+  setRecommend: async (id: MallId, recommend: boolean) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/recommend`, {
       method: 'PUT',
       data: { recommend },
@@ -135,7 +135,7 @@ export const productApi = {
   /**
    * 设为新品
    */
-  setNew: async (id: string, isNew: boolean) => {
+  setNew: async (id: MallId, isNew: boolean) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/new`, {
       method: 'PUT',
       data: { isNew },
@@ -146,7 +146,7 @@ export const productApi = {
   /**
    * 设为热销
    */
-  setHot: async (id: string, isHot: boolean) => {
+  setHot: async (id: MallId, isHot: boolean) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/hot`, {
       method: 'PUT',
       data: { isHot },
@@ -177,7 +177,7 @@ export const productApi = {
   /**
    * 恢复商品
    */
-  restore: async (id: string) => {
+  restore: async (id: MallId) => {
     const response = await request<BladeResponse<any>>(`${PRODUCT_BASE_URL}/${id}/restore`, {
       method: 'POST',
     });
@@ -221,7 +221,7 @@ export const productApi = {
   /**
    * 更新 SKU
    */
-  updateSku: async (id: string, data: ProductSkuFormData) => {
+  updateSku: async (id: MallId, data: ProductSkuFormData) => {
     const response = await request<BladeResponse<any>>(`${SKU_BASE_URL}/${id}`, {
       method: 'PUT',
       data,
@@ -232,7 +232,7 @@ export const productApi = {
   /**
    * 删除 SKU
    */
-  deleteSku: async (id: string) => {
+  deleteSku: async (id: MallId) => {
     return request(`${SKU_BASE_URL}/${id}`, {
       method: 'DELETE',
     });
@@ -340,7 +340,7 @@ export const productApi = {
   /**
    * 删除商品关联
    */
-  deleteRelation: async (id: string) => {
+  deleteRelation: async (id: MallId) => {
     return request(`${PRODUCT_RELATION_BASE_URL}/${id}`, {
       method: 'DELETE',
     });
@@ -352,7 +352,7 @@ export async function getProductList(params: any) {
   return productApi.getList(params);
 }
 
-export async function getProductById(id: string) {
+export async function getProductById(id: MallId) {
   return productApi.getById(id);
 }
 
@@ -360,43 +360,43 @@ export async function createProduct(data: ProductFormData) {
   return productApi.create(data);
 }
 
-export async function updateProduct(id: string, data: ProductFormData) {
+export async function updateProduct(id: MallId, data: ProductFormData) {
   return productApi.update(id, data);
 }
 
-export async function updateProductWithConfirm(id: string, data: ProductFormData, confirm: boolean) {
+export async function updateProductWithConfirm(id: MallId, data: ProductFormData, confirm: boolean) {
   return productApi.updateWithConfirm(id, data, confirm);
 }
 
-export async function deleteProduct(id: string) {
+export async function deleteProduct(id: MallId) {
   return productApi.delete(id);
 }
 
-export async function batchDeleteProducts(ids: string[]) {
+export async function batchDeleteProducts(ids: MallId[]) {
   return productApi.batchDelete(ids);
 }
 
-export async function batchUpdateStatus(ids: string[], status: 'active' | 'inactive') {
+export async function batchUpdateStatus(ids: MallId[], status: 'active' | 'inactive') {
   return productApi.batchUpdateStatus(ids, status);
 }
 
-export async function publishProduct(id: string) {
+export async function publishProduct(id: MallId) {
   return productApi.publish(id);
 }
 
-export async function unpublishProduct(id: string) {
+export async function unpublishProduct(id: MallId) {
   return productApi.unpublish(id);
 }
 
-export async function setRecommend(id: string, recommend: boolean) {
+export async function setRecommend(id: MallId, recommend: boolean) {
   return productApi.setRecommend(id, recommend);
 }
 
-export async function setNew(id: string, isNew: boolean) {
+export async function setNew(id: MallId, isNew: boolean) {
   return productApi.setNew(id, isNew);
 }
 
-export async function setHot(id: string, isHot: boolean) {
+export async function setHot(id: MallId, isHot: boolean) {
   return productApi.setHot(id, isHot);
 }
 
@@ -408,7 +408,7 @@ export async function getRecycleList() {
   return productApi.getRecycleList();
 }
 
-export async function restoreProduct(id: string) {
+export async function restoreProduct(id: MallId) {
   return productApi.restore(id);
 }
 
@@ -416,7 +416,7 @@ export async function getProductSkus(productId: string) {
   return productApi.getSkus(productId);
 }
 
-export async function deleteSku(id: string) {
+export async function deleteSku(id: MallId) {
   return productApi.deleteSku(id);
 }
 

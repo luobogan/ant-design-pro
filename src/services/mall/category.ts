@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 import { API_MALL_BASE_PATH } from '@/constants';
-import type {
+import type { MallId,
   Category,
   CategoryFormData,
   CategoryAttribute,
@@ -37,7 +37,7 @@ export const categoryApi = {
     });
   },
 
-  getById: async (id: number): Promise<Category> => {
+  getById: async (id: MallId): Promise<Category> => {
     const response = await request<BladeResponse<Category>>(`${CATEGORY_BASE_URL}/${id}`, {
       method: 'GET',
     });
@@ -52,7 +52,7 @@ export const categoryApi = {
     return response.data;
   },
 
-  update: async (id: number, data: CategoryFormData): Promise<Category> => {
+  update: async (id: MallId, data: CategoryFormData): Promise<Category> => {
     const response = await request<BladeResponse<Category>>(`${CATEGORY_BASE_URL}/${id}`, {
       method: 'PUT',
       data,
@@ -60,13 +60,13 @@ export const categoryApi = {
     return response.data;
   },
 
-  delete: async (id: number): Promise<void> => {
+  delete: async (id: MallId): Promise<void> => {
     return request(`${CATEGORY_BASE_URL}/${id}`, {
       method: 'DELETE',
     });
   },
 
-  updateSort: async (data: { id: number; sort: number }[]): Promise<void> => {
+  updateSort: async (data: { id: MallId; sort: number }[]): Promise<void> => {
     return request(`${CATEGORY_BASE_URL}/sort`, {
       method: 'PUT',
       data,
@@ -84,7 +84,7 @@ export const categoryAttributeApi = {
   },
 
   update: async (
-    id: number,
+    id: MallId,
     data: Partial<CategoryAttributeFormData>,
   ): Promise<CategoryAttribute> => {
     const response = await request<BladeResponse<CategoryAttribute>>(`${CATEGORY_ATTRIBUTE_BASE_URL}/${id}`, {
@@ -94,13 +94,13 @@ export const categoryAttributeApi = {
     return response.data;
   },
 
-  delete: async (id: number): Promise<void> => {
+  delete: async (id: MallId): Promise<void> => {
     return request(`${CATEGORY_ATTRIBUTE_BASE_URL}/${id}`, {
       method: 'DELETE',
     });
   },
 
-  getByCategoryId: async (categoryId: number): Promise<CategoryAttribute[]> => {
+  getByCategoryId: async (categoryId: MallId): Promise<CategoryAttribute[]> => {
     const response = await request<BladeResponse<CategoryAttribute[]>>(`${CATEGORY_ATTRIBUTE_BASE_URL}/category/${categoryId}`, {
       method: 'GET',
     });
@@ -119,7 +119,7 @@ export const categoryAttributeApi = {
   },
 
   batchAddValues: async (
-    attributeId: number,
+    attributeId: MallId,
     values: CategoryAttributeValueFormData[],
   ): Promise<void> => {
     return request(`${CATEGORY_ATTRIBUTE_BASE_URL}/${attributeId}/values/batch`, {
@@ -130,14 +130,14 @@ export const categoryAttributeApi = {
     });
   },
 
-  getAttributeValues: async (attributeId: number): Promise<any[]> => {
+  getAttributeValues: async (attributeId: MallId): Promise<any[]> => {
     const response = await request<BladeResponse<any[]>>(`${CATEGORY_ATTRIBUTE_BASE_URL}/${attributeId}/values`, {
       method: 'GET',
     });
     return response.data;
   },
 
-  deleteAttributeValue: async (id: number): Promise<void> => {
+  deleteAttributeValue: async (id: MallId): Promise<void> => {
     return request(`${CATEGORY_ATTRIBUTE_BASE_URL}/values/${id}`, {
       method: 'DELETE',
     });

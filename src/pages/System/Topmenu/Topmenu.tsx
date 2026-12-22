@@ -139,7 +139,7 @@ const TopMenuPage: React.FC = () => {
   // 转换顶部菜单数据
   const topMenus = useMemo(() => {
     const records = Array.isArray(topMenuData) ? topMenuData : topMenuData?.data || [];
-    return records.map((item) => ({
+    return records.map((item: any) => ({
       ...item,
       statusName: item.status === 1 ? '启用' : '禁用',
       statusTag: item.status === 1 ? 'success' : 'default',

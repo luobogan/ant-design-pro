@@ -224,7 +224,7 @@ const UserPage: React.FC = () => {
 
   // 用户列表：服务端分页（ProTable request 模式）——current/size 传后端，
   // 组织树子树过滤（deptId）+ 租户过滤（tenantId）均由后端完成
-  const tableRef = useRef<ActionType>();
+  const tableRef = useRef< | undefined>(undefined);
   const usersRef = useRef<User[]>([]);
 
   /**

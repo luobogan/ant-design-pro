@@ -110,7 +110,7 @@ const MonitorEmptyState: React.FC<{
     return (
       <div role="status" style={{ padding: 32, textAlign: 'center' }}>
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无查看权限">
-          <Button onClick={() => history.back()}>返回上一页</Button>
+          <Button onClick={() => history.goBack()}>返回上一页</Button>
         </Empty>
       </div>
     );
@@ -151,7 +151,7 @@ const initialQueryRef = useRef<MonitorQuery>(parseMonitorQuery(searchParams));
 const initialFormValues = useMemo(() => toFormInitialValues(initialQueryRef.current), []);
 const [apiParams, setApiParams] = useState<Record<string, any>>(() => formValuesToApiParams(initialFormValues));
 const initialDeptId = initialQueryRef.current.deptId;
-const actionRef = useRef<ActionType>();
+const actionRef = useRef< | undefined>(undefined);
 // 是否管理员：委托人(被授权监控的非管理员)只看只读列表/详情，强制动作按钮隐藏
 const { canAdmin } = useAccess();
 const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -166,7 +166,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [deptTreeData, setDeptTreeData] = useState<any[]>([]);
   // 选中的部门（用于按部门过滤发起人：部门→用户ID串→后端 startersStr）
   const [deptId, setDeptId] = useState<number | string | undefined>(initialDeptId);
-  const formRef = useRef<ProFormInstance>();
+  const formRef = useRef< | undefined>(undefined);
 
   const [tableMode, setTableMode] = useState<MonitorMode>(initialQueryRef.current.mode);
   const [total, setTotal] = useState(0);
@@ -562,7 +562,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     });
   };
 
-  const columns: ProColumns<MonitorInstanceItem>[] = [
+  const columns: ProColumnsCompat[] = [
     {
       title: '流程标题',
       dataIndex: 'title',
@@ -676,7 +676,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       render: (_, r) =>
         r.anomalyTags && r.anomalyTags.length ? (
           <Space size={[0, 4]} wrap>
-            {r.anomalyTags.map((t) => (
+            {r.anomalyTags.map((t: any) => (
               <Tag key={t} color="red">
                 {t}
               </Tag>

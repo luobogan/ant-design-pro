@@ -34,7 +34,6 @@ import {
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
-// @ts-expect-error useRequest 由 @umijs/max 的 request 插件在运行时提供
 import { useRequest } from '@umijs/max';
 import {
   Alert,
@@ -55,7 +54,6 @@ import {
   Tree,
   TreeSelect,
 } from 'antd';
-// @ts-expect-error history 由 @umijs/max 的 request 插件在运行时提供
 import { history } from '@umijs/max';
 import React, { useMemo, useState, useEffect } from 'react';
 import * as menuApi from '@/services/system/menu';
@@ -69,7 +67,6 @@ import {
 } from '@/utils/authority';
 import { usePageButtons } from '@/hooks/usePageButtons';
 import type { ButtonConfig } from '@/components/BusinessComponents/ToolBar';
-// @ts-expect-error useModel 由 @umijs/max 的 request 插件在运行时提供
 import { useModel } from '@umijs/max';
 import { removeRecursive } from '@/services/system/menu';
 

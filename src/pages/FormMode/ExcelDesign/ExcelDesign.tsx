@@ -756,7 +756,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       details: Array.from(grouped.keys()),
     });
     setDetailLayouts(next);
-    setLayoutData((prev) => ({ ...(mainLayout || prev), detailTables: next }));
+    setLayoutData((prev: any) => ({ ...(mainLayout || prev), detailTables: next }));
   }, [props.autoInitConfig, fieldDefs, loading, formId, nodeKey, detailLayouts, layoutData]);
 
   // 主画布 UniverExcelGrid 的 window API 引用：打开明细子画布时会被子实例覆盖，
@@ -770,7 +770,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     if (!detailLayoutChangeRef.current[idx]) {
       detailLayoutChangeRef.current[idx] = (data: any) => {
         setDetailLayouts((prev) => ({ ...prev, [idx]: data }));
-        setLayoutData((prev) => ({
+        setLayoutData((prev: any) => ({
           ...prev,
           detailTables: { ...(prev.detailTables || {}), [idx]: data },
         }));
@@ -822,7 +822,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       tabLayoutChangeRef.current[refKey] = (data: any) => {
         if (version !== tabCanvasVersionRef.current || isTabClearGuardActive(tabId)) return;
         setTabLayouts((prev) => ({ ...prev, [tabId]: data }));
-        setLayoutData((prev) => ({
+        setLayoutData((prev: any) => ({
           ...prev,
           tabTables: { ...((prev as any).tabTables || {}), [tabId]: data },
         }));
@@ -1140,7 +1140,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
         delete next[target.id];
         return next;
       });
-      setLayoutData((prev) => {
+      setLayoutData((prev: any) => {
         const tt = { ...((prev as any).tabTables || {}) };
         delete tt[target.id];
         return { ...prev, tabTables: tt } as any;
@@ -1969,7 +1969,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
     // 于是会把过期布局重新灌回表格（如"清空单元格后又自动恢复"、字段元数据回滚）。
     // 但需保留明细表子画布布局（detailTables）与页签独立布局（tabTables），
     // 否则主画布保存会把它们丢掉的。
-    setLayoutData((prev) => ({
+    setLayoutData((prev: any) => ({
       ...data,
       detailTables: prev.detailTables || {},
       tabTables: (prev as any).tabTables || {},
@@ -2001,7 +2001,7 @@ const ExcelDesignContent: React.FC<ExcelDesignProps> = (props) => {
       delete next[idx];
       return next;
     });
-    setLayoutData((prev) => {
+    setLayoutData((prev: any) => {
       const next = { ...prev, detailTables: { ...(prev.detailTables || {}) } };
       delete next.detailTables[idx];
       return next;

@@ -4,6 +4,7 @@ import type {
   WorkflowBillFormData,
   FieldDefinition,
   FieldDefinitionFormData,
+  FieldExtend,
   FormDataRecord,
   FormDataFormData,
   PageParams,

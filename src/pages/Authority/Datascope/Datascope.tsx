@@ -425,7 +425,7 @@ const DataPermissionPage: React.FC = () => {
 
   const handleDelete = (ids: React.Key[]) => {
     const hasModelScope = dataPermissions.some(
-      item => ids.some(id => String(item.id) === String(id)) && isModelMenuCode(item.resourceCode),
+      (item: any) => ids.some(id => String(item.id) === String(id)) && isModelMenuCode(item.resourceCode),
     );
     if (hasModelScope) {
       message.warning(MODEL_MENU_SCOPE_TIP);

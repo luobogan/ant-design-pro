@@ -1,6 +1,11 @@
 // 商品相关类型
+/** 后端雪花 ID 以字符串返回，前端控件常以 number 承载，服务层统一兼容两种形态 */
+export type MallId = string | number;
+
 export interface Product {
-  id: string;
+  id: MallId;
+  tenantId?: string;
+  mainImageId?: MallId;
   name: string;
   subtitle?: string;
   description: string;
@@ -21,9 +26,9 @@ export interface Product {
   images?: string[];
   album?: string[];
   albumImages?: any[];
-  categoryId: string;
+  categoryId: MallId;
   categoryName?: string;
-  brandId: string;
+  brandId: MallId;
   brandName?: string;
   stock: number;
   productSn?: string;
@@ -42,7 +47,6 @@ export interface Product {
   sales: number;
   createTime: string;
   updateTime?: string;
-  isRecommend?: boolean;
   totalSkuStock?: number;
   attributeValues?: Array<{
     attributeId: string;
@@ -53,6 +57,22 @@ export interface Product {
     value: string;
   }>;
   skus?: ProductSku[];
+  /** 历史页面兼容字段：不同版本接口可能返回这些扩展属性 */
+  isPreview?: number;
+  serviceIds?: MallId[];
+  promotionType?: number;
+  promotionId?: MallId;
+  detailTitle?: string;
+  detailDesc?: string;
+  keywords?: string;
+  note?: string;
+  specAttributes?: Array<{ name: string; values: Array<{ value: string; image?: string }> }>;
+  specifications?: Array<{ name: string; value?: string }>;
+  params?: Array<{ paramName?: string; name?: string; value?: string }>;
+  relatedProducts?: MallId[];
+  bundleProducts?: MallId[];
+  recommendProducts?: MallId[];
+  [key: string]: any;
 }
 
 export interface ProductFormData {
@@ -71,8 +91,8 @@ export interface ProductFormData {
     isMain: boolean;
     color?: string;
   }>;
-  categoryId: string;
-  brandId: string;
+  categoryId: MallId;
+  brandId: MallId;
   tenantId?: string;
   stock?: number;
   stockWarning?: number;
@@ -89,8 +109,8 @@ export interface ProductFormData {
   isHot?: number;
   isPreview?: number;
   promotionType?: number;
-  promotionId?: string;
-  serviceIds?: string[];
+  promotionId?: MallId;
+  serviceIds?: MallId[];
   detailTitle?: string;
   detailDesc?: string;
   keywords?: string;
@@ -337,7 +357,7 @@ export interface GrowthLog {
 
 // 分类相关类型
 export interface Category {
-  id: string;
+  id: MallId;
   name: string;
   description?: string;
   icon?: string;
@@ -347,7 +367,7 @@ export interface Category {
   imageId?: number;
   imageInfo?: ImageFileInfo;
   bannerInfo?: ImageFileInfo;
-  parentId?: string;
+  parentId?: MallId;
   level?: number;
   sort: number;
   status: number;
@@ -455,15 +475,15 @@ export interface CategoryFormData {
   description?: string;
   icon?: string;
   banner?: string;
-  parentId?: number;
+  parentId?: MallId;
   sort: number;
   status: number;
   tenantId?: string;
 }
 
 export interface CategoryAttribute {
-  id: number;
-  categoryId: number;
+  id: MallId;
+  categoryId: MallId;
   name: string;
   type: number;
   isRequired: number;
@@ -475,8 +495,8 @@ export interface CategoryAttribute {
 }
 
 export interface CategoryAttributeFormData {
-  id?: number;
-  categoryId?: number;
+  id?: MallId;
+  categoryId?: MallId;
   name: string;
   type: number;
   isRequired?: number;
@@ -485,22 +505,22 @@ export interface CategoryAttributeFormData {
 }
 
 export interface CategoryAttributeValue {
-  id: number;
-  attributeId: number;
+  id: MallId;
+  attributeId: MallId;
   value: string;
   sortOrder: number;
   createdAt: string;
 }
 
 export interface CategoryAttributeValueFormData {
-  attributeId: number;
+  attributeId: MallId;
   value: string;
   sortOrder?: number;
 }
 
 export interface CategoryParamTemplate {
-  id: number;
-  categoryId: number;
+  id: MallId;
+  categoryId: MallId;
   name: string;
   type: number;
   value: string;
@@ -512,8 +532,8 @@ export interface CategoryParamTemplate {
 }
 
 export interface CategoryParamTemplateFormData {
-  id?: number;
-  categoryId?: number;
+  id?: MallId;
+  categoryId?: MallId;
   name: string;
   type: number;
   value: string;

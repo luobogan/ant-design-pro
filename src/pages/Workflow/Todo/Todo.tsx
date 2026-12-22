@@ -37,7 +37,7 @@ const TodoList: React.FC = () => {
   const { initialState } = useModel('@@initialState');
   const userId = initialState?.currentUser?.userid;
   const { buttons } = usePageButtons('workflow_todo');
-  const actionRef = useRef<ActionType>();
+  const actionRef = useRef< | undefined>(undefined);
   // 切回本标签时补拉列表（纯前端 L1，不改后端、不引入 WS）
   useVisibilityRefresh(actionRef);
   const [modal, setModal] = useState<{ type: 'forward' | 'sign'; record?: WfTaskItem; assignee?: any; addSignType?: number } | null>(null);
@@ -126,7 +126,7 @@ const TodoList: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<WfTaskItem>[] = [
+  const columns: ProColumnsCompat[] = [
     {
       title: '流程标题',
       dataIndex: 'title',

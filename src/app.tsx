@@ -32,6 +32,7 @@ import {
 } from '@/components';
 import FloatingMessageBox from '@/components/FloatingMessageBox';
 import MessageBell from '@/components/MessageBell';
+import AiAssistantEntry from '@/components/AiAssistant';
 import TopNavMenu from '@/components/TopNavMenu';
 import PortalAppLauncher from '@/pages/Portal/components/PortalAppLauncher';
 import { currentUser as queryCurrentUser } from '@/services/ant-design-pro/api';
@@ -93,7 +94,7 @@ interface RouteItem {
   icon?: string;
   id?: number | string;
   parentId?: number | string;
-  element?: JSX.Element;
+  element?: React.ReactNode;
   children?: RouteItem[];
   /**
    * 路由级国际化开关。
@@ -380,7 +381,7 @@ const loopMenuItem = (menus: MenuItem[], pId: number | string): RouteItem[] => {
                       if (index >= componentLoaders.length) {
                         console.error('按钮组件导入失败，全部候选未命中，path=', item1.path);
                         message.error(`按钮组件加载失败：${item1.path}（详见控制台）`);
-                        import('./pages/exception/404').then((mod) => resolve(mod));
+                        import('./pages/exception/404').then((mod) => resolve(mod as any));
                         return;
                       }
                       componentLoaders[index]()
@@ -480,7 +481,7 @@ const loopMenuItem = (menus: MenuItem[], pId: number | string): RouteItem[] => {
                 if (index >= loaders.length) {
                   console.error('组件导入失败，已尝试候选数：', loaders.length, componentPath, componentIndexPath);
                   message.error(`页面组件加载失败：${componentPath} / ${componentIndexPath}（详见控制台）`);
-                  import('./pages/exception/404').then((mod) => resolve(mod));
+                  import('./pages/exception/404').then((mod) => resolve(mod as any));
                   return;
                 }
                 loaders[index]()
@@ -507,7 +508,7 @@ const loopMenuItem = (menus: MenuItem[], pId: number | string): RouteItem[] => {
                 if (index >= loaders.length) {
                   console.error('组件导入失败（单段路径）：', `./pages/${module}/index.tsx`);
                   message.error(`页面组件加载失败：./pages/${module}/index.tsx（详见控制台）`);
-                  import('./pages/exception/404').then((mod) => resolve(mod));
+                  import('./pages/exception/404').then((mod) => resolve(mod as any));
                   return;
                 }
                 loaders[index]()
@@ -758,7 +759,7 @@ export async function getInitialState(): Promise<{
     }
   };
 
-  const { location } = history;
+  const { location } = history as typeof history & { location: { pathname: string } };
 
   const savedFormData = getSavedFormData();
   if (savedFormData) {
@@ -1066,7 +1067,7 @@ export const layout: RunTimeLayoutConfig = ({
    * 登录进入两侧边栏/主题不一致、切页面时 ProLayout 整体重建（像"跳到另一个地方"）、
    * 主题设置在门户页不生效。现统一为单一壳 + 少量覆盖项，杜绝再次漂移。
    */
-  const { pathname } = history.location;
+  const { pathname } = (history as typeof history & { location: { pathname: string } }).location;
 
   // 同步当前用户主题（主色/暗黑/紧凑）到全局 ConfigProvider（登录时已合并 themeSetting）
   syncThemeSettings(initialState?.settings);
@@ -1141,7 +1142,10 @@ export const layout: RunTimeLayoutConfig = ({
   return {
     // 顶部消息铃铛：全局未读红点（WS 实时更新），点击进入 /message 消息中心。
     // /message 路由由后端菜单驱动注册（见 formatRoutes），不在 config/routes.ts 静态声明。
-    actionsRender: () => [<MessageBell key="message-bell" />],
+    actionsRender: () => [
+      <MessageBell key="message-bell" />,
+      <AiAssistantEntry key="ai-assistant" />,
+    ],
     // mix 布局下标题区由 headerTitleRender 渲染：在 Logo + 标题右侧挂门户小图标
     headerTitleRender: (logo, title) => (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1198,7 +1202,7 @@ export const layout: RunTimeLayoutConfig = ({
     },
     footerRender: () => <Footer />,
     onPageChange: () => {
-      const { location } = history;
+      const { location } = history as typeof history & { location: { pathname: string } };
       if (!initialState?.currentUser && location.pathname !== loginPath && location.pathname !== '/prelogin') {
         // 带上 ?redirect=，登录后回到被拦截的页面（此前直接 push(loginPath) 把参数丢了）
         pushToLoginWithRedirect();

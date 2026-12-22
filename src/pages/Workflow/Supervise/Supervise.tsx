@@ -30,7 +30,7 @@ const TAB_TYPE: Record<string, number> = {
 };
 
 const Supervise: React.FC = () => {
-  const actionRef = useRef<ActionType>();
+  const actionRef = useRef< | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<string>('todo');
   const [count, setCount] = useState<number>(0);
   const [submitting, setSubmitting] = useState(false);
@@ -82,7 +82,7 @@ const Supervise: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<SuperviseItem>[] = [
+  const columns: ProColumnsCompat[] = [
     {
       title: '流程标题',
       dataIndex: 'title',

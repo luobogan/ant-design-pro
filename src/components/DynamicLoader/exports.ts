@@ -1,4 +1,3 @@
-export { menuCacheManager } from './CacheManager';
 export {
   componentRegistry as default,
   registerBundledComponents,
@@ -9,4 +8,3 @@ export {
   menuCacheManager,
   remoteComponentLoader,
 } from './index';
-export { remoteComponentLoader } from './RemoteLoader';

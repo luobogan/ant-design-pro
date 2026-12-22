@@ -1525,7 +1525,7 @@ const SheetPreviewForm: React.FC<{
     // 合并单元格：原点映射 + 被覆盖格集合（用于还原 Excel 网格合并）
     const cov = new Set<string>();
     const mMap = new Map<string, { rowSpan: number; colSpan: number }>();
-    mergedCells.forEach((m) => {
+    mergedCells.forEach((m: any) => {
       mMap.set(`${m.row}_${m.col}`, { rowSpan: m.rowSpan, colSpan: m.colSpan });
       for (let dr = 0; dr < m.rowSpan; dr++) {
         for (let dc = 0; dc < m.colSpan; dc++) {

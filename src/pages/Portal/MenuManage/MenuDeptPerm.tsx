@@ -138,7 +138,7 @@ const MenuDeptPerm: React.FC = () => {
       setDraft((prev) =>
         prev[type]
           ? prev
-          : { ...prev, [type]: new Set(data.filter((m) => m.checked).map((m) => Number(m.id))) },
+          : { ...prev, [type]: new Set(data.filter((m: any) => m.checked).map((m: any) => Number(m.id))) },
       );
     } catch (e) {
       console.error('[portal] 加载部门菜单权限失败', e);

@@ -9,7 +9,6 @@ import {
 import type { ProColumns } from '@ant-design/pro-components';
 import { PageContainer } from '@ant-design/pro-components';
 import StandardTable from '@/components/StandardTable';
-// @ts-expect-error useRequest 由 @umijs/max 的 request 插件在运行时提供
 import { useRequest } from '@umijs/max';
 import React, { useMemo, useState } from 'react';
 import {
@@ -538,7 +537,7 @@ const RolePage: React.FC = () => {
                 message.warning('一次只能为一个角色配置权限');
                 return;
               }
-              const role = roles.find((r) => r.id === selectedRowKeys[0]);
+              const role = roles.find((r: any) => r.id === selectedRowKeys[0]);
               if (!role) {
                 message.error('未找到选中的角色');
                 return;

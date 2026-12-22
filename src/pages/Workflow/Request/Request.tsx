@@ -29,7 +29,7 @@ const MyRequestList: React.FC = () => {
   const { initialState } = useModel('@@initialState');
   const userId = initialState?.currentUser?.userid;
   const { buttons } = usePageButtons('workflow_request');
-  const actionRef = useRef<ActionType>();
+  const actionRef = useRef< | undefined>(undefined);
   // 切回本标签时补拉列表（纯前端 L1，不改后端、不引入 WS）
   useVisibilityRefresh(actionRef);
   const [backendMissing, setBackendMissing] = useState(false);
@@ -81,7 +81,7 @@ const MyRequestList: React.FC = () => {
     }
   };
 
-  const columns: ProColumns<MyRequestItem>[] = [
+  const columns: ProColumnsCompat[] = [
     {
       title: '流程标题', dataIndex: 'title', ellipsis: true,
       // 草稿从未启动引擎、ACT_HI_PROCINST 无行：不能进 mode=instance 的办理/进度视图

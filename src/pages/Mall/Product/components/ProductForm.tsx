@@ -48,7 +48,7 @@ import type {
 import RichTextEditor from '@/components/RichTextEditor/index';
 import { getTenantId, getToken } from '@/utils/authority';
 
-const { Step } = Steps;
+const Step = (Steps as any).Step as React.ComponentType<any>;
 const { TextArea } = Input;
 const { Option } = Select;
 const { Group: RadioGroup } = Radio;
@@ -107,9 +107,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
   const [categoryAttributes, setCategoryAttributes] = useState<
     CategoryAttribute[]
   >([]);
-  const [productAttributeValues, setProductAttributeValues] = useState<
-    Record<number, string>
-  >({});
+  const [productAttributeValues, setProductAttributeValues] = useState<Record<string, string>>({});
   const [attrLoading, setAttrLoading] = useState(false);
 
   // 属性图片状态
@@ -119,9 +117,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
 
   // 分类参数相关状态
   const [categoryParams, setCategoryParams] = useState<any[]>([]);
-  const [productParamValues, setProductParamValues] = useState<
-    Record<number, string>
-  >({});
+  const [productParamValues, setProductParamValues] = useState<Record<string, string>>({});
   const [paramLoading, setParamLoading] = useState(false);
 
   // 数据状态
@@ -217,9 +213,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
       setCategoryAttributes(data);
 
       // 初始化属性值
-      const initialValues: Record<number, string> = {};
+      const initialValues: Record<string, string> = {};
       data.forEach((attr) => {
-        initialValues[attr.id] = '';
+        initialValues[String(attr.id)] = '';
       });
       setProductAttributeValues(initialValues);
       return { data, initialValues };
@@ -247,9 +243,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
       setCategoryParams(data);
 
       // 初始化参数值
-      const initialValues: Record<number, string> = {};
+      const initialValues: Record<string, string> = {};
       data.forEach((param) => {
-        initialValues[param.id] = '';
+        initialValues[String(param.id)] = '';
       });
       setProductParamValues(initialValues);
       return data;
@@ -424,7 +420,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
           // 初始化属性值
           attributeInitialValues = {};
           categoryAttributesData.forEach((attr) => {
-            attributeInitialValues[attr.id] = '';
+            attributeInitialValues[String(attr.id)] = '';
           });
         } catch (error: any) {
           message.error(error.message || '获取分类属性失败');
@@ -849,8 +845,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
         );
         for (const attr of requiredAttrs) {
           if (
-            !productAttributeValues[attr.id] ||
-            productAttributeValues[attr.id] === ''
+            !productAttributeValues[String(attr.id)] ||
+            productAttributeValues[String(attr.id)] === ''
           ) {
             throw new Error(`请选择${attr.name}`);
           }
@@ -859,8 +855,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
         // 验证必填的商品参数
         for (const param of categoryParams) {
           if (
-            !productParamValues[param.id] ||
-            productParamValues[param.id] === ''
+            !productParamValues[String(param.id)] ||
+            productParamValues[String(param.id)] === ''
           ) {
             throw new Error(`请输入${param.name}`);
           }
@@ -979,8 +975,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
       );
       for (const attr of requiredAttrs) {
         if (
-          !productAttributeValues[attr.id] ||
-          productAttributeValues[attr.id] === ''
+          !productAttributeValues[String(attr.id)] ||
+          productAttributeValues[String(attr.id)] === ''
         ) {
           throw new Error(`请选择${attr.name}`);
         }
@@ -989,8 +985,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
       // 验证必填的商品参数
       for (const param of categoryParams) {
         if (
-          !productParamValues[param.id] ||
-          productParamValues[param.id] === ''
+          !productParamValues[String(param.id)] ||
+          productParamValues[String(param.id)] === ''
         ) {
           throw new Error(`请输入${param.name}`);
         }
@@ -1102,7 +1098,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
       const specAttributesArray = categoryAttributes
         .filter((attr) => attr.type === 1 || attr.type === 2) // 只包含规格属性（单选和多选）
         .map((attr) => {
-          const attributeValue = productAttributeValues[attr.id];
+          const attributeValue = productAttributeValues[String(attr.id)];
           let values: string[] = [];
 
           if (attributeValue) {
@@ -1261,9 +1257,9 @@ const ProductForm: React.FC<ProductFormProps> = ({
     categoryAttributes.forEach((attr) => {
       if (
         (attr.type === 1 || attr.type === 2) &&
-        productAttributeValues[attr.id]
+        productAttributeValues[String(attr.id)]
       ) {
-        const selectedValue = productAttributeValues[attr.id];
+        const selectedValue = productAttributeValues[String(attr.id)];
         let values: string[] = [];
 
         if (attr.type === 1) {
@@ -1271,7 +1267,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
           values = [selectedValue];
         } else if (attr.type === 2) {
           // 多选属性，使用用户选择的多个值
-          values = selectedValue.split(',').filter((val) => val.trim() !== '');
+          values = selectedValue.split(',').filter((val: any) => val.trim() !== '');
         }
 
         if (values.length > 0) {
@@ -1901,7 +1897,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     {attr.type === 1 && (
                       <Select
                         placeholder={`请选择${attr.name}`}
-                        value={productAttributeValues[attr.id] || undefined}
+                        value={productAttributeValues[String(attr.id)] || undefined}
                         onChange={(value) => {
                           console.log(
                             `=== 单选属性值变更 (ID: ${attr.id}) ===`,
@@ -1930,8 +1926,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         placeholder={`请选择${attr.name}`}
                         mode="multiple"
                         value={
-                          productAttributeValues[attr.id]
-                            ? productAttributeValues[attr.id].split(',')
+                          productAttributeValues[String(attr.id)]
+                            ? productAttributeValues[String(attr.id)].split(',')
                             : []
                         }
                         onChange={(value) => {
@@ -1961,7 +1957,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     {attr.type === 3 && (
                       <Input
                         placeholder={`请输入${attr.name}`}
-                        value={productAttributeValues[attr.id] || ''}
+                        value={productAttributeValues[String(attr.id)] || ''}
                         onChange={(e) => {
                           console.log(
                             `=== 文本输入属性值变更 (ID: ${attr.id}) ===`,
@@ -1985,8 +1981,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         style={{ width: '100%' }}
                         min={0}
                         value={
-                          productAttributeValues[attr.id]
-                            ? Number(productAttributeValues[attr.id])
+                          productAttributeValues[String(attr.id)]
+                            ? Number(productAttributeValues[String(attr.id)])
                             : undefined
                         }
                         onChange={(value) => {
@@ -2011,7 +2007,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                       <Input
                         type="date"
                         placeholder={`请选择${attr.name}`}
-                        value={productAttributeValues[attr.id] || ''}
+                        value={productAttributeValues[String(attr.id)] || ''}
                         onChange={(e) => {
                           console.log(
                             `=== 日期输入属性值变更 (ID: ${attr.id}) ===`,
@@ -2152,7 +2148,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     selectedValues.push(
                       ...selectedValue
                         .split(',')
-                        .filter((val) => val.trim() !== ''),
+                        .filter((val: any) => val.trim() !== ''),
                     );
                   }
                 }
@@ -2502,7 +2498,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   >
                     <Input
                       placeholder={`请输入${param.name}`}
-                      value={productParamValues[param.id] || ''}
+                      value={productParamValues[String(param.id)] || ''}
                       onChange={(e) => {
                         setProductParamValues({
                           ...productParamValues,

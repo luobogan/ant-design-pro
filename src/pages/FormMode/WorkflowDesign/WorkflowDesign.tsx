@@ -884,7 +884,7 @@ const WorkflowDesignPage: React.FC = () => {
         const tip = typeof r?.msg === 'string' && r.msg.includes('配置提示') ? r.msg : '';
         if (tip) {
           const body = tip.match(/配置提示：([^）]*)/)?.[1] || tip;
-          const items = body.split('；').map((s) => s.trim()).filter(Boolean);
+          const items = body.split('；').map((s: any) => s.trim()).filter(Boolean);
           Modal.confirm({
             title: '发布成功，但有配置提示',
             content: (

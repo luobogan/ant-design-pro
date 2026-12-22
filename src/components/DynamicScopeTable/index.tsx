@@ -35,9 +35,9 @@ export interface ScopeFieldQuery {
 
 export interface UseScopeFieldColumnsOptions<T> extends ScopeFieldQuery {
   /** 未配置时的回退列（建议传页面原本的静态列） */
-  fallbackColumns?: ProColumns<T>[];
+  fallbackColumns?: ProColumnsCompat[];
   /** 追加在动态列之后的固定列（如操作列） */
-  extraColumns?: ProColumns<T>[];
+  extraColumns?: ProColumnsCompat[];
   /** 是否隐藏不可见字段（默认 true） */
   onlyVisible?: boolean;
   /** 外部数据变更后改变此值即可重新拉取列配置（如字段管理页保存后） */
@@ -58,7 +58,7 @@ const resolveValueType = (dbType?: string): string => {
 /** 把一条配置转成 ProColumns 列定义 */
 export const toProColumn = <T extends Record<string, any>>(
   f: ScopeFieldConfig,
-): ProColumns<T> => ({
+): ProColumnsCompat => ({
   title: f.fieldLabel || f.fieldName,
   dataIndex: f.fieldName,
   key: f.fieldName,
@@ -72,7 +72,7 @@ export const toProColumn = <T extends Record<string, any>>(
 });
 
 export interface UseScopeFieldColumnsResult<T> {
-  columns: ProColumns<T>[];
+  columns: ProColumnsCompat[];
   /** 服务端返回的原始配置（未过滤） */
   configs: ScopeFieldConfig[];
   /** 是否使用了回退列 */
@@ -134,7 +134,7 @@ export function useScopeFieldColumns<T extends Record<string, any>>(
     return [...list].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   }, [configs, onlyVisible]);
 
-  const columns = useMemo<ProColumns<T>[]>(() => {
+  const columns = useMemo<ProColumnsCompat[]>(() => {
     const dynamic = visible.map((f) => toProColumn<T>(f));
     const base = dynamic.length ? dynamic : (fallbackColumns ?? []);
     return [...base, ...(extraColumns ?? [])];
@@ -158,9 +158,9 @@ export interface DynamicScopeTableProps<T extends Record<string, any>>
   request?: any;
   rowKey?: string;
   /** 未配置可见字段时的回退列 */
-  fallbackColumns?: ProColumns<T>[];
+  fallbackColumns?: ProColumnsCompat[];
   /** 追加在末尾的固定列（如操作列） */
-  extraColumns?: ProColumns<T>[];
+  extraColumns?: ProColumnsCompat[];
   /** 配置加载失败时是否提示（默认 true） */
   showError?: boolean;
   /** 无配置且无回退列时是否提示（默认 true） */

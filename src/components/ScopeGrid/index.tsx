@@ -560,7 +560,7 @@ const EditableCell: React.FC<{
 };
 
 /** 取列的稳定标识：优先 dataIndex，其次 key，最后 title */
-const columnKey = <T,>(c: ProColumns<T>): string => {
+const columnKey = <T,>(c: ProColumnsCompat): string => {
   const dataIndex = c.dataIndex;
   const idx = Array.isArray(dataIndex) ? dataIndex.join('.') : dataIndex;
   return String(idx ?? c.key ?? c.title ?? '');
@@ -571,7 +571,7 @@ const columnKey = <T,>(c: ProColumns<T>): string => {
  * 后端 width 默认 -1（已在 toProColumn 规范化为 undefined），若不给下限，
  * antd 会把十几列平均压到 30px 左右挤在一起。
  */
-const defaultColumnWidth = <T,>(c: ProColumns<T>): number => {
+const defaultColumnWidth = <T,>(c: ProColumnsCompat): number => {
   const vt = String(c.valueType ?? 'text');
   if (vt === 'dateTime') return 180;
   if (vt === 'date') return 150;
@@ -1072,7 +1072,7 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
   }, []);
 
   /** ⑤ 生成最终列：字段权限过滤 → 个人偏好 → extraColumns → 自动操作列 */
-  const columns = useMemo<ProColumns<T>[]>(() => {
+  const columns = useMemo<ProColumnsCompat[]>(() => {
     // 只有显式 visible === false 才隐藏（VO 字段缺省不能误判为无权限）
     const byPerm = baseColumns.filter((c) => {
       const name = columnKey(c);
@@ -1098,14 +1098,14 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
         typeof c.width === 'number' && c.width > 0
           ? c.width
           : defaultColumnWidth(c);
-      const base: ProColumns<T> = { ...c, width };
+      const base: ProColumnsCompat = { ...c, width };
       const typeLabel = showFieldType
         ? fieldTypeLabelByName.get(name)
         : undefined;
       // 数据源里根本没有这一列（表单设计配了、但物理主表没建该列）→ 不可编辑，列头标注
       const missingInSource =
         !!name && !!dataFieldKeys && !dataFieldKeys.has(name);
-      const withTitle: ProColumns<T> =
+      const withTitle: ProColumnsCompat =
         typeLabel || missingInSource
           ? {
               ...base,
@@ -1135,7 +1135,7 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
               displayText={displayTextOf(name, record[name])}
             />
           ),
-        } as ProColumns<T>;
+        } as ProColumnsCompat;
       }
       return {
         ...withTitle,
@@ -1174,10 +1174,10 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
             />
           );
         },
-      } as ProColumns<T>;
+      } as ProColumnsCompat;
     });
 
-    const result: ProColumns<T>[] = [...decorated, ...(extraColumns ?? [])];
+    const result: ProColumnsCompat[] = [...decorated, ...(extraColumns ?? [])];
 
     /**
      * 操作栏由容器自动追加，业务 columns 只写数据列（Sword 的核心设计）。
@@ -1270,7 +1270,7 @@ function ScopeGrid<T extends Record<string, any>>(props: ScopeGridProps<T>) {
             ...(rowActions?.(record, refresh) ?? []),
           ];
         },
-      } as ProColumns<T>);
+      } as ProColumnsCompat);
     }
     return result;
   }, [

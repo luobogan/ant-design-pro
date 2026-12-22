@@ -100,7 +100,7 @@ const Dept: React.FC = () => {
     const deptMap = new Map<string, typeof mappedRecords[0]>();
     const rootNodes: typeof mappedRecords = [];
 
-    mappedRecords.forEach((dept) => {
+    mappedRecords.forEach((dept: any) => {
       deptMap.set(dept.id, { ...dept });
     });
 
@@ -120,7 +120,7 @@ const Dept: React.FC = () => {
 
     // 按排序字段排序，只有当有子节点时才保留 children 字段
     const sortNodes = (nodes: typeof mappedRecords): typeof mappedRecords => {
-      return nodes.sort((a, b) => (a.sort || 0) - (b.sort || 0)).map(node => {
+      return nodes.sort((a: any, b: any) => (a.sort || 0) - (b.sort || 0)).map((node: any) => {
         if (node.children && node.children.length > 0) {
           return {
             ...node,
