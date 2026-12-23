@@ -25,7 +25,6 @@ import {
   isNodeArchiveApplicable,
 } from '@/services/workflow';
 import { list as userList } from '@/services/system/user';
-import { tree as deptTree } from '@/services/system/dept';
 import type {
   MonitorInstanceItem,
   MonitorBatchResult,
@@ -53,14 +52,6 @@ import {
   toFormInitialValues,
 } from './monitorQuery';
 import type { MonitorLoadErrorKind, MonitorMode, MonitorQuery, QuickView } from './monitorQuery';
-
-/** 把部门树节点转换为 antd TreeSelect 的 treeData（兼容 id/value、title/name） */
-const toTreeData = (nodes: any[]): any[] =>
-  (nodes || []).map((n) => ({
-    value: n.id ?? n.value,
-    title: n.title ?? n.name ?? n.deptName ?? n.id,
-    children: n.children && n.children.length ? toTreeData(n.children) : undefined,
-  }));
 
 /** 实例状态：0运行中 1通过 2不通过 3撤销 4暂停 5草稿 */
 const INSTANCE_STATUS: Record<number, { text: string; color: string }> = {
@@ -151,7 +142,7 @@ const initialQueryRef = useRef<MonitorQuery>(parseMonitorQuery(searchParams));
 const initialFormValues = useMemo(() => toFormInitialValues(initialQueryRef.current), []);
 const [apiParams, setApiParams] = useState<Record<string, any>>(() => formValuesToApiParams(initialFormValues));
 const initialDeptId = initialQueryRef.current.deptId;
-const actionRef = useRef< | undefined>(undefined);
+const actionRef = useRef<ActionType | undefined>(undefined);
 // 是否管理员：委托人(被授权监控的非管理员)只看只读列表/详情，强制动作按钮隐藏
 const { canAdmin } = useAccess();
 const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -162,11 +153,9 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [anomaly, setAnomaly] = useState<MonitorAnomalySummary | undefined>(undefined);
   // 看板统计（状态分布 / 超时 / 异常 / 按流程定义分布 / 平均耗时）
   const [stats, setStats] = useState<MonitorStats | undefined>(undefined);
-  // 部门树（部门筛选用）
-  const [deptTreeData, setDeptTreeData] = useState<any[]>([]);
-  // 选中的部门（用于按部门过滤发起人：部门→用户ID串→后端 startersStr）
+  // 部门（通用浏览按钮 2=部门单选）：选中后按部门展开发起人ID串→后端 startersStr
   const [deptId, setDeptId] = useState<number | string | undefined>(initialDeptId);
-  const formRef = useRef< | undefined>(undefined);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
 
   const [tableMode, setTableMode] = useState<MonitorMode>(initialQueryRef.current.mode);
   const [total, setTotal] = useState(0);
@@ -176,10 +165,13 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const activeAnomalyTypesRef = useRef<number[]>(initialQueryRef.current.anomalyTypes || []);
   const [tableBodyHeight, setTableBodyHeight] = useState(480);
   const tableWrapRef = useRef<HTMLDivElement>(null);
-  // 检索下拉：发起人（流程定义改走通用浏览按钮，由控件内部加载定义）
+  // 检索下拉：流程定义、发起人均走通用浏览按钮（控件内部加载候选，不再整表拉用户）
   const [formDefId, setFormDefId] = useState<string | number | undefined>(initialFormValues.defId);
+  const [starterId, setStarterId] = useState<string | number | undefined>(initialFormValues.starter);
+  // 当前节点：E9 同款「按流程定义联动加载节点候选」，不再是文本手输 nodeKey
+  const [nodeOptions, setNodeOptions] = useState<{ label: string; value: string }[]>([]);
+  const [currentNodeKeyValue, setCurrentNodeKeyValue] = useState<string | undefined>(initialFormValues.currentNodeKey);
   const [statsDetailOpen, setStatsDetailOpen] = useState(false);
-  const [userOptions, setUserOptions] = useState<{ label: string; value: string | number }[]>([]);
   /**
    * 流程定义列表（含归档 / 撤回策略两列）。
    *
@@ -243,17 +235,41 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     monitorStats()
       .then((res: any) => setStats(pickPayload(res) || {}))
       .catch(() => setStats(undefined));
-    deptTree()
-      .then((res: any) => setDeptTreeData(toTreeData(pickPayload(res))))
-      .catch(() => setDeptTreeData([]));
     loadDefs();
-    userList({ current: 1, size: 500 })
-      .then((res: any) => {
-        const records = (pickPayload(res) || {}).records || [];
-        setUserOptions(records.map((u: any) => ({ label: u.name || u.realName || u.account, value: u.id })));
-      })
-      .catch(() => setUserOptions([]));
   }, []);
+
+  // 当前节点候选：E9 同款按流程定义联动——选了流程（含多选）就只加载这些定义的节点，
+  // 未选流程则回退到已加载的全部定义，避免「没选流程就没法筛节点」的功能退化。
+  useEffect(() => {
+    const ids = formDefId
+      ? String(formDefId).split(',').map((v) => v.trim()).filter(Boolean)
+      : defs.map((d) => String(d.id));
+    if (!ids.length) {
+      setNodeOptions([]);
+      return;
+    }
+    let alive = true;
+    Promise.all(
+      ids.map((id) =>
+        listNodes(id)
+          .then((res: any) => (res?.data || []) as WfProcessNode[])
+          .catch(() => [] as WfProcessNode[]),
+      ),
+    ).then((lists) => {
+      if (!alive) return;
+      const seen = new Set<string>();
+      const options: { label: string; value: string }[] = [];
+      ([] as WfProcessNode[]).concat(...lists).forEach((n) => {
+        if (!n.nodeKey || seen.has(n.nodeKey)) return;
+        seen.add(n.nodeKey);
+        options.push({ label: `${n.nodeName || n.nodeKey}（${n.nodeKey}）`, value: n.nodeKey });
+      });
+      setNodeOptions(options);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [formDefId, defs]);
 
   /**
    * 加载流程定义列表。
@@ -353,7 +369,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [opinionVal, setOpinionVal] = useState('');
   const [opinionNodes, setOpinionNodes] = useState<{ label: string; value: string }[]>([]);
   const [opinionTarget, setOpinionTarget] = useState<string | undefined>(undefined);
-  const opinionCb = useRef<(op?: string, target?: string) => void>();
+  const opinionCb = useRef<((op?: string, target?: string) => void) | undefined>(undefined);
 
   // 监控「回退」：可退回节点选择弹窗（已办理过的节点 + 创建节点）
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -486,7 +502,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       await monitorRejectTo(rejectRecord.id as string, params);
       message.success('已回退');
       setRejectOpen(false);
-      actionRef.current?.reloadAndRest();
+      actionRef.current?.reloadAndRest?.();
     } catch (e: any) {
       message.error(e?.msg || e?.message || '回退失败');
     } finally {
@@ -523,7 +539,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     try {
       await deleteInstanceById(record.id as string);
       message.success('已强制删除');
-      actionRef.current?.reloadAndRest();
+      actionRef.current?.reloadAndRest?.();
     } catch (e: any) {
       message.error(e?.msg || '强制删除失败');
     }
@@ -554,7 +570,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
             );
           }
           setSelectedRowKeys([]);
-          actionRef.current?.reloadAndRest();
+          actionRef.current?.reloadAndRest?.();
         } catch (e: any) {
           message.error(e?.msg || '批量操作失败');
         }
@@ -595,37 +611,80 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       ),
       search: { transform: (v) => (v != null ? { defId: v } : {}) },
     },
-    { title: '发起人', dataIndex: 'starterName', hideInSearch: true },
+    // 仅表格展示列：当前 pro-components 版本不识别 hideInSearch，须用 search: false 才不渲染进搜索表单
+    { title: '发起人', dataIndex: 'starterName', search: false },
     {
       title: '部门',
       dataIndex: 'deptId',
       hideInTable: true,
-      valueType: 'treeSelect',
-      fieldProps: {
-        treeData: deptTreeData,
-        allowClear: true,
-        showSearch: true,
-        treeNodeFilterProp: 'title',
-        placeholder: '按部门筛选发起人',
-        onChange: (v: any) => setDeptId(v ?? undefined),
-      },
+      // 通用浏览按钮 2=部门单选：选中的部门在 request 里展开为发起人ID串（startersStr）
+      formItemRender: (_schema, config, form) => (
+        <BrowserControl
+          browserType={2}
+          value={deptId}
+          onChange={(v: any) => {
+            const next = String(v ?? '') || undefined;
+            setDeptId(next);
+            config.onChange?.(next);
+            form?.setFieldsValue?.({ deptId: next });
+            form?.submit?.();
+          }}
+          placeholder="选择部门（按部门筛选发起人）"
+          showTypeTag={false}
+          style={{ width: '100%' }}
+        />
+      ),
       search: { transform: (v) => (v != null ? { deptId: v } : {}) },
     },
     {
       title: '发起人',
       dataIndex: 'starter',
       hideInTable: true,
-      valueType: 'select',
-      fieldProps: { options: userOptions, allowClear: true, showSearch: true, optionFilterProp: 'label' },
+      // 通用浏览按钮 1=人力资源单选：候选由控件内部按需加载，不再整表拉用户
+      formItemRender: (_schema, config, form) => (
+        <BrowserControl
+          browserType={1}
+          value={starterId}
+          onChange={(v: any) => {
+            const next = String(v ?? '') || undefined;
+            setStarterId(next);
+            config.onChange?.(next);
+            form?.setFieldsValue?.({ starter: next });
+            form?.submit?.();
+          }}
+          placeholder="选择发起人"
+          showTypeTag={false}
+          style={{ width: '100%' }}
+        />
+      ),
       search: { transform: (v) => (v != null ? { starter: v } : {}) },
     },
     {
       title: '当前节点',
       dataIndex: 'currentNodeKey',
       hideInTable: true,
+      // E9 同款节点浏览：按流程定义联动加载节点候选，选节点名而不是手输 nodeKey
+      formItemRender: (_schema, config, form) => (
+        <Select
+          value={currentNodeKeyValue || undefined}
+          options={nodeOptions}
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder={formDefId ? '选择当前节点（按所选流程）' : '选择当前节点（全部流程）'}
+          onChange={(v) => {
+            const next = v ? String(v) : undefined;
+            setCurrentNodeKeyValue(next);
+            config.onChange?.(next);
+            form?.setFieldsValue?.({ currentNodeKey: next });
+            form?.submit?.();
+          }}
+          style={{ width: '100%' }}
+        />
+      ),
       search: { transform: (v) => (v ? { currentNodeKey: v } : {}) },
     },
-    { title: '当前节点', dataIndex: 'currentNodeName', hideInSearch: true },
+    { title: '当前节点', dataIndex: 'currentNodeName', search: false },
     {
       title: '状态',
       dataIndex: 'status',
@@ -661,7 +720,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     {
       title: '超时',
       dataIndex: 'overdue',
-      hideInSearch: true,
+      search: false,
       render: (_, r) =>
         r.overdue ? (
           <Badge status="error" text="超时" />
@@ -672,7 +731,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     {
       title: '异常',
       dataIndex: 'anomalyTags',
-      hideInSearch: true,
+      search: false,
       render: (_, r) =>
         r.anomalyTags && r.anomalyTags.length ? (
           <Space size={[0, 4]} wrap>
@@ -689,7 +748,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     {
       title: '流程来源',
       dataIndex: 'isTest',
-      hideInSearch: true,
+      search: false,
       render: (_, r) =>
         r.isTest === 1 ? (
           <Tag color="purple" title="旧 /formmode/test 入口已废弃，仅保留历史数据">
@@ -703,7 +762,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
       title: '发起时间',
       dataIndex: 'startTime',
       valueType: 'dateTime',
-      hideInSearch: true,
+      search: false,
     },
     // ── 仅检索列 ──
     {
@@ -1054,6 +1113,10 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
           Object.assign(effectiveParams, apiParams);
           const query = queryFromRequestParams(effectiveParams, tableMode);
           setFormDefId(query.defIds?.join(',') ?? query.defId);
+          // 通用浏览按钮为受控组件：URL 恢复 / 快捷标签重置后同步控件显示值
+          setDeptId(query.deptId);
+          setStarterId(query.starter);
+          setCurrentNodeKeyValue(query.currentNodeKey);
           // 快捷标签只改 apiParams，ProTable 表单不会自动跟随；这里按最终查询回填表单，
           // 缺失字段显式置 null，确保 URL 初始化残留的 overdueFilter 等旧值被真正清掉。
           const formValues = toFormInitialValues(query);
@@ -1128,7 +1191,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
             return { data: [], success: true, total: 0 };
           }
         }}
-        tableAlertOptionRender={({ onClean }) => (
+        tableAlertOptionRender={({ onCleanSelected }) => (
           <Space>
             {canAdmin && (
               <>
@@ -1141,7 +1204,7 @@ const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
                 </a>
               </>
             )}
-            <a onClick={onClean}>取消选择</a>
+            <a onClick={onCleanSelected}>取消选择</a>
           </Space>
         )}
         options={{ reload: true, density: true, setting: true }}
